@@ -252,6 +252,8 @@ pub struct RuntimeExecutionProfile {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeProfile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<RuntimeTerminalProfile>,
     #[serde(default)]
     pub compiler: Option<RuntimeCompilerProfile>,
     #[serde(default)]
@@ -401,6 +403,13 @@ pub struct RuntimeToolsProfile {
     pub process: BTreeMap<String, String>,
     #[serde(default)]
     pub allow_private: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeTerminalProfile {
+    #[serde(default)]
+    pub allow: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

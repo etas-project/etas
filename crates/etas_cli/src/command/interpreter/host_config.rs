@@ -39,6 +39,7 @@ pub(crate) struct CliHostConfig {
     pub(super) model: Option<CliModelConfig>,
     pub(super) command_allowed_programs: Vec<String>,
     pub(super) command_pty: bool,
+    terminal_actions: Vec<String>,
     pub(super) command_isolation: etas_host::CommandIsolation,
     pub(super) workspace_root: Option<WorkspaceRoot>,
     pub(super) filesystem_mode: FilesystemMode,
@@ -241,6 +242,7 @@ impl CliHostConfig {
             model: None,
             command_allowed_programs: Vec::new(),
             command_pty: false,
+            terminal_actions: Vec::new(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root: None,
             filesystem_mode: FilesystemMode::None,
@@ -350,6 +352,7 @@ impl CliHostConfig {
             model,
             command_allowed_programs,
             command_pty: false,
+            terminal_actions: Vec::new(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root,
             filesystem_mode,
@@ -521,6 +524,26 @@ impl CliHostConfig {
         }
         if let Some(secret) = &profile.secret {
             self.secret_mode = parse_secret_mode(secret.mode.clone())?;
+        }
+        if let Some(terminal) = &profile.terminal {
+            for name in &terminal.allow {
+                if !matches!(
+                    name.as_str(),
+                    "open"
+                        | "close"
+                        | "size"
+                        | "capabilities"
+                        | "configure"
+                        | "read_event"
+                        | "write"
+                        | "flush"
+                ) {
+                    return Err(CliError::InvalidUsage(format!(
+                        "unknown Terminal action `{name}`"
+                    )));
+                }
+            }
+            self.terminal_actions.clone_from(&terminal.allow);
         }
         if let Some(command) = &profile.command {
             self.apply_command_profile(command)?;
@@ -911,6 +934,9 @@ impl CliHostConfig {
         if self.command_pty {
             profile["command_pty"] = true.into();
         }
+        if !self.terminal_actions.is_empty() {
+            profile["terminal_actions"] = serde_json::json!(self.terminal_actions);
+        }
         let fingerprint = runtime_profile_fingerprint(&profile);
         profile["profile_fingerprint"] = serde_json::Value::String(fingerprint);
         profile
@@ -918,11 +944,17 @@ impl CliHostConfig {
 
     pub(crate) fn run_options(&self) -> RunOptions {
         let mut grants = vec![
+            etas_host::HostActionGrant::allow("Console", "is_terminal"),
             etas_host::HostActionGrant::allow("Console", "stdin_read_all"),
             etas_host::HostActionGrant::allow("Console", "stdin_read_line"),
             etas_host::HostActionGrant::allow("Console", "stdout_write"),
             etas_host::HostActionGrant::allow("Console", "stderr_write"),
         ];
+        grants.extend(
+            self.terminal_actions
+                .iter()
+                .map(|name| etas_host::HostActionGrant::allow("Terminal", name.as_str())),
+        );
         if let Some(compiler) = self.compiler {
             compiler.add_grants(&mut grants);
         }

@@ -191,6 +191,21 @@ Real Linux isolation acceptance follows the
 Unavailable required isolation rejects execution rather than falling back to an
 unconfined command. Portable CLI tests do not certify Linux kernel enforcement.
 
+A local runtime profile admits current-terminal actions individually. An interactive entry that reads events and redraws the screen can use this profile.
+
+```toml
+[runtime.profiles.interactive.terminal]
+allow = ["open", "read_event", "size", "write", "flush", "close"]
+
+[runtime.profiles.interactive.policy]
+mode = "local-static"
+rules = ["terminal=allow"]
+```
+
+Add `configure` for mode changes or `with_suspended`, and `capabilities` for
+feature detection. `std.io.is_terminal` uses the existing Console service and
+can inspect a redirected standard stream before a program attempts takeover.
+
 ## 3. User-Facing Commands
 
 Phase 1 supported commands:
@@ -256,6 +271,7 @@ Exit-code policy:
 Unsupported commands remain explicit usage/availability diagnostics. The signal
 exit statuses do not claim that external operations rolled back or all cleanup
 succeeded; structured reports carry that evidence independently.
+
 
 ### 4.1 Run And Resume Lifecycle
 
