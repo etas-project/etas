@@ -214,82 +214,39 @@ not the tool wrapper. Substrate and sandbox contracts are centralized in
 
 ### 2.4 Standard IO
 
-Standard input/output belongs in the standard library. Its low-level authority
-is modeled as effect actions, while the user-facing API is ordinary stdlib
-flows.
-
-All APIs below belong to `std.io`. Under the standard console handler they
-retain `Error<IOError>`; the handled Console action remains in requested/default
-metadata. That metadata is not an additional source declaration clause.
+Console APIs are std flows over Console actions. Default handling retains `Error<IOError>` and requested/default metadata, not additional source clauses or authority grants.
 
 | API | Return Type | Requested / Default Action | Behavior |
 |---|---|---|---|
-| `print(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Write exactly the supplied text to stdout. |
-| `println(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Write text followed by LF; no atomicity guarantee across concurrent calls. |
-| `eprint(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Write exactly the supplied text to stderr. |
-| `eprintln(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Write text followed by LF to stderr. |
-| `read_line()` | `string ![Error<IOError>]` | `Console.stdin_read_line` | Read through LF or EOF; omit LF and a preceding CR. Empty line returns `""`; EOF before any data raises `Eof`; a final unterminated line is returned once. |
-| `read_all()` | `string ![Error<IOError>]` | `Console.stdin_read_all` | Read through EOF, preserving line endings; immediate EOF returns `""`. Obey inherited size/resource limits. |
+| `std.io.print(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Exact stdout text. |
+| `std.io.println(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Text plus LF; concurrent calls are not atomic. |
+| `std.io.eprint(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Exact stderr text. |
+| `std.io.eprintln(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Text plus LF to stderr. |
+| `std.io.read_line()` | `string ![Error<IOError>]` | `Console.stdin_read_line` | Through LF/EOF, strip LF/preceding CR. Empty line returns ""; immediate EOF raises Eof; return final unterminated text once. |
+| `std.io.read_all()` | `string ![Error<IOError>]` | `Console.stdin_read_all` | Through EOF preserving endings; immediate EOF returns "". Inherited limits apply. |
 
-Input uses strict UTF-8 decoding; malformed input raises `InvalidUtf8`.
-I/O failure may occur after consuming input or writing a prefix; neither errors
-nor cancellation promise rollback. These flows are not pure and do not catch
-their I/O errors by default.
+Strict UTF-8 input raises InvalidUtf8 on malformed data. Failure/cancellation may follow partial I/O, without rollback or implicit error capture. An active terminal session excludes competing input; std.io reports Busy. Output to the same terminal follows session ordering or fails Busy.
 
 ```etas
-effect Console extends FileIO {
-    action stdout_write(text: string) -> unit;
-    action stderr_write(text: string) -> unit;
-    action stdin_read_line() -> string;
-    action stdin_read_all() -> string;
-}
-
 public enum IOError {
     Eof, Interrupted, PermissionDenied, InvalidUtf8,
     NotFound, AlreadyExists, InvalidInput, NotDirectory, IsDirectory,
-    DirectoryNotEmpty, Closed, TimedOut, LimitExceeded, Unsupported,
+    DirectoryNotEmpty, Closed, Busy, TimedOut, LimitExceeded, Unsupported,
     Host(string),
 }
 ```
 
-This is the canonical `std.io.IOError`, re-exported rather than redeclared by
-filesystem/runtime modules. File and stream lifecycle APIs are tabulated in
-[Managed Resource Lifecycles](19-standard-library.md#14-managed-resource-lifecycles).
-
-
-
-The requested actions in the table remain visible to trace-spec checking,
-runtime policy, trace and replay. `std.io.read_line()?` has type
-`Result<string, IOError>`: postfix `?` captures the error, not unwraps a result.
-
-The [five-layer model](01-overview.md#4-language-and-library-boundaries) applies:
-wrappers are Etas flows, Console actions are runtime-mediated, and neither
-default handling nor std membership grants authority. A tool wrapper is needed
-only when a model should request console I/O.
+Filesystem/runtime modules re-export this nominal IOError. `std.io.read_line()?` returns `Result<string, IOError>`; `?` captures errors, not unwraps results. A tool wrapper is needed only for model-requested I/O. See [managed resources](19-standard-library.md#14-managed-resource-lifecycles) and [current terminal APIs](19-standard-library.md#146-current-terminal-sessions), including `std.io.is_terminal`.
 
 | Stream | CLI default |
 |---|---|
 | stdout / stderr | Granted for ordinary output/diagnostics. |
 | stdin | Interactive or explicitly granted; consumes user input. |
-| raw terminal mode | Denied; outside the specified console API. |
+| current-terminal control | Requires separately admitted Terminal actions; ordinary Console grants do not authorize raw mode. |
 
 ### 2.5 Standard Substrate API Shape
 
-Std supplies orthogonal substrate; EDK supplies high-level integrations written
-in Etas over that substrate. Runtime execution enforces the same action, policy,
-sandbox, limit, cancellation, and trace contracts for both layers.
-
-The authoritative substrate module table, signatures, stream provenance,
-`ByteStream` bounds, wire-level HTTP types, and secret-backed crypto rules are in
-[Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions).
-Public text, JSON, task, and single-step model APIs are in
-[Standard Library](19-standard-library.md). These are design contracts, not an
-implementation-status inventory.
-
-API paths use lowercase names such as `std.net.tcp.connect`; effect/action
-owners use uppercase names such as `Net.tcp_connect`, without a `Std` prefix.
-EDK wrappers must use the public substrate rather than private host escape
-hatches.
+Std supplies orthogonal substrate; EDK builds on it without private host escapes. Both retain action/policy/sandbox/limit/cancellation/trace enforcement. [Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions) owns substrate signatures/provenance; [Standard Library](19-standard-library.md) owns public API contracts, not implementation status. API paths are lowercase (`std.net.tcp.connect`); effect owners uppercase (`Net.tcp_connect`), without a Std prefix.
 
 ---
 

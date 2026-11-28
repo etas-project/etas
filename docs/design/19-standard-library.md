@@ -1,25 +1,10 @@
 # Standard Library
 
-This chapter specifies public standard-library APIs. It follows the
-[five-layer model](01-overview.md#4-language-and-library-boundaries): ordinary data
-algorithms are Etas flows, selected standard contracts have explicit compiler
-integration, and platform operations use the declared runtime substrate.
-An API specified here is a design target, not a claim that every backend or
-the current interpreter already implements it.
-
-Console I/O and runtime substrate contracts remain in
-[Standard IO](03-agents-tools-prompts-memory.md#24-standard-io) and
-[Standard Substrate API Shape](03-agents-tools-prompts-memory.md#25-standard-substrate-api-shape).
+API contracts follow the [five-layer model](01-overview.md#4-language-and-library-boundaries), not implementation status. The index links companion contracts.
 
 **API Index**
 
-Tables specify required public contracts, not implementation-status claims.
-Receiver methods omit the implicit `self` argument in API rows. Generic owner
-parameters come from the receiver or expected result type; method parameters
-such as `<U, effect E>` are shown explicitly. A row grouping several names
-assigns its contract to each name unless the behavior column distinguishes them.
-Opaque API types have private representations and controlled constructors;
-their omitted layouts in these tables are not `type T;` declarations.
+Method rows omit self; owner generics are inferred, method generics explicit. Grouped names share contracts. Opaque types use private representations/controlled constructors; omitted layouts are not `type T;`.
 
 | Area | Owning Module | API Reference |
 |---|---|---|
@@ -37,6 +22,7 @@ their omitted layouts in these tables are not `type T;` declarations.
 | Sequence algorithms | `std.collections` | [Section 11](#11-generic-sequence-algorithms) |
 | Optional values and results | `std.option`, `std.result` | [Section 12](#12-option-and-result-apis) |
 | Console I/O | `std.io` | [Console API table](03-agents-tools-prompts-memory.md#24-standard-io) |
+| Current terminal and display columns | `std.terminal`, `std.text` | [Terminal sessions](#146-current-terminal-sessions), [display width](#114-display-columns) |
 | TCP, TLS and byte streams | `std.net.tcp`, `std.tls`, `std.stream` | [Substrate API tables](06-effect-system-and-inference.md#11-minimal-standard-actions) |
 | Files, wire HTTP, codecs, secrets and browser transport | `std.fs`, `std.http.codec`, `std.codec.text`, `std.secret`, `std.crypto`, `std.browser.protocol` | [Substrate API tables](06-effect-system-and-inference.md#11-minimal-standard-actions) |
 | Prompt construction and encoding | `std.agent.prompt`, `std.agent.schema` | [Prompt values](03-agents-tools-prompts-memory.md#4-prompt-values) |
@@ -67,18 +53,7 @@ lists capabilities not implied by these APIs.
 | `std.char` | Unicode scalar properties and scalar/integer conversion |
 | `std.codec.text` | Encoding and decoding between text and bytes |
 
-`string` is an immutable UTF-8 value. `char` is a Unicode scalar value, not a
-byte or necessarily a complete user-perceived character. Updating text returns
-a new string and cannot mutate an existing value observed elsewhere.
-Implementations may share immutable storage; passing a string does not require
-eager copying. These APIs introduce no new keywords, implicit mutable receiver,
-or external authority actions.
-
-Except where an error effect is explicitly shown, the APIs below have an empty
-escaping effect row. Text iteration and transformation do not perform console,
-filesystem, network, or model operations. This describes their checked library
-contracts; it does not change the source rule that omitted effect annotations
-are inferred from a flow body.
+Strings are immutable UTF-8 values; char is a scalar, not a byte/grapheme. Updates preserve existing values; storage sharing is permitted, eager copying unnecessary. No new keywords, implicit mutable receivers or authority actions. Unless an error row is shown, these APIs have empty escaping rows and no external I/O; ordinary source effect inference is unchanged.
 
 ### 1.2 Positions And Ranges
 
@@ -92,18 +67,11 @@ are inferred from a flow body.
 | Invalid input | Optional accessor: `None`; checked accessor: `Error<TextError>`. |
 | Source syntax | Generic `s[i]` and direct range slicing on `string` are not defined; select the coordinate-specific API. |
 
-Index conversion follows the existing
-[indexing rules](02-general-programming-constructs.md#21-numeric-conversion-and-indexing).
-
-For example, the scalar U+00E9 occupies two UTF-8 bytes: its byte boundaries are
-`0` and `2`, but its scalar interval is `[0, 1)`. A byte position of `1` is not
-a valid string-slice boundary.
+Use the existing [indexing rules](02-general-programming-constructs.md#21-numeric-conversion-and-indexing). For U+00E9, byte boundaries are 0/2, scalar interval [0, 1); byte position 1 cannot delimit a slice.
 
 ### 1.3 Length And Traversal
 
-Signatures in the tables are API signatures; names without a module prefix
-belong to the module named by the subsection. A row listing several names
-assigns the displayed signature to each name.
+Unqualified API names belong to the table's module; grouped names share the signature.
 
 | `std.text` API | Return Type | Behavior |
 |---|---|---|
@@ -115,18 +83,7 @@ assigns the displayed signature to each name.
 | `char_indices(s: string)` | `Iter<(usize, char)>` | Each scalar paired with its starting byte position |
 | `lines(s: string)` | `Iter<string>` | Lines split at LF or CRLF, without the line terminator |
 
-`Iter<T>` is a standard-library lazy sequence contract, not a source keyword
-or a continuation type. The iterators specified here are finite, retain the
-source as needed, and produce elements on demand when consumed by `for`.
-They must not first materialize an `Array<T>`. Reusing the same iterator value
-must not expose a shared mutable cursor to another observer; loop-local cursor
-management is an implementation detail. Its integration with `for` belongs to
-the standard iteration contract, not to special syntax for each text function.
-
-For `lines`, an empty input produces no lines. A trailing line terminator does
-not produce an additional empty line, but internal empty lines are preserved.
-A standalone CR is ordinary content, not a terminator. `split` has different
-trailing-empty behavior, defined below.
+Text iterators are finite lazy std Iter values: retain source as needed, never eagerly materialize arrays or share mutable cursors. for uses the standard iteration contract, not new syntax/continuations. lines preserves internal empty lines but omits empty input/trailing terminator entries; bare CR is content. split differs below.
 
 ### 1.4 Search And Matching
 
@@ -141,16 +98,7 @@ trailing-empty behavior, defined below.
 | `find_all(s: string, pattern: string)` | `Iter<(usize, usize)>` | Non-overlapping half-open byte intervals, in ascending order |
 | `count(s: string, pattern: string)` | `usize` | Number of matches using the `find_all` rule |
 
-Matching is exact and case-sensitive. It does not implicitly normalize text,
-case-fold it, interpret regular expressions, or use the platform locale.
-`find_from` returns positions in the original string, not relative to `start`.
-A valid search with no match returns `None`, not an error.
-
-An empty pattern matches every scalar boundary, including `0` and `len(s)`.
-Thus `find(s, "")` is `Some(0)`, `rfind(s, "")` is `Some(len(s))`, and
-`find_all(s, "")` advances between successive scalar boundaries rather than
-repeating the same zero-length match. On empty input there is one such match.
-These rules also govern empty-pattern splitting and replacement.
+Matching is exact/case-sensitive, without normalization, folding, regex or locale. find_from returns original-string offsets; valid misses return None. Empty patterns match each scalar boundary once, including 0/len: find returns 0, rfind len, find_all advances to successive boundaries (one match on empty input). Splitting/replacement use the same rule.
 
 ### 1.5 Splitting
 
@@ -163,11 +111,7 @@ These rules also govern empty-pattern splitting and replacement.
 | `splitn(s: string, separator: string, n: usize)` | `Array<string>` | At most `n` segments; the last contains the unsplit remainder |
 | `split_whitespace(s: string)` | `Iter<string>` | Split at runs of Unicode White_Space; omits empty segments |
 
-Exact splitting uses non-overlapping matches and preserves leading, trailing,
-and adjacent-separator empty segments. `split("", ",")` returns `[""]`.
-`split("ab", "")` returns `["", "a", "b", ""]`.
-`splitn(..., 0)` returns an empty array and `splitn(s, separator, 1)` returns
-`[s]`. When the separator is absent, the once variants return `None`.
+Exact split uses nonoverlapping matches and preserves all empty segments: split("", ",") = [""], split("ab", "") = ["", "a", "b", ""]. splitn with 0 returns []; with 1 returns [s]. Absent separators make once variants return None.
 
 ### 1.6 Access And Slicing
 
@@ -180,10 +124,7 @@ and adjacent-separator empty segments. `split("", ",")` returns `[""]`.
 | `get_char_slice<I ~ Index>(s: string, range: Range<I>)` | `Option<string>` | Optional form of `char_slice` |
 | `is_char_boundary<I ~ Index>(s: string, index: I)` | `bool` | Whether a byte position is a scalar boundary; invalid positions return false |
 
-Byte positions `0` and `len(s)` are valid boundaries. Scalar access at
-`char_count(s)` is out of bounds, but an empty scalar slice at that position is
-valid. Optional slice APIs return `None` on invalid ranges or byte boundaries;
-they do not silently clamp, round, or replace input.
+Byte boundaries include 0/len; char_count is invalid for scalar access but valid for an empty scalar slice. Optional invalid slices return None, never clamp/round/replace.
 
 ### 1.7 Conversion, Editing, And Assembly
 
@@ -203,22 +144,11 @@ they do not silently clamp, round, or replace input.
 | `pad_start(s: string, width: usize, fill: char)`, `pad_end(s: string, width: usize, fill: char)` | `string` | Pad to a minimum scalar count; never truncate |
 | `reverse_chars(s: string)` | `string` | Reverse scalar order, not grapheme order |
 
-An empty replacement interval inserts text. Replacing an interval with `""`
-deletes it. All editing APIs leave the original string unchanged.
-`replace("ab", "", "-")` returns `"-a-b-"`, using the finite-boundary rule.
-`concat([])` and `join([], separator)` return `""`; `repeat(s, 0)` also returns
-`""`. An empty string can be repeated without iterating `n` times.
-
-Unicode case conversion can change scalar count and byte length. Padding width
-is neither grapheme count nor terminal display width. Reversing scalars may
-separate combining marks and emoji sequences; use `reverse_graphemes` when
-grapheme-preserving units are required.
+Empty replacement intervals insert; empty replacements delete, without mutating input. replace("ab", "", "-") = "-a-b-"; empty concat/join and zero repeat return "". Repeating empty text need not iterate n times. Case conversion may change byte/scalar counts; padding counts scalars, not graphemes/columns. reverse_chars can split combining/emoji sequences; reverse_graphemes preserves clusters.
 
 ### 1.8 Parsing And Formatting
 
-The following families are concrete exported flows, not new generic-name
-syntax. For each numeric type `N` listed below, std exports both `parse_N` and
-`from_N`, for example `parse_i32` and `from_i32`.
+Each listed N has concrete parse_N/from_N flows (e.g. parse_i32), not generic-name syntax.
 
 | `std.text` API Family | Return Type | Behavior |
 |---|---|---|
@@ -229,19 +159,7 @@ syntax. For each numeric type `N` listed below, std exports both `parse_N` and
 | `from_char(value: char)` | `string` | String containing exactly that scalar |
 | `format(template: string, args: Array<string>)` | `Result<string, TextError>` | Positional substitution using already-rendered string arguments |
 
-Parsing does not implicitly trim input, accept locale-specific separators, or
-ignore a trailing suffix. Integer parsers use decimal digits and an optional
-sign; unsigned parsers reject a minus sign. Floating-point parsers additionally
-accept decimal fractions and exponents. Numeric rendering must be stable for
-the selected toolchain and round-trip finite floating-point values through the
-corresponding parser. This API does not introduce a generic `ToString` spec.
-
-Formatting supports zero-based placeholders such as `{0}` and `{1}`, with
-`{{` and `}}` for literal braces. Placeholders may repeat. Unmatched braces,
-unsupported placeholder syntax, and missing argument indices return
-`Err(InvalidFormat)`. Unused supplied arguments are allowed. Formatting does
-not evaluate source expressions, inspect object fields, or invoke implicit
-user callbacks. It is a library function, not string-interpolation syntax.
+Parsing consumes the entire untrimmed locale-independent string. Integers use decimal/optional sign (unsigned rejects minus); floats add fractions/exponents. Toolchain-stable rendering round-trips finite floats; no ToString spec. format supports repeatable zero-based {0} placeholders and escaped {{/}}. Invalid braces/syntax/missing indices return Err(InvalidFormat); unused args allowed. No expression evaluation, reflection, implicit callbacks or interpolation syntax.
 
 ### 1.9 Unicode Operations
 
@@ -256,17 +174,7 @@ user callbacks. It is a library function, not string-interpolation syntax.
 | `is_normalized(s: string, form: Normalization)` | `bool` | Test the selected normalization form |
 | `casefold(s: string)` | `string` | Unicode default full case folding, without implicit normalization |
 
-`Normalization` is a standard enum with variants `NFC`, `NFD`, `NFKC`, and
-`NFKD`. Segmentation follows the default extended grapheme cluster rules of
-[Unicode UAX #29](https://www.unicode.org/reports/tr29/); normalization follows
-[Unicode UAX #15](https://www.unicode.org/reports/tr15/). Unicode data and
-algorithm versions must be fixed by the toolchain/library release and recorded
-in its compatibility metadata, rather than selected from the host environment.
-
-String equality and ordinary matching remain exact UTF-8 content comparison.
-Canonical equivalence and case-insensitive Unicode matching require explicit
-normalization or folding. Offsets produced from transformed text belong to that
-transformed value, not automatically to the original string.
+Normalization is NFC/NFD/NFKC/NFKD. Use [UAX #29](https://www.unicode.org/reports/tr29/) extended clusters and [UAX #15](https://www.unicode.org/reports/tr15/) normalization; pin data/algorithms in release compatibility metadata, not host locale. Equality/matching remain exact UTF-8 unless explicitly normalized/folded. Transformed offsets refer to transformed text.
 
 ### 1.10 Character Properties And Encoding
 
@@ -282,11 +190,7 @@ transformed value, not automatically to the original string.
 | `std.codec.text` | `utf8_encode(s: string)` | `bytes`; UTF-8 encoding with no external action |
 | `std.codec.text` | `utf8_decode(body: bytes, malformed: MalformedInput)` | `Result<string, TextCodecError>`; explicit rejection or U+FFFD replacement for malformed input |
 
-Character properties use the same pinned Unicode data as the Unicode module.
-Encoding and decoding reuse the existing text-codec contracts rather than
-inventing text-specific network or file effects. Lossy decoding must be
-explicitly selected; a malformed sequence must never create an invalid
-`string`. See [pure substrate helpers](06-effect-system-and-inference.md#11-minimal-standard-actions).
+Character properties share pinned Unicode data. Reuse [pure codec contracts](06-effect-system-and-inference.md#11-minimal-standard-actions), not new I/O effects; lossy decoding is explicit and can never produce invalid strings.
 
 ### 1.11 Errors And Performance
 
@@ -306,15 +210,13 @@ public enum TextError {
 
 | Condition | Outcome |
 |---|---|
-| Invalid position / normalized interval | `InvalidIndex` / `InvalidRange`. |
-| In-bounds byte endpoint inside a scalar | `NotCharBoundary`. |
-| Invalid numeric input / unrepresentable numeric result | `ParseFailure` / `NumericOverflow`. |
-| `repeat` output-length arithmetic overflow | `LengthOverflow`. |
-| Invalid format template | `InvalidFormat`. |
+| Invalid access | InvalidIndex/InvalidRange; in-bounds byte endpoints inside scalars use NotCharBoundary. |
+| Invalid numeric / format input | ParseFailure/NumericOverflow or InvalidFormat. |
+| Repeat length overflow | LengthOverflow. |
 | Failed search / optional access | `None`, not an error action. |
 | Checked access | `Error<TextError>`; postfix `?` captures it into `Result`. |
 | Parsing / formatting | Already returns `Result`; `?` does not unwrap it. |
-| Allocation failure / resource exhaustion | Existing execution-limit/fault rules; checked size arithmetic, no length wrap or truncated success. Not a recoverable `TextError` by default. |
+| Allocation / resources | Execution faults/limits, not default recoverable TextError; no length wrap/truncated success. |
 
 ```etas
 let piece: Result<string, TextError> = std.text.byte_slice("Etas", [1, 3))?;
@@ -389,21 +291,39 @@ output.append("accepted");
 let text = output.build();
 ```
 
+### 1.14 Display Columns
+
+These `std.text` algorithms measure single-line plain text using section 1.9's pinned Unicode data, not ANSI/font/terminal state. All have `![]` and return Result errors, not Error actions.
+
+| `std.text` Type | Contract |
+|---|---|
+| `ColumnWidth` / `ColumnBias` | Enums `One, Two` / `Before, After`. |
+| `WidthPolicy` | Record `{ ambiguous: ColumnWidth, emoji: ColumnWidth }`; `DefaultWidthPolicy` uses One/Two; release-pinned cluster-width rules. |
+| `DisplayError` | Enum `ControlCharacter`, `InvalidColumns`, `InvalidTabWidth`, `LengthOverflow`. |
+
+| Full API | Result | Contract |
+|---|---|---|
+| `std.text.display_width(text: string, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<usize, DisplayError>` | Whole clusters: wide Chinese characters use two columns, combining sequences retain base width, emoji sequences use policy, not component sums. |
+| `std.text.truncate_columns(text: string, max_columns: usize, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Longest complete-grapheme prefix within the column bound; no ellipsis or padding. |
+| `std.text.slice_columns(text: string, start: usize, end: usize, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Require `0 <= start <= end <= width`; retain whole clusters within [start, end), excluding partial boundary clusters; no padding. |
+| `std.text.column_to_byte(text: string, column: usize, bias: ColumnBias, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<usize, DisplayError>` | Require 0..width inclusive; Before/After chooses preceding/following cluster boundary, earliest/latest on zero-width ties. |
+| `std.text.expand_tabs(text: string, tab_width: usize, start_column: usize = 0, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Positive tab width; replace tabs with spaces to the next absolute tab stop, measuring other clusters with policy. |
+
+Reject Cc controls and line/paragraph separators; only expand_tabs accepts Tab. No normalization; checked column/length arithmetic; linear traversal in input/output bytes. Measurement, clipping and hit-testing share one policy. Rendering may differ: [UAX #11](https://www.unicode.org/reports/tr11/) is not a universal terminal-width specification. EDK owns multiline layout, styling and control escaping.
+
 ## 2. Task And Scheduling APIs
 
-These APIs specify structured task execution and handler-based scheduling.
-Their scope, cancellation, and continuation semantics are defined in
-[Concurrency](16-concurrency.md#111-handler-based-scheduling).
+Scope, cancellation and continuation rules: [Concurrency](16-concurrency.md#111-handler-based-scheduling).
 
 ### 2.1 Standard Types And Actions
 
 | Type / Context | Contract |
 |---|---|
-| `std.task.Task<T, E>` | Inferred result type and `effect E`; retain owner scope, requested/trace summary and determinism across imports and helpers. |
-| Repeated `await` | Observe the same completed result; do not execute the task again. Handles may be shared within their valid lifetime. |
-| `std.task.scheduler.SchedulerHandle` | Opaque live run handle; distinct from the reusable scheduler implementation value. The owner is inferred, not selected by a string. |
-| Lifetime | Tasks/handles cannot escape their scope, including inside aggregates or closures. No model-schema or ordinary checkpoint serialization. |
-| Managed scope | Supplied by entry/combinators; `run` creates a nested scope and passes its handle to the callback. |
+| `std.task.Task<T, E>` | Inferred result/effect row; preserve owner, requested/trace facts and determinism across imports/helpers. |
+| Repeated `await` | Same completed result, no re-execution; handles shareable within their lifetime. |
+| `std.task.scheduler.SchedulerHandle` | Opaque live run, not reusable implementation data; owner inferred, not string-selected. |
+| Lifetime | No escape through aggregates/closures or model/checkpoint serialization. |
+| Managed scope | Entry/combinators supply one; run creates a nested owner and passes its handle. |
 
 The standard control effect is owned by `std.task.Async`:
 
@@ -416,31 +336,27 @@ effect Async {
 }
 ```
 
-`Async` is a standard scheduling effect, not a new broad external-authority
-root. Its operations require a valid managed scope, not permission to perform
-network, file, model, or secret operations. An import alias does not create a
-different action identity. Omitting explicit type arguments in a handler arm
-matches the generic action; the arm must work for its matched type parameters.
+Async requires a managed scope, not a new authority root or I/O permission. Aliases preserve action identity. An arm omitting type arguments handles the generic action and must work for every matched instantiation.
 
 ### 2.2 Public Operations
 
 | API | Result | Required Contract |
 |---|---|---|
-| `std.task.run(body, implementation = DefaultScheduler)` | The callback result `R` | Create fresh scope-local policy/queue state for the selected implementation, install the standard async handlers, and call `body(scheduler)`. Wait for owned children and cleanup before returning. No owned task, continuation, running scheduler, or handler capturing it may escape in `R`. |
-| `std.task.start<T, effect E>(job: () -> T ![E])` | `Task<T, E>` | Schedule a child in the active scope and return its handle without waiting for completion. Preserve the job's effects, requested actions, trace behavior, and inherited context. |
-| `std.task.await<T, effect E>(task: Task<T, E>)` | `T` | Request `Async.await(task)`. Deliver its result or propagate failure through the task protocol; waiting must not block the whole scheduler thread. |
-| `scheduler.requeue(k, value)` | `never` | Consume a live continuation owned by this scheduler, attach a value of its action's result type, queue it as runnable, and transfer control out of the current arm. |
-| `scheduler.park(task, k)` | `never` | Consume the continuation from the matching `Async.await(task)` request and register a completion dependency. Deliver success, failure, or cancellation without losing a concurrent completion event. |
-| `std.task.scheduler.handlers(scheduler: SchedulerHandle)` | `![Async => []]` | Construct the standard scope-bound `yield`/`await` handler adapter. Construction is pure; applying it uses checked transfer primitives and the policy bound to this handle. |
+| `std.task.run(body, implementation = DefaultScheduler)` | Callback result `R` | Fresh policy/queue state; install handlers, call body(scheduler), join children and clean up. Owned tasks, continuations, scheduler or capturing handlers cannot escape in R. |
+| `std.task.start<T, effect E>(job: () -> T ![E])` | `Task<T, E>` | Schedule owned child without waiting; preserve effects, requested/trace facts and inherited context. |
+| `std.task.await<T, effect E>(task: Task<T, E>)` | `T` | Perform Async.await; deliver result/failure without blocking the scheduler thread. |
+| `scheduler.requeue(k, value)` | `never` | Consume owned live continuation, attach its action-result-typed value, enqueue runnable work and transfer out of this arm. |
+| `scheduler.park(task, k)` | `never` | Consume matching await continuation; atomically register completion, delivering result/failure/cancellation without lost wakeups. |
+| `std.task.scheduler.handlers(scheduler: SchedulerHandle)` | `![Async => []]` | Pure construction of scope-bound yield/await adapter; application uses checked transfer and the handle's policy. |
 
 | Transfer Rule | Requirement |
 |---|---|
-| Recognition | `run`/`start` are resolved compiler-known std contracts; `requeue`/`park` are registered transfer primitives, not magic names user flows can copy. |
-| Identity | Transfer keeps the suspended task's identity, authority and owner. `yield` normally requeues with `()`. |
-| Parking | Handle completed and pending tasks with atomic completion/registration. Waiting is not runnable readiness. |
-| `never` | Leave the current arm for its scheduler; do not continue after transfer or abort the process. A plain `unit` queue insertion is not equivalent. |
-| Validation | Check owner, continuation and result type before transfer; invariant failure unwinds the scope rather than dropping a live continuation. |
-| Implementation | Etas `Scheduler` code selects ready work; `run` creates the live handle. No new keyword, `spawn` syntax or imported live singleton. |
+| Recognition | run/start are compiler-known; requeue/park registered transfers. Naming ordinary flows alike grants no special behavior. |
+| Identity | Preserve task identity/authority/owner; yield normally requeues (). |
+| Parking | Atomic completion/registration for pending AND completed tasks; waiting is not readiness. |
+| `never` | Transfer to scheduler, not process abort or unit-valued queue insertion; no arm continuation. |
+| Validation | Check owner/continuation/result before transfer; invariant failure unwinds rather than drops it. |
+| Implementation | Scheduler selects work; run creates handles. No new keyword/spawn syntax/live global singleton. |
 
 ### 2.3 Effects, Errors, And Default Handling
 
@@ -449,23 +365,20 @@ Default handlers cover ordinary task use; business code need not handle
 
 | Case | Effect / Failure Rule |
 |---|---|
-| `start(job)` | Contribute `E` and the full job summary immediately, even if never awaited. |
-| `await(task)` | Preserve typed failures; never forge a `T` for a failed task. |
-| Handling `Async` | Remove covered scheduling actions, not child-work effects/actions. Record default handling in metadata. |
-| Typed errors | No implicit `Error<_>` catch-all or generated error union; `?` still captures exactly one residual Error type. |
-| Unhandled failure | Fail-fast: cancel siblings, finish cleanup, propagate the original typed error. Inherited handlers may recover before it becomes unhandled. |
-| Asynchronous delivery | Restore the correct task/handler context; do not resume with a wrong-type value. Catching an I/O error cannot clear scope cancellation. |
-| Custom handler | May change scheduling policy, not lifetime, authority, budgets, tracing or cleanup obligations. |
-| Waiting substrate | Non-blocking completion or managed blocking offload. `start` alone cannot turn a blocking host call into asynchronous I/O or authorize forged completion. |
+| start / await | Start contributes E/full job summary immediately, even unawaited; await preserves failures, never invents T. |
+| Handling | Remove covered Async actions, not child effects/actions; retain default metadata. |
+| Typed errors | No catch-all/generated union; ? captures one residual Error type. |
+| Unhandled failure | Inherited handlers may recover; otherwise cancel siblings, clean up and propagate the original error. |
+| Delivery | Restore task/handler context and correct value type; catching I/O errors cannot clear cancellation. |
+| Custom handler | Changes policy, not lifetime/authority/budgets/tracing/cleanup. |
+| Waiting | Nonblocking completion or managed offload; start alone cannot make host I/O asynchronous or forge completion. |
 
 See the [complete scheduling example](16-concurrency.md#116-complete-example)
 for `as k`, `start`, `await`, and handler transfer used together.
 
 ### 2.4 Scheduler Spec And Default Value
 
-`std.task.scheduler.Scheduler` is a behavioral type spec, not the type of a
-running scheduler. An implementation is a reusable value whose ordinary local
-state can evolve through `var self` during one run:
+Scheduler is a behavioral spec for reusable value implementations, not live scheduler handles; local state may evolve through var self:
 
 ```etas
 module std.task.scheduler;
@@ -492,12 +405,10 @@ public let DefaultScheduler = FifoScheduler {};
 
 | Scheduler Contract | Requirement |
 |---|---|
-| `ReadyTask` | Copyable metadata, not a task/continuation or execution grant; id is run-local. |
-| `select` input | Nonempty snapshot sorted by enqueue order, oldest first; each enqueue gets a new order. |
-| `select` result | Index into that snapshot. `var self` may retain value-semantic counters/configuration, not live continuations. |
-| Checked behavior | Deterministic, non-suspending, empty escaping/requested summaries; `![]` alone or an unchecked annotation is insufficient. |
-| Generic/imported calls | Preserve evidence; unknown callback/import behavior cannot satisfy the proof. |
-| Update discipline | Receiver exclusivity and execution budgets still apply. |
+| `ReadyTask` | Copyable run-local id/order metadata, not a task/continuation/grant. |
+| `select` input / result | Nonempty oldest-first snapshot, fresh order on each enqueue; return its index. Local state may retain value counters/configuration, not continuations. |
+| Checked behavior | Deterministic, non-suspending, empty escaping/requested summaries; ![] or unchecked annotations alone do not suffice. Preserve evidence across generics/imports; unknown behavior fails proof. |
+| Updates | Receiver exclusivity and execution budgets apply. |
 
 The `std.task` implementation imports `DefaultScheduler`, `Scheduler`, and
 `SchedulerHandle` from `std.task.scheduler`. Its public call shape is:
@@ -509,23 +420,13 @@ run<R, effect E>(
 ) -> R
 ```
 
-This uses an existing object-safe existential bound, not general subtyping or
-an assumed default generic type parameter. Defaults follow the ordinary
-[parameter rules](02-general-programming-constructs.md#41-default-and-injected-parameters).
-Thus `task.run(body)` needs no caller import of `DefaultScheduler`;
-`task.run(body, CustomScheduler)` or
-`task.run(body, implementation = CustomScheduler)` explicitly selects another
-value satisfying `Scheduler`. Callers import their custom implementation, not
-a live running handle. The result's escaping row is inferred after async
-handling, while all child-work summaries remain preserved.
+This uses an object-safe existential and ordinary [default parameters](02-general-programming-constructs.md#41-default-and-injected-parameters), not subtyping/default generic arguments. Callers need no default import; pass an imported custom implementation positionally or by name, never a live handle. Infer residual effects after Async handling; retain all child summaries.
 
 | Run Isolation | Rule |
 |---|---|
-| Implementation state | Fresh local value copy and owned queue/wait state; updates do not change the supplied value or another run. |
-| Live resources | Never carry live task/continuation/scheduler state across runs or into globals. |
-| Construction | An ordinary flow can build configuration; no separate factory protocol. |
-| Physical sharing | Worker pools/I/O drivers may be shared, not logical scope ownership or queues. |
-| Combinators / nested `run` | Combinators inherit the selected policy; nested `run` creates a new instance, using `DefaultScheduler` when omitted. |
+| State | Fresh value copy and queue/waits; no mutation of supplied value/other runs or live state in globals/across runs. |
+| Construction / sharing | Ordinary configuration flows; workers/drivers may share, logical owners/queues may not. |
+| Combinators / nested run | Inherit policy; nested run creates a new instance, defaulting to DefaultScheduler. |
 
 ### 2.5 Standard Handlers And Runtime Responsibilities
 
@@ -547,33 +448,21 @@ public flow handlers(scope: SchedulerHandle) -> ![Async => []] {
 }
 ```
 
-The adapter handles the task protocol; the selected implementation supplies the
-ready-selection policy. A custom policy therefore need not reimplement task
-completion, cancellation, or lost-wakeup prevention. An explicit inner handler
-may still customize `Async` handling through the same checked transfer APIs.
-It cannot detach work, forge results, or bypass the selected scope's ownership.
-The handler value captures the handle's lifetime and cannot escape that owner.
-
-
+The adapter owns completion/cancellation/lost-wakeup handling; implementations select ready work. Inner handlers may use checked transfers, not detach, forge results or bypass ownership. Captured handles prevent adapter escape.
 
 | Dispatch Event | Required Behavior |
 |---|---|
-| Run entry | Resolve and copy the implementation before the callback. |
-| New / yielded / woken task | Enqueue runnable work; take a nonempty snapshot, call `select`, dispatch the still-live entry through checked primitives. |
-| Completion/cancellation race | Refresh readiness; never resume a dead task. |
-| Out-of-range selection | Contract violation: fail/unwind the scope, not arbitrary fallback selection. |
-| No ready task, outstanding waits | Park for completion; no busy-yield loop. |
-| Scope closure | Drain/cancel owned work before releasing handlers and continuations. |
-| Default FIFO | Select index zero; enqueue at the tail. Cooperative fairness, not CPU preemption or a provider-latency bound. |
-| Custom scheduling | May change ready order/state, not OS scheduling, I/O drivers or protected execution rules. |
+| Entry | Resolve/copy implementation before callback. |
+| New / yielded / woken task | Enqueue, snapshot, select, checked live dispatch. |
+| Completion/cancellation race | Refresh readiness; never resume dead tasks. |
+| Invalid selection | Unwind scope, no arbitrary fallback. |
+| Waiting / closing | No ready work: park, not busy-yield. On close drain/cancel before releasing handlers/continuations. |
+| Default FIFO | Select zero, enqueue tail; cooperative fairness, not preemption/latency bound. |
+| Custom policy | Ready order/state only, not OS scheduling/drivers/protected rules. |
 
 ## 3. JSON Values
 
-`std.json` owns the shared JSON value type and deterministic codecs. EDK JSON
-helpers use or re-export this type; they must not introduce a second incompatible
-JSON tree solely for HTTP or model-tool payloads.
-
-The public data model is a transparent recursive ADT:
+std.json owns the shared transparent recursive JSON ADT and pure codecs; EDK reuses it rather than defining incompatible HTTP/model payload trees:
 
 ```etas
 module std.json;
@@ -592,25 +481,14 @@ public enum JsonError {
 }
 ```
 
-The payload types `Array<T>` and `Map<K, V>` above resolve to the standard
-collection types, not to the same-named JSON variants. Applications may construct
-and match these variants directly. JSON values retain ordinary immutable value
-semantics. Object keys are strings; array order is significant, while object
-member order is not part of this data model. Parsing duplicate object keys keeps
-the last value. Source spelling, whitespace, and duplicate occurrences are not
-preserved as a lossless syntax tree.
+Payload Array/Map refer to std containers, not JSON variants. Values are directly constructible/matchable and immutable; arrays are ordered, string-keyed objects unordered. Duplicate keys keep the last value; spelling/whitespace/duplicates are not preserved.
 
 | API | Return Type | Contract |
 |---|---|---|
 | `std.json.parse(text: string)` | `Result<JsonValue, JsonError>` | Parse one complete JSON value, allowing surrounding JSON whitespace but no trailing non-whitespace content. Reject malformed input and numbers outside the supported finite numeric range. |
 | `std.json.stringify(value: JsonValue)` | `Result<string, JsonError>` | Encode JSON without performing I/O. Reject non-finite numeric values. Object output order is not a canonical-signing contract. |
 
-Both APIs have empty escaping effect rows. Codec failures are explicit `Err`
-values, not `Error<JsonError>` actions; `?` is neither needed nor redefined for
-them. Constructors cover all JSON value categories, but `Number(f64)` does not
-promise arbitrary-precision decimals or exact large-integer round trips. Parsing
-may round a representable numeric value. Neither encoding nor decoding preserves
-its original numeric spelling.
+Both APIs have ![] and explicit Err values, not Error actions or special ? handling. Number(f64) covers JSON's number category, not exact decimals/large integers; parsing may round and numeric spelling is lost.
 
 ## 4. Single-Step Agent Interaction
 
@@ -688,94 +566,58 @@ public type Usage = {
 
 | Protocol Value | Required Meaning / Validation |
 |---|---|
-| `C` | Checked agent-method identity, revision and tool surface, not a runtime string or authority-granting type argument. Retain the upper-bound summary; it does not certify a transparent record. |
-| `ToolRef` | Resolved package/module/item id and implementation revision, shared with reflection metadata. Construction/editing never registers a tool or grants authority. |
-| Tool-name resolution | `step` resolves against `C`; an unknown name yields `Stopped(InvalidToolCall(...))`. `invoke` still validates arguments/authority, including caller-built records. |
-| `AssistantTurn` | One protocol assistant turn, not application `Message<T>` provenance. Requests live only in `StepDecision.CallTools`, not a second editable copy. |
-| `provider_data` | Preserve required continuation data through the public protocol. It cannot override profile, tools, policy or budget; no inaccessible host-only continuation object. |
-| Content | Text/JSON alternatives do not imply a complete multimodal API. |
-| Produced `Final` | Successfully decoded/validated against `Schema<O>`; a caller-constructed value is not evidence of a model response. |
-| Produced `CallTools` | Nonempty requests, not executed tools. A step cannot simultaneously return a final answer; assembly rejects invalid transitions and empty request batches. |
-| Invalid output | Corresponding `Stopped` case; no hidden repair call. |
-| `StepDiagnostic` | Stable machine-readable `code`, explanatory `message`, optional schema/argument `path`; never branch on message wording. |
-| Usage | Missing fields mean unknown, not zero. Preserve reported cost; conservative accounting still enforces parent limits. Caller-built usage is not protected execution evidence. |
+| `C` | Checked method identity/revision/tool surface and upper-bound summary; not a string, grant or certification of transparent records. |
+| `ToolRef` | Reflection-compatible package/module/item id and revision; construction/editing neither registers tools nor grants authority. |
+| Resolution | step resolves against C; unknown names yield Stopped(InvalidToolCall). invoke rechecks arguments/authority even for caller-built records. |
+| `AssistantTurn` | Protocol turn, not Message<T> provenance. Requests exist only in StepDecision.CallTools. |
+| `provider_data` | Public continuation data, not host-only objects; cannot override profile/tools/policy/budget. |
+| Content | Text/JSON does not imply complete multimodal support. |
+| Final / CallTools | Produced Final passes Schema<O>; CallTools contains nonempty unexecuted requests, never a simultaneous final answer. Reject empty batches/invalid transitions. Caller records prove no model execution. |
+| Invalid output | Stopped, without hidden repair. |
+| `StepDiagnostic` | Stable code, diagnostic message, optional schema/argument path; do not branch on messages. |
+| Usage | Unknown is not zero; preserve cost and conservatively enforce parent limits. Caller-built usage is not execution evidence. |
 
 ### 4.3 Public APIs
 
-The result column below describes returned values, not an implicit `![]`
-annotation. Effectful entries preserve their inferred errors and behavioral
-summaries as specified in section 4.4.
+Results are not implicit ![] bounds; section 4.4 preserves inferred errors/behavior.
 
 | API | Return Type | Contract |
 |---|---|---|
 | `perform infer<O>(prompt: Prompt)` | `O` | Agent-method API; compiler supplies checked identity and schema. |
 | `perform infer<O>(data: T, system: Trusted<string>)` | `O` | Infer `T ~ PromptEncode`; build system/data channels and request the same action. Both overloads infer O when omitted; see [inference rules](06-effect-system-and-inference.md#12-agentic-runtime-actions). |
-| `std.agent.step<C, O>(conversation: Conversation, schema: Schema<O>)` | `StepResult<C, O>` | Request one `Agentic.step<C, O>` under the current agent execution context. Use the supplied output schema for this request without invoking tools or adding a repair request. |
-| `std.tool.reference(tool)` | `ToolRef` | Describe a resolved Etas `tool` or imported native tool symbol, including its revision. Pure; a flow or raw name is not a substitute for a tool declaration. |
-| `std.tool.invoke<C>(call: ToolCall<C>)` | `ToolResult<C>` | Resolve and validate the requested native tool, then dispatch its Etas body or declared primitive binding under the current checks. Validate and encode its result; return feedback correlated by `call_id`. |
-| `std.agent.conversation.from_prompt(prompt: Prompt)` | `Conversation` | Construct an in-memory conversation while preserving prompt channels and trust information. Pure; do not implicitly load or write persistent session history. |
-| `std.agent.conversation.append_step<C, O>(conversation: Conversation, step: StepResult<C, O>)` | `Result<Conversation, StepDiagnostic>` | Return a new conversation containing the complete assistant turn, including the decision's tool requests and required provider metadata. Pure; validate the protocol transition without executing anything. |
-| `std.agent.conversation.append_results<C>(conversation: Conversation, results: Array<ToolResult<C>>)` | `Result<Conversation, StepDiagnostic>` | Return a new conversation with one correlated result for each pending call. Reject missing, duplicate, or foreign call ids and invalid protocol order. Pure; do not certify that tools actually ran. |
+| `std.agent.step<C, O>(conversation: Conversation, schema: Schema<O>)` | `StepResult<C, O>` | One Agentic.step in current context with this output schema; no tools/repair calls. |
+| `std.tool.reference(tool)` | `ToolRef` | Pure description of resolved Etas/imported native tool and revision; no flow/raw-name substitute. |
+| `std.tool.invoke<C>(call: ToolCall<C>)` | `ToolResult<C>` | Resolve/check tool, dispatch Etas body/declared primitive, validate/encode result and correlate call_id. |
+| `std.agent.conversation.from_prompt(prompt: Prompt)` | `Conversation` | Pure in-memory construction preserving channels/trust; no persistent-history I/O. |
+| `std.agent.conversation.append_step<C, O>(conversation: Conversation, step: StepResult<C, O>)` | `Result<Conversation, StepDiagnostic>` | Pure new conversation with full turn/requests/provider metadata; validate transition, execute nothing. |
+| `std.agent.conversation.append_results<C>(conversation: Conversation, results: Array<ToolResult<C>>)` | `Result<Conversation, StepDiagnostic>` | Pure new conversation with one result per pending call; reject missing/duplicate/foreign ids or invalid order. Not proof of tool execution. |
 
-`O` is normally inferred from the schema/expected result; `C` is supplied by the
-active agent method or the original inference request being handled. A handler
-for `Agentic.infer<C, O>` can call `step` using that request's context even when
-the handler itself was defined in an ordinary flow. Merely naming another `C`
-does not switch identity or obtain its tools. Protocol data cannot fabricate
-an agent invocation or inference context.
+Infer O from schema/expected type; C comes from the active method or handled inference request, including handlers defined in ordinary flows. Naming C or constructing protocol data cannot obtain its identity/tools/context.
 
-Before contacting a provider, `step` checks that the conversation is a valid
-next request, including that pending tool calls have results. Caller-built
-history and provider metadata remain input data: they cannot upgrade trust,
-prove an approval happened, or supply protected execution/usage evidence.
-
-After `CallTools`, append the assistant step before appending its tool results.
-Results can be supplied in a different array order when call ids identify them
-unambiguously; assembly follows the pending-call order required by the provider.
-The pending set is completed once, not partially replaced on each append.
-`Final` and `Stopped` have no pending tool-result slots. Supplying a previously
-constructed `ToolResult` is useful for mocks or simulations but records only
-caller-provided feedback, never a genuine tool-execution event.
+Before provider access validate the next conversation state, including pending results. History/metadata are data, not trust, approval or usage evidence. Append CallTools before results; correlate ids and assemble the entire pending set once in provider-required order, irrespective of supplied array order. Final/Stopped have no result slots. Mock ToolResults are caller feedback, never execution evidence.
 
 ### 4.4 Effects, Execution Checks, And Failures
 
-The default step handler consumes `Agentic.step<C, O>`, so it remains a requested
-and default action rather than an ordinary escaping effect. The step remains
-`NonDeterministic`; handling an action does not make real model execution pure.
-It inherits the active model configuration, tool surface, trace specs, runtime
-policy, limits, cancellation, and trace/replay mode. None is granted by the
-conversation, schema, or transparent output records.
+Default step handling retains requested/default Agentic.step facts and NonDeterministic behavior. Inherit model/tool configuration, trace specs, policy, limits, cancellation and replay; conversation/schema/records grant none of these.
 
 Checked invocation proceeds in this order:
 
 | Phase | Contract |
 |---|---|
-| Admission | Resolve C's exposed tool/revision and known authority/trace/cancellation conditions before providers; reject stale, forbidden or out-of-surface calls. |
-| Model arguments | Decode the declaration's visible schema, not record-supplied claims. Reject injected parameter keys; hidden inputs are not optional model inputs. |
-| Binding | Under caller handlers and conjoined invocation restrictions/budgets, fill omitted defaults/injected parameters in declaration order. Count provider/handler behavior against the model-tool boundary; hiding it grants no privilege. |
-| Full validation | Check effective types and payload-dependent authority/approval, sandbox and limits. Injected identities are data, not proof. Then acquire any required receiver access. |
-| Execution | Dispatch only after successful binding/validation; validate/encode output. Record provider actions separately from actual tool execution. |
+| Admission | Before providers, check C's tool/revision/authority/trace/cancellation; reject stale/forbidden/out-of-surface calls. |
+| Model arguments | Decode declared visible schema, not caller claims; reject injected keys. |
+| Binding | Caller handlers plus invocation restrictions/budgets; fill defaults/injections in declaration order. Provider/handler behavior counts against tool boundary, without hidden privilege. |
+| Validation | Effective types, exact authority/approval, sandbox/limits, then receiver access. Injected identities are data, not proof. |
+| Execution | After binding/validation, dispatch and validate/encode output. Separate provider actions from tool execution. |
 
-Source calls may override injection under normal visibility/authority rules;
-the model-facing `invoke` cannot. Providers may use non-schema types while
-retaining scope/capture/secret checks. Failures prevent tool-body entry, not
-rollback of completed providers. Boundary diagnostics may become `Err(StepDiagnostic)`;
-this does not catch every `Error<E>` in parameter resolution or the body.
-Typed failures escape unless explicitly handled. `Stopped` is a model-turn outcome,
-not transport failure, cancellation, budget or policy termination. `?` captures
-one Error family; `ToolResult.result` is already a value-level result.
+Source calls may override injection under normal rules; model invoke cannot. Non-schema providers retain scope/capture/secret checks. Binding failures prevent body entry without provider rollback. Boundary diagnostics may become Err(StepDiagnostic), not a blanket catch of provider/body Error<E>. Stopped is a model outcome, not transport/cancellation/budget/policy failure. ? captures one Error family; ToolResult.result is already a Result.
 
 `invoke<C>` conservatively unions exposed tools' binding/body effects, requested actions,
 determinism, captures and temporal summaries. Selection narrows the actual call,
 not its authority. Default `infer`/`step` handling cannot hide these obligations;
 receiving a model request is not evidence of tool execution or approval.
 
-Invocation and replay records correlate request id, call id, tool revision, and
-current execution context. A repeated record must not silently become permission
-to execute a non-idempotent tool again; use the existing replay/deduplication
-contract or report an uncertain outcome. This is not a promise of exactly-once
-external effects. Multiple calls in one model turn are not automatically safe
-to run in parallel; normal dependency, policy-order, and resource checks apply.
+Correlate request/call ids, tool revision and execution context. Repetition needs checked replay/deduplication or an uncertain-outcome report, not implicit permission to rerun non-idempotent effects or an exactly-once promise. Multi-call turns retain normal dependency/order/resource checks before parallelism.
 
 ### 4.5 Active Agent Contracts
 
@@ -1726,7 +1568,7 @@ Connect/handshake default to `DefaultTcpOptions`/`DefaultTlsConfig`; DNS/connect
 
 | Supporting Type | Contract |
 |---|---|
-| `IOError` | Existing Eof/Interrupted/PermissionDenied/InvalidUtf8/Host plus `NotFound`, `AlreadyExists`, `InvalidInput`, `NotDirectory`, `IsDirectory`, `DirectoryNotEmpty`, `Closed`, `TimedOut`, `LimitExceeded`, `Unsupported`. |
+| `IOError` | Same [canonical enum](03-agents-tools-prompts-memory.md#24-standard-io), including Busy; no filesystem-specific redeclaration. |
 | `FileMode` | Enum: `Read`, `WriteTruncate`, `Append`, `ReadWrite`, `CreateNew`. |
 | `FileStream<R>` | Opaque region-indexed handle `~ ByteStream`; section 14.1 governs ownership/aliases. |
 | `FsStat` | Record `{ is_file: bool, is_dir: bool, len: u64 }`; resolved-target flags and byte length; directories report zero, not entry count. |
@@ -1858,6 +1700,63 @@ All results retain `![Error<PtyError>]` under default handling. Corresponding `s
 | Conformance | Check initial terminal attachment/size, pending-read plus input/resize, mode-dependent Ctrl-C, final unterminated output, abnormal exit, Busy/Closed/Unsupported, full-buffer stop and descendant cleanup. |
 
 Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.html), [terminal modes](https://man7.org/linux/man-pages/man3/termios.3.html), [ConPTY](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session). These contracts do not claim backend availability.
+
+### 14.6 Current Terminal Sessions
+
+`std.terminal` controls the user's terminal, not a child PTY; EDK owns ANSI encoding, layout, widgets, diffs and animation.
+
+| Public Type | Definition / Contract |
+|---|---|
+| `std.io.StandardStream` | Enum `Stdin, Stdout, Stderr`; identities, not descriptors/grants. |
+| `TerminalTarget` | Enum `Stdio, Controlling`; Stdio requires the same terminal on stdin/stdout. Controlling is explicit, never a redirection fallback. |
+| `TerminalSession` | Private scoped handle; aliases share endpoint, decoder, queue, owner and mode snapshot; no serialization. |
+| `TerminalSize` | Record `{ cols: usize, rows: usize }`; positive cells as in PtySize; unavailable size errors. |
+| `FeatureRequest` / `Support` | Enums `Off, Prefer, Require` / `Supported, Unsupported, Unknown`; Prefer may downgrade, Require needs confirmed support. |
+| `MouseMode` | Enum `Buttons, Drag, Motion`; reporting, not gestures. |
+| `TerminalModes` | Enum `Suspended` or `Active { raw: bool, alternate_screen: FeatureRequest, cursor_visible: bool, mouse: FeatureRequest, mouse_mode: MouseMode, bracketed_paste: FeatureRequest, focus: FeatureRequest, enhanced_keyboard: FeatureRequest }`. |
+| `TerminalOptions` | Record `{ target: TerminalTarget, modes: TerminalModes, escape_timeout: std.runtime.time.Duration, max_event_bytes: usize, max_paste_bytes: usize, max_pending_events: usize }`; positive caps within inherited limits; open requires Active. |
+| `TerminalFeature` / `ColorLevel` | Enums `VtOutput, AlternateScreen, MouseButtons, MouseDrag, MouseMotion, BracketedPaste, Focus, EnhancedKeyboard, SynchronizedUpdate` / `Monochrome, Ansi16, Ansi256, TrueColor`. |
+| `TerminalCapabilities` | Record `{ support: Map<TerminalFeature, Support>, enabled: Set<TerminalFeature>, color: Option<ColorLevel> }`; missing is unknown; enabled means established, not guaranteed events. |
+| `TerminalError` | Enum `NotTerminal, Busy, Closed, Eof, Unsupported, InvalidInput, InvalidUtf8, EventTooLarge, QueueFull, Io(string), RestoreFailed(string)`; diagnostic strings are redacted. |
+
+Types except StandardStream belong to std.terminal. DefaultTerminalOptions: Stdio, Active raw, hidden cursor, mouse Off/Buttons, other features Prefer; escape timeout 25 ms, non-paste cap 64 KiB, paste cap 1 MiB, queue cap 256, within budgets. Unknown features may stay disabled; raw/required VT setup must succeed. Environment hints do not prove support.
+
+| Full API | Result Under Standard Handling | Requested Action / Contract |
+|---|---|---|
+| `std.io.is_terminal(stream: StandardStream)` | `bool ![Error<IOError>]` | `Console.is_terminal`; non-mutating check; redirects return false, inspection failures raise. |
+| `std.terminal.open(options: TerminalOptions = DefaultTerminalOptions)` | `TerminalSession ![Error<TerminalError>]` | `Terminal.open`; admit, save modes, register per 14.1 before exposure; roll back partial setup. |
+| `std.terminal.close(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal.close`; idempotently wake waiters, restore and release; report restoration failure. |
+| `std.terminal.size(session: TerminalSession)` | `TerminalSize ![Error<TerminalError>]` | `Terminal.size`; query current cells, not pixel/font metrics. |
+| `std.terminal.capabilities(session: TerminalSession)` | `TerminalCapabilities ![Error<TerminalError>]` | `Terminal.capabilities`; observed support and enabled modes; no permission grant. |
+| `std.terminal.configure(session: TerminalSession, modes: TerminalModes)` | `unit ![Error<TerminalError>]` | `Terminal.configure`; preserve original snapshot. Suspended restores it, pauses decoding/releases active I/O, retaining owner registration. |
+| `std.terminal.read_event(session: TerminalSession, timeout: Option<std.runtime.time.Duration> = None)` | `Option<TerminalEvent> ![Error<TerminalError>]` | `Terminal.read_event`; None input waits indefinitely; zero polls. None result means local timeout only, never parent cancellation/deadline; EOF/close/failure raise. |
+| `std.terminal.write(session: TerminalSession, data: bytes)` | `unit ![Error<TerminalError>]` | `Terminal.write`; exact bytes to this endpoint, no newline; partial failure is possible, no automatic resend. |
+| `std.terminal.flush(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal.flush`; flush buffers, not proof of display completion or frame atomicity. |
+| `std.terminal.with_suspended<R, effect E>(session: TerminalSession, body: () -> R ![E])` | `R ![E, Error<TerminalError>, Error<std.resource.ResourceError>]` | Configure Suspended, run body in fresh resource scope, restore active modes while owner is live, otherwise clean up. Preserve primary failure/attach recovery failures; no extra action/authority. |
+
+std.effects.Terminal actions match wrapper parameters/results, without defaults. Standard handlers retain the shown errors. Handles/targets are payloads, not selectors. Suspended I/O fails Busy; reacquisition can fail on competing ownership. Redraw after resumption; never reactivate cancelled scopes.
+
+| Event / Support Type | Shape / Meaning |
+|---|---|
+| `TerminalEvent` | Enum `Key(KeyEvent), Mouse(MouseEvent), Paste(string), Resize(TerminalSize), Focus(bool), Unknown(bytes)`; Unknown is bounded unrecognized input, not invalid UTF-8 text. |
+| `KeyCode` / `KeyKind` | Enums `Char(char), Enter, Tab, Backspace, Escape, Left, Right, Up, Down, Home, End, PageUp, PageDown, Insert, Delete, Function(u16), Unknown` / `Press, Repeat, Release`. |
+| `KeyModifier` | Enum `Shift, Alt, Ctrl, Super, Meta, Hyper, CapsLock, NumLock`; report only available information. |
+| `KeyEvent` | Record `{ code: KeyCode, modifiers: Set<KeyModifier>, kind: KeyKind, text: Option<string> }`; multi-scalar committed text may have Unknown key identity. |
+| `MouseButton` / `MouseKind` | Enums `Left, Middle, Right, Other(u16)` / `Down, Up, Move, Drag, Scroll { columns: i32, rows: i32 }`; positive scrolling means right/down, not a promise of pixel precision. |
+| `MouseEvent` | Record `{ kind: MouseKind, button: Option<MouseButton>, modifiers: Set<KeyModifier>, column: usize, row: usize }`; zero-based cell coordinates, None when button identity is unavailable. |
+
+| Boundary | Required Rule |
+|---|---|
+| Exclusive use | One active session/reader per endpoint across aliases; competing Console input fails IOError.Busy. Waiting input cannot block output/size/close. Serialize whole session writes; other Etas output shares ordering or fails Busy. Redirect logs; external processes are outside this guarantee. |
+| Decoding / bounds | Preserve partial UTF-8/escape/paste across read timeout/cancellation; escape timeout is separate. Invalid/oversized input and queue overflow fail explicitly. Only consecutive resize/motion samples may coalesce; never silently drop keys/buttons/paste. |
+| Protocol support | Negotiate reports; never invent unsupported release/repeat/gestures. Legacy paste may be keys; Esc is timing-dependent. Consume query replies internally, not as keys. |
+| Configuration failure | Validate first; restore prior active modes on failure. Failed restoration raises RestoreFailed and retains cleanup duties. |
+| Lifetime | Return/error/finish/cooperative cancellation restore saved OS modes and undo managed protocol changes. No promise for unknowable prior VT state or SIGKILL/crash. Close interrupts I/O and releases input claims even on failure. |
+| Suspension | Atomically pause input, wake pending reads with Busy and preserve queued/partial input; body resources close before reacquisition. No invented suspended-period events. Raw Ctrl-C is a key, not termination; external cancellation persists. |
+| Privacy / safety | Protected opt-in raw recording. Paste is data, not execution. Escape untrusted text controls; raw VT output is not a clipboard/security isolation boundary. |
+| Animation | Monotonic deadlines plus read_event remaining-frame timeout; check even during event bursts. Reuse Clock/Async, not Tick. EDK owns batching/diffs/gestures; supported synchronized updates are not transactions. |
+
+Conformance covers redirects, all event kinds, bounds, concurrent I/O, partial decoding/timeouts, ordering and restoration. References: [Crossterm](https://docs.rs/crossterm/latest/crossterm/event/index.html), [keyboard protocols](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), [Windows VT](https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences).
 
 ## 15. Persistent Stores And Session Publication
 
@@ -2038,7 +1937,7 @@ implicitly include further operations.
 |---|---|
 | Specialized data | Graphs, tensors, caches, big integers, decimals and complex numbers. |
 | Text and encoding | Additional charsets, hex/base64, endian codecs, JSON schema conversion/exact numbers and JSON size/depth controls. |
-| I/O | Bounded console input/explicit flushing, server sockets, stream seek/shared duplex adapters, file watching/link metadata, and a complete HTTP upgrade/framing-state API. |
+| I/O | Bounded line-console input/console flushing outside terminal sessions, server sockets, stream seek/shared duplex adapters, file watching/link metadata, and complete HTTP upgrade/framing-state APIs. |
 | External lifecycle | Pipe-process APIs beyond PTY, reconnect/detach, secret rotation and complete browser event deadlines/cancellation. |
 | Synchronization | Locks, channels, semaphores and atomics. |
 | Persistence | Multi-store transactions, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |

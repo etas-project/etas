@@ -113,15 +113,12 @@ spec ReadOnlyWeb: trace =
 
 ### 1.1 Minimal Standard Actions
 
-The standard library should define only orthogonal actions needed by the
-language runtime and common local programs. These names are not keywords; they
-are standard-library effect/action names, possibly re-exported by a prelude.
-Their declarations, wrappers, and expressible handler logic can be Etas source;
-host execution is needed only for the specified primitive endpoints.
+Std actions are orthogonal substrate, not keywords. Declarations, wrappers and expressible handlers can be Etas source; only primitive endpoints require host execution. Prelude re-exports preserve identity.
 
 | Root / effect | Minimal standard actions | Typical authority |
 |---|---|---|
-| `Console extends FileIO` | `stdin_read_line`, `stdin_read_all`, `stdout_write`, `stderr_write` | CLI input/output used by `std.io` |
+| `Console extends FileIO` | `stdin_read_line`, `stdin_read_all`, `stdout_write`, `stderr_write`, `is_terminal` | CLI streams and non-mutating terminal detection |
+| `Terminal extends FileIO` | `open`, `close`, `size`, `capabilities`, `configure`, `read_event`, `write`, `flush` | Current-terminal modes, typed input and managed output; not child-process PTY |
 | `Approval extends Human` | `request` | Human approval and UI-mediated decisions |
 | `Clock extends Time` | `now`, `monotonic`, `sleep` | Wall-clock observations, monotonic samples and timers |
 | `Random` | `entropy` | Protected platform entropy; deterministic seeded generators do not perform this action |
@@ -134,16 +131,11 @@ host execution is needed only for the specified primitive endpoints.
 | `Async` | `yield`, `await<T, E>` | Scope-bound task scheduling control, not an external-authority grant |
 | `Inject<T>` | `get(name: string)` | Field/parameter or explicit dependency request; no default provider or authority grant |
 
-`Async` is exported by `std.task`. Default handlers support ordinary managed
-execution; custom handlers can bind `as k` and use checked scheduler transfer.
-Handling these control actions does not hide child-work effects or create a
-new broad authority root. See [Task And Scheduling APIs](19-standard-library.md#2-task-and-scheduling-apis).
+`std.task.Async` defaults support managed execution; custom handlers use `as k` and checked transfer without hiding child-work effects or adding broad authority. See [Task APIs](19-standard-library.md#2-task-and-scheduling-apis).
 
-`Random` is a standard action owner outside the minimal broad-root hierarchy;
-it is not implicitly covered by Time or Secret authority. All three clock
-actions and entropy retain requested/default metadata under standard handling.
-See [Time And Randomness](19-standard-library.md#13-time-and-randomness) for
-their value, error, determinism and replay contracts.
+Terminal is a FileIO extension, not Console or a new root. Console grants alone do not admit terminal takeover. [Current Terminal Sessions](19-standard-library.md#146-current-terminal-sessions) defines action signatures and residual `Error<TerminalError>`; with_suspended composes configure with resource cleanup. Scoped/default handling retains requested actions, endpoint ownership, trace/policy checks and cancellation; live sessions are payloads, never static selectors. Display-column algorithms are pure std flows, not Terminal actions.
+
+Random is outside the broad-root hierarchy, not covered by Time/Secret. Clock/entropy defaults retain requested metadata; [Time And Randomness](19-standard-library.md#13-time-and-randomness) defines values, errors and replay.
 
 The following modules define the standard substrate contracts. Their inclusion
 in the SPEC does not imply that every backend already implements them:
@@ -152,6 +144,7 @@ in the SPEC does not imply that every backend already implements them:
 |---|---|---|
 | `std.task` | `Async` and recognized task-execution contracts | Structured start/wait, scoped scheduler handles, single-shot transfer, cancellation, and cleanup |
 | `std.host.command`, re-exported by `std.command` | `Command` | Sandboxed processes and [managed PTY sessions](19-standard-library.md#145-managed-pty-sessions); no terminal renderer or new effect root |
+| `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output; EDK owns TUI rendering |
 | `std.net.tcp` | `Net extends Network` | TCP connect, socket identity, cancellation, timeout metadata |
 | `std.stream` | `Stream` | Bounded byte-stream read, write, flush, close, EOF, timeout, and cancellation over typed stream handles |
 | `std.tls` | `Tls extends Network` | TLS client session setup, server-name binding, certificate validation, TLS errors |
@@ -162,22 +155,9 @@ in the SPEC does not imply that every backend already implements them:
 | `std.crypto` | none for public deterministic operations; `Secret.use<K>` for secret-backed operations | Hashes, HMAC/signatures over opaque secrets, digest encoding, constant-time comparison; randomness would need an action |
 | `std.browser.protocol` | `Browser extends Network` | Browser session attach/create, protocol transport, event receive, screenshot bytes, and session/origin binding |
 
-`Stream` is an origin-indexed substrate effect, not a new broad authority root.
-Typed stream handles carry provenance from the action that created them. A
-`Stream.read<S>` or `Stream.write<S>` over a TLS/TCP stream is still covered by
-the active `Network` authority, while a stream over a workspace file is covered
-by `FileIO`. Trace specs and runtime policies may also target `Stream.read<_>`
-or `Stream.write<_>` directly when they need to constrain byte movement
-independent of origin.
+Stream is origin-indexed, not a broad root: handle provenance keeps TCP/TLS read/write under Network and file I/O under FileIO. Trace specs/policies can additionally target `Stream.read<_>`/`write<_>` independent of origin.
 
-`Browser` is a standard substrate effect that extends `Network`; it is not a new
-core broad root. `Network` trace specs and runtime policies cover browser
-protocol transport by default, while `Browser.attach<_>`, `Browser.send<_>`,
-`Browser.recv<_>`, and `Browser.screenshot<_>` give trace specs a narrower
-action-family surface for browser sessions. Concrete profile and session
-handles are runtime action payloads, not values captured inside `<...>`. High-level actions such as
-`EdkBrowser.navigate`, `EdkBrowser.click`, and `EdkBrowser.read_dom` belong in
-EDK.
+Browser extends Network, whose trace specs/policies cover its transport; narrower attach/send/recv/screenshot patterns remain available. Profiles/sessions are payloads, not `<...>` captures. High-level EdkBrowser navigation/click/DOM actions belong in EDK.
 
 The source naming convention is:
 
@@ -187,11 +167,7 @@ The source naming convention is:
 | Effect/action owner | uppercase effect name, no `Std` prefix | `Net.tcp_connect<_, _>` |
 | Types | uppercase type names | `TcpStream`, `TlsStream`, `WorkspacePath<ReportsRoot>` |
 
-Public wrapper contracts distinguish returned values/errors from requested
-authority. The rows below assume the standard handlers: the listed actions
-remain in requested/default metadata; residual errors remain in `![...]`.
-Without a covering handler, the corresponding action also escapes. Neither
-case erases authority checks or makes I/O pure.
+Under standard handling, the tables retain actions in requested/default metadata and residual errors in `![...]`; uncovered actions also escape. Neither case erases authority or makes I/O pure.
 
 | API | Return Type Under Standard Handling | Requested Action | Contract |
 |---|---|---|---|
