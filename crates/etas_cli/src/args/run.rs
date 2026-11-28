@@ -80,8 +80,14 @@ pub struct RunArgs {
     )]
     pub cpu_threads: Option<String>,
 
-    #[arg(long)]
+    #[arg(long, help = "Cumulative input and output token budget for the run")]
     pub budget_tokens: Option<u64>,
+
+    #[arg(long, help = "Maximum output tokens per model request")]
+    pub max_output_tokens: Option<u64>,
+
+    #[arg(long, help = "Maximum input plus output tokens per model request")]
+    pub max_context_tokens: Option<u64>,
 
     #[arg(long)]
     pub budget_cost: Option<String>,

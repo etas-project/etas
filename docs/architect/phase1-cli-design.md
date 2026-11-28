@@ -162,6 +162,21 @@ ignoring or replacement by a test provider. Keep ordinary model adapters,
 configured retention/storage maintenance and budget/authority/cancellation
 enforcement. `ContextTokens` is still a budget, not a summary trigger.
 
+Model token limits have three independent dimensions. Source `Tokens(n)` and
+`run --budget-tokens n` bound cumulative input plus output usage. Source
+`ContextTokens(n)` and `run --max-context-tokens n` bound the input plus output
+usage of each individual model request. These limits use provider-reported usage;
+the runtime settles actual usage before reporting an exceeded context limit.
+Neither dimension configures the provider's generation cap.
+
+Use `run --max-output-tokens n`, or `max_output_tokens = n` in a runtime model
+profile, for that per-request generation cap. Model profiles also support
+`max_context_tokens`. CLI values override profile values, and enclosing source
+limits can further restrict the context and cumulative budget independently.
+For example, `@limits([Tokens(536870912), ContextTokens(1000000)])` together with
+`--max-output-tokens 131072` supports many 100020-token requests without raising
+their output cap. Raising the cumulative budget alone never raises the output cap.
+
 `run` and `resume` consume the interpreter's typed storage outcomes and lifecycle
 report. Preserve safe receipt/operation correlation in structured output without
 printing stored payloads or secrets. CLI does not automatically retry unknown

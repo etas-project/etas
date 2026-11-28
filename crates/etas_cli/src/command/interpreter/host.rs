@@ -1350,6 +1350,8 @@ fn trace_spec_fact_kind(fact: &TraceSpecClauseFact) -> String {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunBudgetOverrides {
     pub tokens: Option<u64>,
+    pub max_output_tokens: Option<u64>,
+    pub max_context_tokens: Option<u64>,
     pub cost: Option<(u128, String)>,
     pub time: Option<u64>,
 }
@@ -1358,12 +1360,17 @@ fn apply_budget_overrides(options: &mut RunOptions, overrides: RunBudgetOverride
     let mut host_limits = options.host_context.budget.limits().clone();
     if let Some(tokens) = overrides.tokens {
         host_limits.tokens = Some(TokenBudget { max_tokens: tokens });
-        options.model_policy.options.max_output_tokens = Some(tokens);
         let budget = options
             .model_policy
             .budget
             .get_or_insert_with(Budget::default);
         budget.tokens = Some(TokenBudget { max_tokens: tokens });
+    }
+    if let Some(maximum) = overrides.max_output_tokens {
+        options.model_policy.options.max_output_tokens = Some(maximum);
+    }
+    if let Some(maximum) = overrides.max_context_tokens {
+        options.model_policy.options.max_context_tokens = Some(maximum);
     }
     if let Some((amount, currency)) = overrides.cost {
         let cost = CostBudget {

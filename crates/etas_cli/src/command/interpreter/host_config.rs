@@ -76,6 +76,8 @@ pub(super) struct CliModelConfig {
     retry: RetryPolicy,
     enable_thinking: Option<bool>,
     typed_output_encoding: Option<OpenAiTypedOutputEncoding>,
+    max_output_tokens: Option<u64>,
+    max_context_tokens: Option<u64>,
     timeout: TransportTimeoutPolicy,
 }
 
@@ -87,6 +89,8 @@ struct ModelAdapterConfig {
     private_resolution: PrivateResolutionPolicy,
     enable_thinking: Option<bool>,
     typed_output_encoding: Option<OpenAiTypedOutputEncoding>,
+    max_output_tokens: Option<u64>,
+    max_context_tokens: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -815,6 +819,8 @@ impl CliHostConfig {
                 "model": model.model.0,
                 "private_resolution": private_resolution_name(model.private_resolution),
                 "enable_thinking": model.enable_thinking,
+                "max_output_tokens": model.max_output_tokens,
+                "max_context_tokens": model.max_context_tokens,
                 "typed_output_encoding": model.typed_output_encoding.map(OpenAiTypedOutputEncoding::as_str),
                 "timeout": timeout_policy_json(model.timeout),
                 "retry": retry_policy_json(model.retry),
@@ -1038,6 +1044,11 @@ impl CliHostConfig {
                 provider_capabilities: Some(model.capabilities),
                 model: model.model.clone(),
                 model_locked: true,
+                options: etas_host::ModelOptions {
+                    max_output_tokens: model.max_output_tokens,
+                    max_context_tokens: model.max_context_tokens,
+                    ..Default::default()
+                },
                 ..ModelExecutionPolicy::phase1_default()
             })
             .unwrap_or_default();
@@ -1323,6 +1334,12 @@ fn model_from_runtime_profile(
             private_resolution,
             enable_thinking,
             typed_output_encoding: model_output::select(env, Some(profile), current)?,
+            max_output_tokens: profile
+                .max_output_tokens
+                .or_else(|| current.and_then(|model| model.max_output_tokens)),
+            max_context_tokens: profile
+                .max_context_tokens
+                .or_else(|| current.and_then(|model| model.max_context_tokens)),
         },
     )
 }
@@ -1383,6 +1400,8 @@ fn model_from_env_overrides(
             private_resolution,
             enable_thinking: current.and_then(|model| model.enable_thinking),
             typed_output_encoding: model_output::select(env, None, current)?,
+            max_output_tokens: current.and_then(|model| model.max_output_tokens),
+            max_context_tokens: current.and_then(|model| model.max_context_tokens),
         },
     )
 }
@@ -1400,6 +1419,8 @@ fn model_from_parts(
         private_resolution,
         enable_thinking,
         typed_output_encoding,
+        max_output_tokens,
+        max_context_tokens,
     } = config;
     if enable_thinking.is_some() && adapter_name != "omlx-openai" {
         return Err(CliError::InvalidUsage(format!(
@@ -1500,6 +1521,8 @@ fn model_from_parts(
         enable_thinking,
         typed_output_encoding,
         timeout,
+        max_output_tokens,
+        max_context_tokens,
     })
 }
 
@@ -2703,6 +2726,8 @@ mod tests {
     fn runtime_profile_merges_local_override_and_redacts_secret() {
         let manifest_profile = RuntimeProfile {
             model: Some(RuntimeModelProfile {
+                max_output_tokens: Some(131_072),
+                max_context_tokens: Some(1_000_000),
                 adapter: Some("omlx-openai".to_owned()),
                 model: Some("manifest-model".to_owned()),
                 base_url: Some("http://127.0.0.1:8848/v1".to_owned()),
@@ -2728,6 +2753,8 @@ mod tests {
         };
         let local_profile = RuntimeProfile {
             model: Some(RuntimeModelProfile {
+                max_output_tokens: None,
+                max_context_tokens: Some(750_000),
                 adapter: Some("omlx-openai".to_owned()),
                 model: Some("local-model".to_owned()),
                 base_url: Some("http://127.0.0.1:9999/v1".to_owned()),
@@ -2763,6 +2790,16 @@ mod tests {
         assert_eq!(json["profile"], "local-omlx");
         assert_eq!(json["model"]["model"], "local-model");
         assert_eq!(json["model"]["enable_thinking"], false);
+        assert_eq!(json["model"]["max_output_tokens"], 131_072);
+        assert_eq!(json["model"]["max_context_tokens"], 750_000);
+        assert_eq!(
+            config.run_options().model_policy.options.max_output_tokens,
+            Some(131_072)
+        );
+        assert_eq!(
+            config.run_options().model_policy.options.max_context_tokens,
+            Some(750_000)
+        );
         assert_eq!(json["model"]["timeout"]["connect_timeout_ms"], 2_000);
         assert_eq!(json["model"]["timeout"]["request_deadline_ms"], 300_000);
         assert_eq!(json["model"]["retry"]["attempts"], 5);
@@ -2848,6 +2885,8 @@ mod tests {
         );
 
         let private_profile = RuntimeModelProfile {
+            max_output_tokens: None,
+            max_context_tokens: None,
             allow_private: Some(true),
             ..public_profile
         };
@@ -2919,6 +2958,8 @@ mod tests {
         assert_eq!(model.timeout.connect_timeout(), Duration::from_secs(2));
 
         let invalid = RuntimeModelProfile {
+            max_output_tokens: None,
+            max_context_tokens: None,
             timeout: Some(RuntimeModelTimeoutProfile {
                 request_deadline_ms: Some(TransportTimeoutPolicy::MAX_REQUEST_DEADLINE_MILLIS + 1),
                 connect_timeout_ms: Some(2_000),
@@ -2950,6 +2991,8 @@ mod tests {
                 ..RuntimeToolsProfile::default()
             }),
             model: Some(RuntimeModelProfile {
+                max_output_tokens: None,
+                max_context_tokens: None,
                 adapter: Some("omlx-openai".to_owned()),
                 model: Some("manifest-model".to_owned()),
                 base_url: Some("http://127.0.0.1:8848/v1".to_owned()),
@@ -2974,6 +3017,8 @@ mod tests {
                 ..RuntimeToolsProfile::default()
             }),
             model: Some(RuntimeModelProfile {
+                max_output_tokens: None,
+                max_context_tokens: None,
                 adapter: None,
                 model: Some("local-model".to_owned()),
                 base_url: None,

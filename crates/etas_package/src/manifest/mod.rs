@@ -282,6 +282,10 @@ pub struct RuntimeProfile {
 #[serde(deny_unknown_fields)]
 pub struct RuntimeModelProfile {
     #[serde(default)]
+    pub max_output_tokens: Option<u64>,
+    #[serde(default)]
+    pub max_context_tokens: Option<u64>,
+    #[serde(default)]
     pub adapter: Option<String>,
     #[serde(default)]
     pub model: Option<String>,

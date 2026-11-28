@@ -174,6 +174,8 @@ fn run_budget_overrides(
 ) -> Result<super::interpreter::RunBudgetOverrides, CliError> {
     Ok(super::interpreter::RunBudgetOverrides {
         tokens: args.budget_tokens,
+        max_output_tokens: args.max_output_tokens,
+        max_context_tokens: args.max_context_tokens,
         cost: args
             .budget_cost
             .as_deref()
