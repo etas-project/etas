@@ -213,6 +213,8 @@ fn is_known_subcommand(token: &str) -> bool {
             | "policy"
             | "pkg"
             | "std"
+            | "compile"
+            | "exec"
             | "run"
             | "replay"
             | "resume"

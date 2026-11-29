@@ -80,6 +80,7 @@ pub struct CompileRunnableProjectResponse {
     pub response: CheckResponse,
 }
 
+pub mod application;
 mod entry;
 pub use entry::{RunnableEntry, load_installed_runnable_entry, load_runnable_entry};
 

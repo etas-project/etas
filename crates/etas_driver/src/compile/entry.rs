@@ -79,7 +79,12 @@ fn restore(
     if !dependencies_match(project, &entry.dependencies) {
         return None;
     }
+    let entry = restored_entry(entry);
     options.profile.counter("run.entry_cache_hit", 1);
+    Some(entry)
+}
+
+pub(super) fn restored_entry(entry: etas_frontend::CachedRunEntry) -> RunnableEntry {
     let sources = entry
         .program
         .sources
@@ -87,15 +92,16 @@ fn restore(
         .iter()
         .filter_map(|s| Some((s.path.clone()?, s.clone())))
         .collect();
-    Some(RunnableEntry {
+    let definitions = entry.catalog.map(crate::compiler::definition_store);
+    RunnableEntry {
         checked: Some(entry.program),
         diagnostics: entry.diagnostics,
         sources,
-        definitions: None,
-    })
+        definitions,
+    }
 }
 
-fn compile_entry(
+pub(super) fn compile_entry(
     options: &DriverOptions,
     project: DiscoveredProject,
     cache: Option<RunEntryCache>,
@@ -110,11 +116,6 @@ fn compile_entry(
     )?;
     let output = result.response.output;
     let mut checked = output.checked;
-    let definitions = checked
-        .as_ref()
-        .filter(|p| p.requires_definition_catalog())
-        .map(|p| crate::compiler::prepare_native_definitions(&result.loaded, p, Default::default()))
-        .transpose()?;
     if let Some(cache) = cache
         && let StdProvider::Artifact(provider) = &options.std_provider
         && let Some(program) = &mut checked
@@ -126,6 +127,11 @@ fn compile_entry(
             &options.profile,
         );
     }
+    let definitions = checked
+        .as_ref()
+        .filter(|p| p.requires_definition_catalog())
+        .map(|p| crate::compiler::prepare_native_definitions(&result.loaded, p, Default::default()))
+        .transpose()?;
     Ok(RunnableEntry {
         checked,
         diagnostics: output.diagnostics,
@@ -134,7 +140,10 @@ fn compile_entry(
     })
 }
 
-fn dependencies_match(project: &DiscoveredProject, packages: &BTreeSet<ExternalPackageId>) -> bool {
+pub(super) fn dependencies_match(
+    project: &DiscoveredProject,
+    packages: &BTreeSet<ExternalPackageId>,
+) -> bool {
     if packages.is_empty() {
         return true;
     }
@@ -160,6 +169,17 @@ fn entry_cache(
 ) -> Option<RunEntryCache> {
     let access = disk_cache_access(options);
     let (directory, build) = install_receipt::run_cache_directory(access)?;
+    cache_for_inputs(project, root, manifest, directory, build, access)
+}
+
+pub(super) fn cache_for_inputs(
+    project: &DiscoveredProject,
+    root: &Path,
+    manifest: &crate::std_library::sdk::StdSdkManifest,
+    directory: PathBuf,
+    build: &str,
+    access: etas_frontend::DiskCacheAccess,
+) -> Option<RunEntryCache> {
     // Package environment conversion is deterministic for this toolchain. Its
     // locked input includes resolver locations, metadata and source digests.
     let inputs = serde_json::to_vec(&(

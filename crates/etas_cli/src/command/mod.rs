@@ -110,6 +110,12 @@ pub(crate) fn dispatch_with_lifecycle(
         #[cfg(feature = "cli-pkg")]
         Command::Std(command) => std_library::run(&args.global, command, &profile, stdout),
         #[cfg(feature = "cli-run")]
+        Command::Compile(command) => run::compile(&args.global, command, &profile, stdout, stderr),
+        #[cfg(feature = "cli-run")]
+        Command::Exec(command) => {
+            run::exec(&args.global, command, &profile, lifecycle, stdout, stderr)
+        }
+        #[cfg(feature = "cli-run")]
         Command::Run(command) => {
             run::run(&args.global, command, &profile, lifecycle, stdout, stderr)
         }
@@ -204,6 +210,10 @@ fn command_name(command: &Command) -> &'static str {
         Command::Std(_) => "std",
         #[cfg(feature = "cli-run")]
         Command::Run(_) => "run",
+        #[cfg(feature = "cli-run")]
+        Command::Compile(_) => "compile",
+        #[cfg(feature = "cli-run")]
+        Command::Exec(_) => "exec",
         #[cfg(feature = "cli-replay")]
         Command::Replay(_) => "replay",
         #[cfg(feature = "cli-resume")]

@@ -1,11 +1,14 @@
-use std::io::Write;
+use std::{io::Write, path::PathBuf};
 
 use etas_core::{Diagnostic, DiagnosticCode, EffectDiagnosticCode};
 use etas_interpreter::api::{RunResult, codec, entry_requires_console};
 use etas_utils::ProfileHandle;
 
 use crate::{
-    args::{global::GlobalOptions, run::RunArgs},
+    args::{
+        global::GlobalOptions,
+        run::{CompileArgs, ExecArgs, ExecutionArgs, RunArgs},
+    },
     error::CliError,
     exit::CliExit,
 };
@@ -18,7 +21,6 @@ pub(crate) fn run(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Result<CliExit, CliError> {
-    validate_run_args(&args)?;
     let optimization_level = args.optimization.level().map_err(CliError::InvalidUsage)?;
     let flow = args.flow.clone().unwrap_or_else(|| "main".to_owned());
     let project_inputs = if args.input.is_empty() {
@@ -35,6 +37,165 @@ pub(crate) fn run(
         .into_iter()
         .map(|path| std::fs::canonicalize(&path).map_err(|source| CliError::Io { path, source }))
         .collect::<Result<Vec<_>, _>>()?;
+    let input = RunInput::Source {
+        all: args.all,
+        optimization_level,
+    };
+    execute(
+        global,
+        args.runtime,
+        profile,
+        lifecycle,
+        stdout,
+        stderr,
+        flow,
+        project_inputs,
+        input,
+    )
+}
+
+enum RunInput {
+    Source { all: bool, optimization_level: u8 },
+    Artifact(super::interpreter::CompiledRunInput),
+}
+
+pub(crate) fn compile(
+    global: &GlobalOptions,
+    args: CompileArgs,
+    profile: &ProfileHandle,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<CliExit, CliError> {
+    use etas_driver::compile::application::{self, ApplicationBuild};
+    require_installed_std(global)?;
+    let options = super::frontend::base_driver_options(global, profile)
+        .with_optimization_level(args.optimization.level().map_err(CliError::InvalidUsage)?)
+        .map_err(super::frontend::driver_error)?;
+    let paths = if args.input.is_empty() {
+        vec![global.workspace.clone().unwrap_or_else(|| ".".into())]
+    } else {
+        args.input
+    };
+    let request = etas_driver::LoadProjectRequest {
+        paths,
+        all: args.all,
+        entry_policy: etas_frontend::EntryPolicy::Runnable,
+        flow: Some(args.flow.unwrap_or_else(|| "main".into())),
+        bin: None,
+        source_dependency_mode: etas_driver::SourceDependencyMode::MetadataOnly,
+    };
+    match application::compile(
+        options,
+        request,
+        global.sysroot.as_deref(),
+        env!("ETAS_EXECUTABLE_BUILD_ID"),
+        &args.output,
+        etas_interpreter::encode_runnable_entry,
+    )
+    .map_err(super::frontend::driver_error)?
+    {
+        ApplicationBuild::Ready { digest, reused } => {
+            let result = if matches!(
+                global.format,
+                crate::args::global::OutputFormat::Json | crate::args::global::OutputFormat::Jsonl
+            ) {
+                serde_json::json!({"command":"compile","artifact":args.output,"digest":digest,"reused":reused}).to_string()
+            } else {
+                format!(
+                    "{} {} (blake3:{digest})",
+                    if reused { "up to date" } else { "compiled" },
+                    args.output.display()
+                )
+            };
+            writeln!(stdout, "{result}").map_err(|source| CliError::Io {
+                path: "<stdout>".into(),
+                source,
+            })?;
+            Ok(CliExit::Success)
+        }
+        ApplicationBuild::Diagnostics(entry) => {
+            super::interpreter::render_diagnostics(
+                global,
+                stderr,
+                &entry.sources,
+                &entry.diagnostics,
+            )?;
+            Ok(CliExit::Diagnostics)
+        }
+    }
+}
+
+fn require_installed_std(global: &GlobalOptions) -> Result<(), CliError> {
+    if !matches!(
+        global.std_provider,
+        crate::args::global::StdProviderChoice::Artifact
+    ) {
+        return Err(CliError::InvalidUsage(
+            "compiled applications require the installed SDK".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn exec(
+    global: &GlobalOptions,
+    args: ExecArgs,
+    profile: &ProfileHandle,
+    lifecycle: Option<&super::interpreter::lifecycle::CommandLifecycle>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<CliExit, CliError> {
+    require_installed_std(global)?;
+    if args.runtime.checkpoint_dir.is_some() {
+        return Err(CliError::InvalidUsage(
+            "checkpoint/resume currently requires a source entry".into(),
+        ));
+    }
+    let (flow, entry) = etas_driver::compile::application::load(
+        &args.artifact,
+        env!("ETAS_EXECUTABLE_BUILD_ID"),
+        global.sysroot.as_deref(),
+        args.digest.as_deref(),
+        profile,
+    )
+    .map_err(super::frontend::driver_error)?;
+    let inputs = vec![
+        global
+            .workspace
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(".")),
+    ];
+    execute(
+        global,
+        args.runtime,
+        profile,
+        lifecycle,
+        stdout,
+        stderr,
+        flow,
+        inputs,
+        RunInput::Artifact(super::interpreter::CompiledRunInput {
+            checked: entry.checked,
+            sources: entry.sources,
+            diagnostics: entry.diagnostics,
+            definitions: entry.definitions,
+            compiler: None,
+        }),
+    )
+}
+
+fn execute(
+    global: &GlobalOptions,
+    args: ExecutionArgs,
+    profile: &ProfileHandle,
+    lifecycle: Option<&super::interpreter::lifecycle::CommandLifecycle>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    flow: String,
+    project_inputs: Vec<PathBuf>,
+    input: RunInput,
+) -> Result<CliExit, CliError> {
+    validate_run_args(&args)?;
     let host_config =
         super::interpreter::runtime_config_for_run(super::interpreter::RuntimeConfigRequest {
             inputs: &project_inputs,
@@ -60,16 +221,26 @@ pub(crate) fn run(
         })?;
         return Ok(CliExit::Success);
     }
-    let compiled = super::interpreter::compile_project(
-        global,
-        profile,
-        project_inputs.clone(),
-        args.all,
-        Some(flow.clone()),
-        optimization_level,
-        host_config.compiler_config().filter(|_| !args.dry_run),
-        args.checkpoint_dir.is_none(),
-    )?;
+    let (compiled, all, command) = match input {
+        RunInput::Artifact(compiled) => (compiled, false, "exec"),
+        RunInput::Source {
+            all,
+            optimization_level,
+        } => (
+            super::interpreter::compile_project(
+                global,
+                profile,
+                project_inputs.clone(),
+                all,
+                Some(flow.clone()),
+                optimization_level,
+                host_config.compiler_config().filter(|_| !args.dry_run),
+                args.checkpoint_dir.is_none(),
+            )?,
+            all,
+            "run",
+        ),
+    };
     let has_compile_error = super::interpreter::has_error(&compiled.diagnostics);
     let visible_compile_diagnostics = visible_run_diagnostics(global, &compiled.diagnostics);
     super::interpreter::render_diagnostics(
@@ -125,7 +296,7 @@ pub(crate) fn run(
         .iter()
         .map(|(path, _)| path.clone())
         .collect::<Vec<_>>();
-    let report = codec::run_report_json("run", &source_paths, &flow, &result)
+    let report = codec::run_report_json(command, &source_paths, &flow, &result)
         .map_err(|error| CliError::RuntimeState(error.to_string()))?;
     if let Some(path) = &args.trace_out {
         super::interpreter::lifecycle::save_trace(lifecycle, path, report.clone())?;
@@ -139,7 +310,7 @@ pub(crate) fn run(
         }
         .write(
             &project_inputs,
-            args.all,
+            all,
             &flow,
             &result,
             &runtime_profile,
@@ -155,7 +326,7 @@ pub(crate) fn run(
     Ok(super::interpreter::lifecycle::result_exit(&result))
 }
 
-fn validate_run_args(args: &RunArgs) -> Result<(), CliError> {
+fn validate_run_args(args: &ExecutionArgs) -> Result<(), CliError> {
     if args.pty_recording.is_some() && args.pty_recording == args.trace_out {
         return Err(CliError::InvalidUsage(
             "the private PTY recording and public trace require separate files".into(),
@@ -170,7 +341,7 @@ fn validate_run_args(args: &RunArgs) -> Result<(), CliError> {
 }
 
 fn run_budget_overrides(
-    args: &RunArgs,
+    args: &ExecutionArgs,
 ) -> Result<super::interpreter::RunBudgetOverrides, CliError> {
     Ok(super::interpreter::RunBudgetOverrides {
         tokens: args.budget_tokens,

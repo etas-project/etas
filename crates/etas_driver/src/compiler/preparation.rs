@@ -34,9 +34,13 @@ pub fn prepare_native_definitions(
     let catalog = DefinitionCatalog::build(checked.clone(), &origins, limits).map_err(|error| {
         DriverError::InvalidInput(format!("cannot prepare native code definitions: {error}"))
     })?;
-    Ok(Arc::new(NativeDefinitionStore::new(
-        Arc::new(catalog),
+    Ok(definition_store(Arc::new(catalog)))
+}
+
+pub(crate) fn definition_store(catalog: Arc<DefinitionCatalog>) -> Arc<NativeDefinitionStore> {
+    Arc::new(NativeDefinitionStore::new(
+        catalog,
         Arc::new(NativeCodeSyntaxOperations::default()),
         Default::default(),
-    )))
+    ))
 }

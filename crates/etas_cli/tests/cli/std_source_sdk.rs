@@ -66,6 +66,15 @@ public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
 
 #[test]
 fn task_owner_callback_retains_managed_agent_contract() {
+    check_task_owner_agent(false);
+}
+
+#[test]
+fn compiled_agent_runs_without_sources_with_the_exec_profile() {
+    check_task_owner_agent(true);
+}
+
+fn check_task_owner_agent(compiled: bool) {
     let _guard = lock_model_cli_e2e();
     let (base_url, server) = spawn_openai_completion_server("owner reply");
     let project = package_fixture(
@@ -99,6 +108,8 @@ flow = "main"
                 "src/app.es",
                 r#"module app;
 import std.task.scheduler.SchedulerHandle;
+public tool echo_number(value: i32) -> i32 ![] { return value; }
+@tools([echo_number])
 agent Worker = {};
 impl Worker {
     public flow run(self) -> string { return perform infer<string>(Prompt.new().data("ping")); }
@@ -115,19 +126,44 @@ flow main(args: Array<string>) -> i32 {
             ),
         ],
     );
+    let artifact = project.join("dist/app.artifact");
     let mut command = source_cli_command();
     remove_legacy_runtime_host_env(&mut command);
-    let (exit, stdout, stderr) = run_process_with_command(
-        command,
-        ["--no-config", "--format", "json", "run", path(&project)],
-        "",
-    );
+    command.env("XDG_STATE_HOME", project.join("state"));
+    let (exit, stdout, stderr) = if compiled {
+        let compile = source_cli_command()
+            .current_dir(&project)
+            .env("XDG_STATE_HOME", project.join("state"))
+            .args(["--no-config", "compile", ".", "-o"])
+            .arg(&artifact)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        fs::remove_dir_all(project.join("src")).unwrap();
+        command.current_dir(&project);
+        run_process_with_command(
+            command,
+            ["--no-config", "--format", "json", "exec", path(&artifact)],
+            "",
+        )
+    } else {
+        run_process_with_command(
+            command,
+            ["--no-config", "--format", "json", "run", path(&project)],
+            "",
+        )
+    };
     shutdown_mock_server(&base_url);
     let request = server.join().expect("mock model response");
     assert_eq!(exit, 0, "{stdout} {stderr}");
     let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(report["value"]["value"], "0");
     assert!(request.contains("chat/completions"));
+    assert!(request.contains("echo_number"), "{request}");
 }
 
 #[cfg(target_os = "linux")]

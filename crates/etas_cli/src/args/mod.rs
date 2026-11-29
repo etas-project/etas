@@ -86,6 +86,12 @@ pub enum Command {
     Std(std_library::StdArgs),
     #[cfg(feature = "cli-run")]
     Run(RunArgs),
+    /// Check an application and save its prepared interpreter entry.
+    #[cfg(feature = "cli-run")]
+    Compile(run::CompileArgs),
+    /// Launch a compiled application with the current workspace's runtime profile.
+    #[cfg(feature = "cli-run")]
+    Exec(run::ExecArgs),
     #[cfg(feature = "cli-replay")]
     Replay(ReplayArgs),
     #[cfg(feature = "cli-resume")]

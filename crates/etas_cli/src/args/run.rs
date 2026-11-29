@@ -18,6 +18,37 @@ pub struct RunArgs {
     #[arg(long)]
     pub flow: Option<String>,
 
+    #[command(flatten)]
+    pub runtime: ExecutionArgs,
+}
+
+#[derive(Args, Clone, Debug)]
+pub struct ExecArgs {
+    #[arg(value_name = "ARTIFACT")]
+    pub artifact: PathBuf,
+    /// BLAKE3 digest from a trusted publisher, for artifacts built outside this user's installation.
+    #[arg(long, value_name = "HASH")]
+    pub digest: Option<String>,
+    #[command(flatten)]
+    pub runtime: ExecutionArgs,
+}
+
+#[derive(Args, Clone, Debug)]
+pub struct CompileArgs {
+    #[command(flatten)]
+    pub optimization: OptimizationArgs,
+    #[arg(value_name = "INPUT")]
+    pub input: Vec<PathBuf>,
+    #[arg(long)]
+    pub all: bool,
+    #[arg(long)]
+    pub flow: Option<String>,
+    #[arg(short = 'o', long = "output", value_name = "ARTIFACT")]
+    pub output: PathBuf,
+}
+
+#[derive(Args, Clone, Debug)]
+pub struct ExecutionArgs {
     #[arg(long)]
     pub dry_run: bool,
 

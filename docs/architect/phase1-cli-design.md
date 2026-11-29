@@ -236,6 +236,19 @@ Add `configure` for mode changes or `with_suspended`, and `capabilities` for
 feature detection. `std.io.is_terminal` uses the existing Console service and
 can inspect a redirected standard stream before a program attempts takeover.
 
+### Compiled application entries
+
+```sh
+etas compile . --flow native_tui -o dist/nomo.artifact
+etas exec dist/nomo.artifact --profile nomo-tui --args --workspace /work/example
+```
+
+`compile` resolves the selected entry, checks its types and effects, and emits the checked caller, linked SDK bodies, agent and tool facts, and interpreter layouts. It can run without model credentials. Repeating the command reuses an existing output when the source snapshot, locked dependencies, compilation options, SDK and toolchain build match.
+
+`exec` loads that file directly. The working directory or `--workspace` selects the runtime manifest. Profiles, model configuration, program arguments, budgets and approvals come from the current invocation. Changes to project data and conversation history take effect independently of the application build.
+
+The file contains executable checked metadata. The compiler prints its BLAKE3 digest and records it in the user's private state directory. To deploy it to another account using the same toolchain and SDK, pass the digest obtained from the trusted build to `exec --digest HASH`. Rebuild the application when changing toolchain or SDK. Source-based checkpoint and dynamic compiler services continue to use `run`.
+
 ## 3. User-Facing Commands
 
 Phase 1 supported commands:
