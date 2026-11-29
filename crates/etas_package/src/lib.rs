@@ -18,11 +18,11 @@ pub use definition_origin::{
 pub use diagnostics::{PackageDiagnostic, PackageError};
 pub use manifest::{
     BinTarget, BindingsSection, DependencySpec, Manifest, PackageSection, ReflectionSection,
-    RuntimeBackendProfile, RuntimeCommandProfile, RuntimeCompilerProfile, RuntimeExecutionProfile,
-    RuntimeFilesystemProfile, RuntimeFilesystemRegionProfile, RuntimeModeProfile,
-    RuntimeModelProfile, RuntimeModelTimeoutProfile, RuntimeNetworkProfile, RuntimePolicyProfile,
-    RuntimeProfile, RuntimeRetryProfile, RuntimeSection, RuntimeToolsProfile, SourceSection,
-    ToolBinding, discover_manifest, read_manifest,
+    RuntimeBackendProfile, RuntimeClockProfile, RuntimeCommandProfile, RuntimeCompilerProfile,
+    RuntimeExecutionProfile, RuntimeFilesystemProfile, RuntimeFilesystemRegionProfile,
+    RuntimeModeProfile, RuntimeModelProfile, RuntimeModelTimeoutProfile, RuntimeNetworkProfile,
+    RuntimePolicyProfile, RuntimeProfile, RuntimeRetryProfile, RuntimeSection, RuntimeToolsProfile,
+    SourceSection, ToolBinding, discover_manifest, read_manifest,
 };
 pub use metadata::{
     PackageActionRequestMetadata, PackageActionRequestSignatureMetadata,

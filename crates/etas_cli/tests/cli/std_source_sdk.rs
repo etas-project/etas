@@ -1,5 +1,69 @@
 use super::*;
 
+#[test]
+fn native_clock_profile_runs_wall_time_and_bounded_wait() {
+    let project = package_fixture(
+        "clock-profile",
+        &[
+            (
+                "etas.toml",
+                r#"[package]
+name = "clock-profile"
+version = "0.1.0"
+edition = "2026"
+[source]
+root = "src"
+[runtime]
+default_profile = "local"
+[runtime.profiles.local]
+boundary_policy = "local"
+[runtime.profiles.local.clock]
+allow = ["now", "monotonic", "sleep"]
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["clock=allow"]
+[[bin]]
+name = "clock-profile"
+module = "app"
+flow = "main"
+"#,
+            ),
+            (
+                "src/app.es",
+                r#"module app;
+import std.runtime.time.{now, monotonic, sleep, elapsed, Duration, TimeError};
+public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
+    let wall = now();
+    let start = monotonic();
+    sleep(Duration.from_millis(1));
+    return if elapsed(start).as_millis() >= 1 && wall.unix_millis > 0 { 0 } else { 1 };
+}
+"#,
+            ),
+        ],
+    );
+    for args in [["pkg", "lock", "."].as_slice(), &["run", "."]] {
+        let mut command = source_cli_command();
+        remove_legacy_runtime_host_env(&mut command);
+        let output = command
+            .current_dir(&project)
+            .args(["--no-config", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if args[0] == "run" {
+            let run: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(run["value"]["value"], "0");
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn installed_sdk_managed_pty_streams_through_std_command() {

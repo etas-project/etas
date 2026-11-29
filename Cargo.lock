@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "etas_cli"
-version = "0.26.0"
+version = "0.26.1"
 dependencies = [
  "clap",
  "etas_core",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "etas_package"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "blake3",
  "etas_code",

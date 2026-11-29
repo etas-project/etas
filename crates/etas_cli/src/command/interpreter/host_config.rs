@@ -39,6 +39,7 @@ pub(crate) struct CliHostConfig {
     pub(super) model: Option<CliModelConfig>,
     pub(super) command_allowed_programs: Vec<String>,
     pub(super) command_pty: bool,
+    pub(super) clock_actions: Vec<String>,
     terminal_actions: Vec<String>,
     pub(super) command_isolation: etas_host::CommandIsolation,
     pub(super) workspace_root: Option<WorkspaceRoot>,
@@ -242,6 +243,7 @@ impl CliHostConfig {
             model: None,
             command_allowed_programs: Vec::new(),
             command_pty: false,
+            clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root: None,
@@ -352,6 +354,7 @@ impl CliHostConfig {
             model,
             command_allowed_programs,
             command_pty: false,
+            clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root,
@@ -524,6 +527,16 @@ impl CliHostConfig {
         }
         if let Some(secret) = &profile.secret {
             self.secret_mode = parse_secret_mode(secret.mode.clone())?;
+        }
+        if let Some(clock) = &profile.clock {
+            for action in &clock.allow {
+                if !matches!(action.as_str(), "now" | "monotonic" | "sleep") {
+                    return Err(CliError::InvalidUsage(format!(
+                        "unknown Clock action `{action}`"
+                    )));
+                }
+            }
+            self.clock_actions.clone_from(&clock.allow);
         }
         if let Some(terminal) = &profile.terminal {
             for name in &terminal.allow {
@@ -815,6 +828,7 @@ impl CliHostConfig {
 
     pub(super) fn has_effect_adapters(&self) -> bool {
         self.compiler.is_some()
+            || !self.clock_actions.is_empty()
             || self.model.is_some()
             || !self.command_allowed_programs.is_empty()
             || !self.tool_bindings.is_empty()
@@ -934,6 +948,9 @@ impl CliHostConfig {
         if self.command_pty {
             profile["command_pty"] = true.into();
         }
+        if !self.clock_actions.is_empty() {
+            profile["clock_actions"] = serde_json::json!(self.clock_actions);
+        }
         if !self.terminal_actions.is_empty() {
             profile["terminal_actions"] = serde_json::json!(self.terminal_actions);
         }
@@ -950,6 +967,11 @@ impl CliHostConfig {
             etas_host::HostActionGrant::allow("Console", "stdout_write"),
             etas_host::HostActionGrant::allow("Console", "stderr_write"),
         ];
+        grants.extend(
+            self.clock_actions
+                .iter()
+                .map(|name| etas_host::HostActionGrant::allow("Clock", name.as_str())),
+        );
         grants.extend(
             self.terminal_actions
                 .iter()

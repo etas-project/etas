@@ -191,6 +191,25 @@ Real Linux isolation acceptance follows the
 Unavailable required isolation rejects execution rather than falling back to an
 unconfined command. Portable CLI tests do not certify Linux kernel enforcement.
 
+The native CLI supplies the standard Time service when the selected profile
+grants at least one Clock action. For a PTY archive reader with a timeout:
+
+```toml
+[runtime.profiles.local]
+boundary_policy = "local"
+
+[runtime.profiles.local.clock]
+allow = ["monotonic", "sleep"]
+
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["clock=allow"]
+```
+
+Add `"now"` to the grant list for wall-clock timestamps. The `clock.allow` list
+sets host authority. The boundary policy checks each request separately and
+can match individual actions, for example `clock:Clock.monotonic=allow`.
+
 A local runtime profile admits current-terminal actions individually. An interactive entry that reads events and redraws the screen can use this profile.
 
 ```toml

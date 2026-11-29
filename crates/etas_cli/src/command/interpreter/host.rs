@@ -129,6 +129,7 @@ impl CliHost {
             availability: HostServiceAvailability {
                 model: config.model.is_some(),
                 console: true,
+                time: !config.clock_actions.is_empty(),
                 tool: !tool.is_empty(),
                 memory: config.memory_mode != MemoryMode::None,
                 session: config.session_mode != SessionMode::None,
