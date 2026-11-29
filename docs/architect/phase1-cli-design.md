@@ -243,9 +243,9 @@ etas compile . --flow native_tui -o dist/nomo.artifact
 etas exec dist/nomo.artifact --profile nomo-tui --args --workspace /work/example
 ```
 
-`compile` resolves the selected entry, checks its types and effects, and emits the checked caller, linked SDK bodies, agent and tool facts, and interpreter layouts. It can run without model credentials. Repeating the command reuses an existing output when the source snapshot, locked dependencies, compilation options, SDK and toolchain build match.
+`compile` resolves the selected entry, checks its types and effects, and emits the checked caller, linked SDK bodies, agent and tool facts, and interpreter layouts. For a checked trace contract that needs runtime monitoring, the entry also carries its concrete or generic monitor template, obligation identities and owning function revision. It can run without model credentials. Repeating the command reuses an existing output when the source snapshot, locked dependencies, compilation options, SDK and toolchain build match.
 
-`exec` loads that file directly. The working directory or `--workspace` selects the runtime manifest. Profiles, model configuration, program arguments, budgets and approvals come from the current invocation. Changes to project data and conversation history take effect independently of the application build.
+`exec` loads that file directly. The working directory or `--workspace` selects the runtime manifest. Profiles, model configuration, program arguments, budgets and approvals come from the current invocation. The interpreter validates archived monitor plans against its capabilities, binds their action sites and starts each invocation with fresh evidence. Changes to project data and conversation history take effect independently of the application build.
 
 The image stores the application revision, SDK revision, both interpreter layouts and the definition catalog in independently compressed sections. The compile profile records their sizes before and after compression under `run.image.*`. A cross-revision method target carries its checked source revision and item slot. A type, spec or effect binding carries the corresponding source identity lookup. Execution uses those records directly.
 

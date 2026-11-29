@@ -103,3 +103,58 @@ flow main(args: Array<string>) -> i32 ![] ~ Safe {
     assert!(stderr.contains("TraceSpecResidualIncomplete"), "{stderr}");
     assert!(stderr.contains("ErrorPropagation"), "{stderr}");
 }
+
+#[test]
+fn compiled_entry_enforces_its_trace_contract_without_project_sources() {
+    let root = package_fixture(
+        "compiled-residual",
+        &[
+            ("etas.toml", MANIFEST),
+            (
+                "src/app/main.es",
+                r#"
+module app.main;
+effect Gate { action check() -> unit; action send() -> unit; }
+spec Safe: trace = Gate.check >> Gate.send;
+flow main(args: Array<string>) -> i32 ![] ~ Safe {
+    var sent = 0;
+    let ignored = { handle { perform Gate.check(); } with {
+        Gate.check() => {
+            if args.len() > 0 { finish perform Error<i32>.raise(7); } else { resume (); }
+        }
+    } }?;
+    handle { perform Gate.send(); } with {
+        Gate.send() => { sent = sent + 1; resume (); }
+    };
+    return sent;
+}
+"#,
+            ),
+        ],
+    );
+    let invoke = |args: &[&str]| {
+        source_cli_command()
+            .current_dir(&root)
+            .env("XDG_STATE_HOME", root.join("state"))
+            .arg("--no-config")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let compiled = invoke(&["compile", ".", "-o", "app.artifact"]);
+    assert!(compiled.status.success(), "{compiled:?}");
+    fs::remove_dir_all(root.join("src")).unwrap();
+
+    let allowed = invoke(&["exec", "app.artifact"]);
+    assert!(allowed.status.success(), "{allowed:?}");
+    assert!(
+        String::from_utf8_lossy(&allowed.stdout).contains(r#""value":"1""#),
+        "{allowed:?}"
+    );
+    let rejected = invoke(&["exec", "app.artifact", "--args", "fail-guard"]);
+    assert_eq!(rejected.status.code(), Some(3), "{rejected:?}");
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr).contains("TraceSpecResidualViolation"),
+        "{rejected:?}"
+    );
+}

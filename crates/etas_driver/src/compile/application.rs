@@ -16,7 +16,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const MAGIC: &[u8; 8] = b"ETASAPP2";
+const MAGIC: &[u8; 8] = b"ETASAPP3";
 
 #[derive(Serialize, Deserialize)]
 struct Header {
