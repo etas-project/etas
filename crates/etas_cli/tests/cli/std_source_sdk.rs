@@ -166,6 +166,41 @@ flow main(args: Array<string>) -> i32 {
     assert!(request.contains("echo_number"), "{request}");
 }
 
+#[test]
+fn compiled_entry_matches_imported_named_variant_fields() {
+    let root = package_fixture(
+        "imported-named-variant",
+        &[(
+            "main.es",
+            r#"module app;
+import std.terminal.MouseKind;
+public flow main(args: Array<string>) -> i32 {
+    let wheel = MouseKind.Scroll { columns = 0, rows = -1 };
+    return match wheel { MouseKind.Scroll { columns, rows } => rows, _ => 0 };
+}
+"#,
+        )],
+    );
+    let command = || {
+        let mut cmd = source_cli_command();
+        cmd.current_dir(&root)
+            .env("XDG_STATE_HOME", root.join("state"))
+            .arg("--no-config");
+        cmd
+    };
+    let (exit, stdout, stderr) = run_process_with_command(
+        command(),
+        ["compile", "main.es", "--flow", "main", "-o", "app.artifact"],
+        "",
+    );
+    assert_eq!(exit, 0, "{stdout} {stderr}");
+    let (exit, stdout, stderr) =
+        run_process_with_command(command(), ["--format", "json", "exec", "app.artifact"], "");
+    assert_eq!(exit, 0, "{stdout} {stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["value"]["value"], "-1");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn configured_vt_restores_the_primary_screen_without_a_reply() {
