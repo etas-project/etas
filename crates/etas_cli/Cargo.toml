@@ -1,6 +1,6 @@
 [package]
 name = "etas_cli"
-version = "0.26.2"
+version = "0.26.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -75,3 +75,6 @@ cli-lsp = ["component-ide"]
 etas_std.workspace = true
 etas_package = { workspace = true, features = ["test-support"] }
 etas_package_metadata.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc = "0.2"

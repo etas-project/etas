@@ -66,6 +66,103 @@ public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn configured_vt_restores_the_primary_screen_without_a_reply() {
+    use std::{fs::File, os::fd::FromRawFd, ptr};
+
+    let project = package_fixture(
+        "terminal-screen",
+        &[
+            (
+                "etas.toml",
+                r#"[package]
+name = "terminal-screen"
+version = "0.1.0"
+edition = "2026"
+[runtime]
+default_profile = "tty"
+[runtime.profiles.tty.terminal]
+probe = "vt"
+allow = ["open", "write", "close"]
+[runtime.profiles.tty.policy]
+mode = "local-static"
+rules = ["terminal=allow"]
+[[bin]]
+name = "app"
+module = "app"
+flow = "main"
+"#,
+            ),
+            (
+                "src/app.es",
+                r#"module app;
+public flow main(args: Array<string>) -> i32 {
+    return std.resource.scope(() => {
+        let session = std.terminal.open();
+        std.terminal.write(session, "\u{1b}[2JFRAME".utf8);
+        return 0;
+    });
+}
+"#,
+            ),
+        ],
+    );
+    let command = || {
+        let mut cmd = source_cli_command();
+        remove_legacy_runtime_host_env(&mut cmd);
+        cmd.current_dir(&project).arg("--no-config");
+        cmd
+    };
+    assert!(
+        command()
+            .args(["pkg", "lock", "."])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (mut master, mut slave) = (-1, -1);
+    // openpty initializes both owning descriptors on success.
+    assert_eq!(
+        unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                ptr::null_mut(),
+                ptr::null(),
+                ptr::null(),
+            )
+        },
+        0
+    );
+    let mut master = unsafe { File::from_raw_fd(master) };
+    let slave = unsafe { File::from_raw_fd(slave) };
+    let child = command()
+        .args(["run", ".", "--budget-time", "5s"])
+        .stdin(slave.try_clone().unwrap())
+        .stdout(slave)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut bytes = Vec::new();
+    // Linux returns EIO on the master after the last slave closes.
+    if let Err(err) = master.read_to_end(&mut bytes) {
+        assert_eq!(err.raw_os_error(), Some(libc::EIO));
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let wire = String::from_utf8(bytes).unwrap();
+    let enter = wire.find("\x1b[?1049h").unwrap();
+    let frame = wire.find("\x1b[2JFRAME").unwrap();
+    let leave = wire.find("\x1b[?1049l").unwrap();
+    assert!(enter < frame && frame < leave, "{wire:?}");
+    assert!(!wire.contains("$p") && !wire.contains("\x1b[?u"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn installed_sdk_managed_pty_streams_through_std_command() {
     use std::os::unix::fs::PermissionsExt;
     let root = package_fixture(

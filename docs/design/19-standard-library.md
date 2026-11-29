@@ -1717,9 +1717,9 @@ Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.htm
 | `TerminalOptions` | Record `{ target: TerminalTarget, modes: TerminalModes, escape_timeout: std.runtime.time.Duration, max_event_bytes: usize, max_paste_bytes: usize, max_pending_events: usize }`; positive caps within inherited limits; open requires Active. |
 | `TerminalFeature` / `ColorLevel` | Enums `VtOutput, AlternateScreen, MouseButtons, MouseDrag, MouseMotion, BracketedPaste, Focus, EnhancedKeyboard, SynchronizedUpdate` / `Monochrome, Ansi16, Ansi256, TrueColor`. |
 | `TerminalCapabilities` | Record `{ support: Map<TerminalFeature, Support>, enabled: Set<TerminalFeature>, color: Option<ColorLevel> }`; missing is unknown; enabled means established, not guaranteed events. |
-| `TerminalError` | Enum `NotTerminal, Busy, Closed, Eof, Unsupported, InvalidInput, InvalidUtf8, EventTooLarge, QueueFull, Io(string), RestoreFailed(string)`; diagnostic strings are redacted. |
+| `TerminalError` | Enum `NotTerminal, Busy, Closed, Eof, Unsupported, InvalidInput, InvalidUtf8, EventTooLarge, QueueFull, Io(string), RestoreFailed(string), Unconfirmed`; diagnostic strings are redacted. |
 
-Types except StandardStream belong to std.terminal. DefaultTerminalOptions: Stdio, Active raw, hidden cursor, mouse Off/Buttons, other features Prefer; escape timeout 25 ms, non-paste cap 64 KiB, paste cap 1 MiB, queue cap 256, within budgets. Unknown features may stay disabled; raw/required VT setup must succeed. Environment hints do not prove support.
+Types except StandardStream belong to std.terminal. DefaultTerminalOptions: Stdio, Active raw, hidden cursor, alternate screen Require, mouse Off/Buttons, other optional features Prefer; escape timeout 25 ms, non-paste cap 64 KiB, paste cap 1 MiB, queue cap 256, within budgets. Prefer leaves unconfirmed features disabled. A required feature with no reply raises Unconfirmed, whereas a negative report raises Unsupported. Full-screen drawing may begin after the default open succeeds. Environment hints do not prove support.
 
 | Full API | Result Under Standard Handling | Requested Action / Contract |
 |---|---|---|

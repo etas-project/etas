@@ -36,6 +36,7 @@ use super::{
 #[derive(Clone)]
 pub(super) struct CliHost {
     availability: HostServiceAvailability,
+    terminal_probe: etas_host::console::terminal::ProbePolicy,
     model: Option<CliModelAdapter>,
     tool: CliToolRouter,
     memory: Option<CliMemoryClient>,
@@ -75,6 +76,7 @@ impl CliHost {
     pub(super) fn dry_run(profile: ProfileHandle) -> Self {
         Self {
             availability: HostServiceAvailability::default(),
+            terminal_probe: Default::default(),
             model: None,
             tool: CliToolRouter::default(),
             memory: None,
@@ -126,6 +128,7 @@ impl CliHost {
             None
         };
         Ok(Self {
+            terminal_probe: config.terminal_probe,
             availability: HostServiceAvailability {
                 model: config.model.is_some(),
                 console: true,
@@ -754,7 +757,7 @@ impl HostServices for CliHost {
         request: ConsoleRequest,
     ) -> HostFuture<'a, Result<ConsoleResponse, HostError>> {
         let future = async move {
-            let adapter = LocalStdioClient::new();
+            let adapter = LocalStdioClient::new().with_terminal_probe(self.terminal_probe);
             adapter.execute_scoped(request, &operation).await
         };
         self.profiled("host.console", future)

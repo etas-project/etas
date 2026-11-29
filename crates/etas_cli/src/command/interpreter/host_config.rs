@@ -22,6 +22,8 @@ use std::{
 };
 
 use crate::error::CliError;
+use etas_host::console::terminal::ProbePolicy;
+use etas_package::manifest::TerminalProbeMode;
 
 mod compiler;
 mod model_auth;
@@ -41,6 +43,7 @@ pub(crate) struct CliHostConfig {
     pub(super) command_pty: bool,
     pub(super) clock_actions: Vec<String>,
     terminal_actions: Vec<String>,
+    pub(super) terminal_probe: ProbePolicy,
     pub(super) command_isolation: etas_host::CommandIsolation,
     pub(super) workspace_root: Option<WorkspaceRoot>,
     pub(super) filesystem_mode: FilesystemMode,
@@ -245,6 +248,7 @@ impl CliHostConfig {
             command_pty: false,
             clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
+            terminal_probe: ProbePolicy::default(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root: None,
             filesystem_mode: FilesystemMode::None,
@@ -356,6 +360,7 @@ impl CliHostConfig {
             command_pty: false,
             clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
+            terminal_probe: ProbePolicy::default(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root,
             filesystem_mode,
@@ -557,6 +562,24 @@ impl CliHostConfig {
                 }
             }
             self.terminal_actions.clone_from(&terminal.allow);
+            self.terminal_probe = match terminal.probe {
+                None => self.terminal_probe,
+                Some(TerminalProbeMode::None) => ProbePolicy::NoQuery,
+                Some(TerminalProbeMode::Vt) => ProbePolicy::Vt,
+                Some(TerminalProbeMode::Query) => match self.terminal_probe {
+                    query @ ProbePolicy::Query(_) => query,
+                    _ => ProbePolicy::default(),
+                },
+            };
+            if let Some(ms) = terminal.probe_timeout_ms {
+                if ms == 0 || !matches!(self.terminal_probe, ProbePolicy::Query(_)) {
+                    return Err(CliError::InvalidUsage(
+                        "terminal.probe_timeout_ms requires query mode and a positive duration"
+                            .into(),
+                    ));
+                }
+                self.terminal_probe = ProbePolicy::Query(Duration::from_millis(ms));
+            }
         }
         if let Some(command) = &profile.command {
             self.apply_command_profile(command)?;
@@ -953,6 +976,13 @@ impl CliHostConfig {
         }
         if !self.terminal_actions.is_empty() {
             profile["terminal_actions"] = serde_json::json!(self.terminal_actions);
+            profile["terminal_probe"] = match self.terminal_probe {
+                ProbePolicy::Query(timeout) => {
+                    serde_json::json!({"mode": "query", "timeout_ms": timeout.as_millis() as u64})
+                }
+                ProbePolicy::NoQuery => serde_json::json!({"mode": "none"}),
+                ProbePolicy::Vt => serde_json::json!({"mode": "vt"}),
+            };
         }
         let fingerprint = runtime_profile_fingerprint(&profile);
         profile["profile_fingerprint"] = serde_json::Value::String(fingerprint);

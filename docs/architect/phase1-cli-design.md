@@ -221,6 +221,17 @@ mode = "local-static"
 rules = ["terminal=allow"]
 ```
 
+The Linux host queries the requested modes and their restoration state.
+In the terminal profile, `probe = "query"` uses a 200 ms deadline per batch;
+`probe_timeout_ms` sets a positive timeout for a slower transport. Replies
+received during an active session stay out of keyboard events. An operator who
+knows the terminal accepts DEC mode 1049 and starts on the primary screen with
+a visible cursor can set `probe = "vt"`. This sends no queries and permits the
+paired alternate-screen and cursor controls. Other optional capabilities remain
+unknown. Use `probe = "none"` to send no queries and assume no VT capabilities.
+The default full-screen open requires an established alternate screen. To use
+the primary screen intentionally, supply explicit modes with alternate screen Off.
+
 Add `configure` for mode changes or `with_suspended`, and `capabilities` for
 feature detection. `std.io.is_terminal` uses the existing Console service and
 can inspect a redirected standard stream before a program attempts takeover.
