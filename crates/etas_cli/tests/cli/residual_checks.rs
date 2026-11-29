@@ -39,6 +39,7 @@ fn residual_cli_check_run_and_checkpoint_resume_use_the_real_interpreter_target(
     let (code, stdout, stderr) = run_process(["check", path(&root)], "");
     assert_eq!(code, 0, "{stdout}\n{stderr}");
     let checkpoints = temp_path("residual-checkpoints", "dir");
+    let keys = root.join("checkpoint-keys");
     let trace = temp_path("residual-trace", "json");
     let (code, stdout, stderr) = run_process(
         [
@@ -46,6 +47,8 @@ fn residual_cli_check_run_and_checkpoint_resume_use_the_real_interpreter_target(
             path(&root),
             "--checkpoint-dir",
             path(&checkpoints),
+            "--checkpoint-key-dir",
+            path(&keys),
             "--trace-out",
             path(&trace),
         ],
@@ -58,8 +61,7 @@ fn residual_cli_check_run_and_checkpoint_resume_use_the_real_interpreter_target(
         serde_json::json!({"kind": "number", "type": "i32", "value": "1"})
     );
     let checkpoint = checkpoints.join("checkpoint-0.json");
-    let saved = read_checkpoint_file(&checkpoint);
-    assert_eq!(saved["schema"], "etas.cli.interpreter-checkpoint.v102");
+    let saved = read_checkpoint_file_with_keys(&checkpoint, Some(&keys));
     assert_eq!(
         saved["checkpoint"]["machine"]["residual"]["scopes"]
             .as_array()
@@ -68,8 +70,17 @@ fn residual_cli_check_run_and_checkpoint_resume_use_the_real_interpreter_target(
         1
     );
     for process in 0..8 {
-        let (code, stdout, stderr) =
-            run_process(["resume", "0", "--checkpoint-dir", path(&checkpoints)], "");
+        let (code, stdout, stderr) = run_process(
+            [
+                "resume",
+                "0",
+                "--checkpoint-dir",
+                path(&checkpoints),
+                "--checkpoint-key-dir",
+                path(&keys),
+            ],
+            "",
+        );
         assert_eq!(code, 0, "resume process {process}: {stdout}\n{stderr}");
         assert!(stdout.contains(r#""type":"i32","value":"1""#), "{stdout}");
     }
@@ -101,7 +112,11 @@ flow main(args: Array<string>) -> i32 ![] ~ Safe {
     let (code, stdout, stderr) = run_process(["run", path(&root)], "");
     assert_eq!(code, 3, "{stdout}\n{stderr}");
     assert!(stderr.contains("TraceSpecResidualIncomplete"), "{stderr}");
-    assert!(stderr.contains("ErrorPropagation"), "{stderr}");
+    assert!(
+        stderr.contains("TraceSpecResidualViolation")
+            && stderr.contains("action `Gate.send` requires prior evidence"),
+        "{stderr}"
+    );
 }
 
 #[test]
