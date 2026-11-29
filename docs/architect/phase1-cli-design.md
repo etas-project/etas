@@ -247,6 +247,8 @@ etas exec dist/nomo.artifact --profile nomo-tui --args --workspace /work/example
 
 `exec` loads that file directly. The working directory or `--workspace` selects the runtime manifest. Profiles, model configuration, program arguments, budgets and approvals come from the current invocation. Changes to project data and conversation history take effect independently of the application build.
 
+The image stores the application revision, SDK revision, both interpreter layouts and the definition catalog in independently compressed sections. The compile profile records their sizes before and after compression under `run.image.*`. A cross-revision method target carries its checked source revision and item slot. A type, spec or effect binding carries the corresponding source identity lookup. Execution uses those records directly.
+
 The file contains executable checked metadata. The compiler prints its BLAKE3 digest and records it in the user's private state directory. To deploy it to another account using the same toolchain and SDK, pass the digest obtained from the trusted build to `exec --digest HASH`. Rebuild the application when changing toolchain or SDK. Source-based checkpoint and dynamic compiler services continue to use `run`.
 
 ## 3. User-Facing Commands
