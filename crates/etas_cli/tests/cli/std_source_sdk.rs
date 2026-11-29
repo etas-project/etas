@@ -64,6 +64,72 @@ public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
     }
 }
 
+#[test]
+fn task_owner_callback_retains_managed_agent_contract() {
+    let _guard = lock_model_cli_e2e();
+    let (base_url, server) = spawn_openai_completion_server("owner reply");
+    let project = package_fixture(
+        "task-owner-agent",
+        &[
+            (
+                "etas.toml",
+                &format!(
+                    r#"[package]
+name = "task-owner-agent"
+version = "0.1.0"
+edition = "2026"
+[runtime]
+default_profile = "local"
+[runtime.profiles.local.model]
+adapter = "openai"
+model = "owner-test"
+base_url = "{base_url}"
+allow_private = true
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["agentic=allow", "model=allow"]
+[[bin]]
+name = "app"
+module = "app"
+flow = "main"
+"#
+                ),
+            ),
+            (
+                "src/app.es",
+                r#"module app;
+import std.task.scheduler.SchedulerHandle;
+agent Worker = {};
+impl Worker {
+    public flow run(self) -> string { return perform infer<string>(Prompt.new().data("ping")); }
+}
+flow owner(body: () -> string ![Agentic]) -> string {
+    return std.resource.scope(() => {
+        return std.task.run((scheduler: SchedulerHandle) => { return body(); });
+    });
+}
+flow main(args: Array<string>) -> i32 {
+    return if owner(() => { return (Worker {}).run(); }) == "owner reply" { 0 } else { 1 };
+}
+"#,
+            ),
+        ],
+    );
+    let mut command = source_cli_command();
+    remove_legacy_runtime_host_env(&mut command);
+    let (exit, stdout, stderr) = run_process_with_command(
+        command,
+        ["--no-config", "--format", "json", "run", path(&project)],
+        "",
+    );
+    shutdown_mock_server(&base_url);
+    let request = server.join().expect("mock model response");
+    assert_eq!(exit, 0, "{stdout} {stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["value"]["value"], "0");
+    assert!(request.contains("chat/completions"));
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn configured_vt_restores_the_primary_screen_without_a_reply() {
