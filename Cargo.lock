@@ -77,6 +77,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "arboard"
+version = "3.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
+dependencies = [
+ "clipboard-win",
+ "log",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "parking_lot",
+ "percent-encoding",
+ "windows-sys 0.52.0",
+ "wl-clipboard-rs",
+ "x11rb",
+]
+
+[[package]]
 name = "ariadne"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -306,6 +324,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
+name = "clipboard-win"
+version = "5.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "052af7878466feccda12ba7a6a67d019d712f296809559b47c12c8cc196d3a9a"
+dependencies = [
+ "error-code",
+]
+
+[[package]]
 name = "close_fds"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -343,6 +370,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "dispatch2"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
+dependencies = [
+ "bitflags",
+ "objc2",
+]
+
+[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -352,6 +389,12 @@ dependencies = [
  "quote",
  "syn 3.0.9",
 ]
+
+[[package]]
+name = "downcast-rs"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "either"
@@ -396,9 +439,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "error-code"
+version = "3.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
+
+[[package]]
 name = "etas_builtin"
 version = "0.1.1"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "etas_core",
  "etas_std",
@@ -408,7 +457,7 @@ dependencies = [
 [[package]]
 name = "etas_cache"
 version = "0.1.1"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "blake3",
  "etas_core",
@@ -444,7 +493,7 @@ dependencies = [
 [[package]]
 name = "etas_code"
 version = "0.6.1"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "blake3",
  "etas_core",
@@ -456,7 +505,7 @@ dependencies = [
 [[package]]
 name = "etas_core"
 version = "0.2.2"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "etas_memory_derive",
  "serde",
@@ -492,7 +541,7 @@ dependencies = [
 [[package]]
 name = "etas_effects"
 version = "0.10.2"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "etas_builtin",
  "etas_code",
@@ -510,7 +559,7 @@ dependencies = [
 [[package]]
 name = "etas_frontend"
 version = "0.23.2"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "bincode",
  "blake3",
@@ -535,7 +584,7 @@ dependencies = [
 [[package]]
 name = "etas_hir"
 version = "0.8.2"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "etas_core",
  "etas_package_metadata",
@@ -548,7 +597,7 @@ dependencies = [
 [[package]]
 name = "etas_hir_analysis"
 version = "0.4.1"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "etas_core",
  "etas_hir",
@@ -558,8 +607,9 @@ dependencies = [
 [[package]]
 name = "etas_host"
 version = "0.5.4"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
+ "arboard",
  "blake3",
  "cap-fs-ext",
  "cap-std",
@@ -570,6 +620,9 @@ dependencies = [
  "getrandom 0.3.4",
  "landlock",
  "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "reqwest",
  "ring",
  "rusqlite",
@@ -587,7 +640,7 @@ dependencies = [
 [[package]]
 name = "etas_interpreter"
 version = "0.26.5"
-source = "git+https://github.com/etas-project/etas-interpreter.git?rev=dea7e6b5eb9aaae50a6e530fde2599fb1680ee52#dea7e6b5eb9aaae50a6e530fde2599fb1680ee52"
+source = "git+https://github.com/etas-project/etas-interpreter.git?rev=cf8836fc2913d2d0e6ab974a7d268f56bafa019f#cf8836fc2913d2d0e6ab974a7d268f56bafa019f"
 dependencies = [
  "bincode",
  "blake3",
@@ -610,7 +663,7 @@ dependencies = [
 [[package]]
 name = "etas_memory_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -638,7 +691,7 @@ dependencies = [
 [[package]]
 name = "etas_package_metadata"
 version = "0.6.1"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "blake3",
  "etas_code",
@@ -651,7 +704,7 @@ dependencies = [
 [[package]]
 name = "etas_std"
 version = "0.12.4"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "blake3",
  "etas_code",
@@ -663,7 +716,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax"
 version = "0.8.1"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "ariadne",
  "etas_core",
@@ -674,7 +727,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -701,7 +754,7 @@ dependencies = [
 [[package]]
 name = "etas_types"
 version = "0.10.8"
-source = "git+https://github.com/etas-project/etas-frontend.git?rev=4ea5781d1a187214da363f7184f74b64577e4ab9#4ea5781d1a187214da363f7184f74b64577e4ab9"
+source = "git+https://github.com/etas-project/etas-frontend.git?rev=7225732e34e56bf1b464e6fc7b793648fb402550#7225732e34e56bf1b464e6fc7b793648fb402550"
 dependencies = [
  "blake3",
  "etas_code",
@@ -717,7 +770,7 @@ dependencies = [
 [[package]]
 name = "etas_utils"
 version = "0.1.2"
-source = "git+https://github.com/etas-project/etas-core.git?rev=82126e2c5ff59f7d5799c406d1169c82c8dfa182#82126e2c5ff59f7d5799c406d1169c82c8dfa182"
+source = "git+https://github.com/etas-project/etas-core.git?rev=8f728d868a27bd8f73df54f4a300b240cfe25d83#8f728d868a27bd8f73df54f4a300b240cfe25d83"
 dependencies = [
  "etas_core",
  "serde",
@@ -741,6 +794,18 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+
+[[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "form_urlencoded"
@@ -824,6 +889,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix",
+ "windows-link",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -880,6 +955,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
 dependencies = [
  "ahash",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.15.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "foldhash",
 ]
 
 [[package]]
@@ -1218,6 +1302,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "lock_api"
+version = "0.4.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1253,6 +1346,98 @@ dependencies = [
 ]
 
 [[package]]
+name = "nom"
+version = "8.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "objc2"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+dependencies = [
+ "objc2-encode",
+ "objc2-exception-helper",
+]
+
+[[package]]
+name = "objc2-app-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-core-graphics",
+ "objc2-foundation",
+]
+
+[[package]]
+name = "objc2-core-foundation"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
+dependencies = [
+ "bitflags",
+ "dispatch2",
+ "objc2",
+]
+
+[[package]]
+name = "objc2-core-graphics"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
+dependencies = [
+ "bitflags",
+ "dispatch2",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-io-surface",
+]
+
+[[package]]
+name = "objc2-encode"
+version = "4.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+
+[[package]]
+name = "objc2-exception-helper"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "objc2-foundation"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-io-surface"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1265,10 +1450,54 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "os_pipe"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.12.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+dependencies = [
+ "lock_api",
+ "parking_lot_core",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "redox_syscall",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "petgraph"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
+dependencies = [
+ "fixedbitset",
+ "hashbrown 0.15.5",
+ "indexmap",
+]
 
 [[package]]
 name = "pin-project-lite"
@@ -1321,6 +1550,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -1424,6 +1662,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
 dependencies = [
  "rand_core",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.5.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
 ]
 
 [[package]]
@@ -1569,6 +1816,12 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "scopeguard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "semver"
@@ -1941,6 +2194,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree_magic_mini"
+version = "3.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8765b90061cba6c22b5831f675da109ae5561588290f9fa2317adab2714d5a6"
+dependencies = [
+ "memchr",
+ "nom",
+ "petgraph",
+]
+
+[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2101,6 +2365,76 @@ dependencies = [
 ]
 
 [[package]]
+name = "wayland-backend"
+version = "0.3.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
+dependencies = [
+ "cc",
+ "downcast-rs",
+ "rustix",
+ "smallvec",
+ "wayland-sys",
+]
+
+[[package]]
+name = "wayland-client"
+version = "0.31.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
+dependencies = [
+ "bitflags",
+ "rustix",
+ "wayland-backend",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "wayland-protocols"
+version = "0.32.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "563a85523cade2429938e790815fd7319062103b9f4a2dc806e9b53b95982d8f"
+dependencies = [
+ "bitflags",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "wayland-protocols-wlr"
+version = "0.3.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb04e52f7836d7c7976c78ca0250d61e33873c34156a2a1fc9474828ec268234"
+dependencies = [
+ "bitflags",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "wayland-scanner"
+version = "0.31.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
+dependencies = [
+ "proc-macro2",
+ "quick-xml",
+ "quote",
+]
+
+[[package]]
+name = "wayland-sys"
+version = "0.31.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
+dependencies = [
+ "pkg-config",
+]
+
+[[package]]
 name = "web-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2249,10 +2583,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59"
 
 [[package]]
+name = "wl-clipboard-rs"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "959c7ac3b8afde864f7a7448ac16f29b2b83350b7eccbf77fb781c3999aa6848"
+dependencies = [
+ "libc",
+ "log",
+ "os_pipe",
+ "rustix",
+ "thiserror",
+ "tree_magic_mini",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+dependencies = [
+ "gethostname",
+ "rustix",
+ "x11rb-protocol",
+]
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "yansi"

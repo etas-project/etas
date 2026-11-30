@@ -43,6 +43,7 @@ pub(crate) struct CliHostConfig {
     pub(super) command_pty: bool,
     pub(super) clock_actions: Vec<String>,
     terminal_actions: Vec<String>,
+    clipboard_actions: Vec<String>,
     pub(super) terminal_probe: ProbePolicy,
     pub(super) command_isolation: etas_host::CommandIsolation,
     pub(super) workspace_root: Option<WorkspaceRoot>,
@@ -248,6 +249,7 @@ impl CliHostConfig {
             command_pty: false,
             clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
+            clipboard_actions: Vec::new(),
             terminal_probe: ProbePolicy::default(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root: None,
@@ -360,6 +362,7 @@ impl CliHostConfig {
             command_pty: false,
             clock_actions: Vec::new(),
             terminal_actions: Vec::new(),
+            clipboard_actions: Vec::new(),
             terminal_probe: ProbePolicy::default(),
             command_isolation: etas_host::CommandIsolation::Denied,
             workspace_root,
@@ -544,6 +547,7 @@ impl CliHostConfig {
             self.clock_actions.clone_from(&clock.allow);
         }
         if let Some(terminal) = &profile.terminal {
+            // Terminal access never grants desktop clipboard access.
             for name in &terminal.allow {
                 if !matches!(
                     name.as_str(),
@@ -583,6 +587,16 @@ impl CliHostConfig {
         }
         if let Some(command) = &profile.command {
             self.apply_command_profile(command)?;
+        }
+        if let Some(clipboard) = &profile.clipboard {
+            for action in &clipboard.allow {
+                if action != "write_text" {
+                    return Err(CliError::InvalidUsage(format!(
+                        "unknown Clipboard action `{action}`"
+                    )));
+                }
+            }
+            self.clipboard_actions.clone_from(&clipboard.allow);
         }
         if let Some(tools) = &profile.tools {
             self.apply_tools_profile(tools)?;
@@ -974,6 +988,9 @@ impl CliHostConfig {
         if !self.clock_actions.is_empty() {
             profile["clock_actions"] = serde_json::json!(self.clock_actions);
         }
+        if !self.clipboard_actions.is_empty() {
+            profile["clipboard_actions"] = serde_json::json!(self.clipboard_actions);
+        }
         if !self.terminal_actions.is_empty() {
             profile["terminal_actions"] = serde_json::json!(self.terminal_actions);
             profile["terminal_probe"] = match self.terminal_probe {
@@ -997,6 +1014,11 @@ impl CliHostConfig {
             etas_host::HostActionGrant::allow("Console", "stdout_write"),
             etas_host::HostActionGrant::allow("Console", "stderr_write"),
         ];
+        grants.extend(
+            self.clipboard_actions
+                .iter()
+                .map(|action| etas_host::HostActionGrant::allow("Clipboard", action)),
+        );
         grants.extend(
             self.clock_actions
                 .iter()
@@ -2425,6 +2447,62 @@ fn network_endpoint_from_base_url(base_url: &str) -> Result<NetworkEndpoint, Cli
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clipboard_profile_grants_only_text_writes_independently_of_terminal() {
+        use super::*;
+        let env = RuntimeEnvOverrides::default();
+        let profile: RuntimeProfile =
+            toml::from_str("[terminal]\nallow = ['write']\n[clipboard]\nallow = ['write_text']\n")
+                .unwrap();
+        let config =
+            CliHostConfig::from_runtime_profile("desktop".into(), Some(&profile), None, &env, &[])
+                .unwrap();
+        let options = config.run_options();
+        assert!(
+            options
+                .host_context
+                .authority
+                .allows(&etas_host::ActionInstance::new(
+                    "Clipboard",
+                    "write_text",
+                    vec![]
+                ))
+        );
+        assert!(
+            !options
+                .host_context
+                .authority
+                .allows(&etas_host::ActionInstance::new(
+                    "Clipboard",
+                    "read_text",
+                    vec![]
+                ))
+        );
+        assert_eq!(
+            config.runtime_profile_json()["clipboard_actions"],
+            serde_json::json!(["write_text"])
+        );
+        let terminal_only: RuntimeProfile =
+            toml::from_str("[terminal]\nallow = ['write']\n").unwrap();
+        let config = CliHostConfig::from_runtime_profile(
+            "terminal".into(),
+            Some(&terminal_only),
+            None,
+            &env,
+            &[],
+        )
+        .unwrap();
+        assert!(!config.run_options().host_context.authority.allows(
+            &etas_host::ActionInstance::new("Clipboard", "write_text", vec![])
+        ));
+        let invalid: RuntimeProfile =
+            toml::from_str("[clipboard]\nallow = ['read_text']\n").unwrap();
+        assert!(
+            CliHostConfig::from_runtime_profile("invalid".into(), Some(&invalid), None, &env, &[])
+                .is_err()
+        );
+    }
+
     #[test]
     fn command_env_allowlist_requires_explicit_isolation() {
         use super::*;
