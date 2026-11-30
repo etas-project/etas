@@ -336,10 +336,14 @@ public flow main(args: Array<string>) -> i32 {
     assert_eq!(report["value"]["value"], "-1");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn configured_vt_restores_the_primary_screen_without_a_reply() {
-    use std::{fs::File, os::fd::FromRawFd, ptr};
+    use std::{
+        fs::File,
+        os::fd::{AsRawFd, FromRawFd},
+        ptr,
+    };
 
     let project = package_fixture(
         "terminal-screen",
@@ -399,25 +403,53 @@ public flow main(args: Array<string>) -> i32 {
                 &mut master,
                 &mut slave,
                 ptr::null_mut(),
-                ptr::null(),
-                ptr::null(),
+                ptr::null_mut(),
+                ptr::null_mut(),
             )
         },
         0
     );
     let mut master = unsafe { File::from_raw_fd(master) };
     let slave = unsafe { File::from_raw_fd(slave) };
-    let child = command()
+    let mut original = std::mem::MaybeUninit::uninit();
+    assert_eq!(
+        unsafe { libc::tcgetattr(slave.as_raw_fd(), original.as_mut_ptr()) },
+        0
+    );
+    let original = unsafe { original.assume_init() };
+    let flags = unsafe { libc::fcntl(master.as_raw_fd(), libc::F_GETFL) };
+    assert!(flags >= 0);
+    assert_eq!(
+        unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) },
+        0
+    );
+    let mut child = command()
         .args(["run", ".", "--budget-time", "5s"])
         .stdin(slave.try_clone().unwrap())
-        .stdout(slave)
+        .stdout(slave.try_clone().unwrap())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let mut bytes = Vec::new();
-    // Linux returns EIO on the master after the last slave closes.
-    if let Err(err) = master.read_to_end(&mut bytes) {
-        assert_eq!(err.raw_os_error(), Some(libc::EIO));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    loop {
+        if let Err(err) = master.read_to_end(&mut bytes) {
+            assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
+        }
+        if child.try_wait().unwrap().is_some() {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            drop(master);
+            child.kill().unwrap();
+            let output = child.wait_with_output().unwrap();
+            panic!(
+                "terminal CLI timed out: {:?}, {}",
+                String::from_utf8_lossy(&bytes),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let output = child.wait_with_output().unwrap();
     assert!(
@@ -425,6 +457,31 @@ public flow main(args: Array<string>) -> i32 {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let mut restored = std::mem::MaybeUninit::uninit();
+    assert_eq!(
+        unsafe { libc::tcgetattr(slave.as_raw_fd(), restored.as_mut_ptr()) },
+        0
+    );
+    let restored = unsafe { restored.assume_init() };
+    assert_eq!(
+        (
+            original.c_iflag,
+            original.c_oflag,
+            original.c_cflag,
+            original.c_lflag,
+            original.c_cc
+        ),
+        (
+            restored.c_iflag,
+            restored.c_oflag,
+            restored.c_cflag,
+            restored.c_lflag,
+            restored.c_cc
+        ),
+    );
+    if let Err(err) = master.read_to_end(&mut bytes) {
+        assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
+    }
     let wire = String::from_utf8(bytes).unwrap();
     let enter = wire.find("\x1b[?1049h").unwrap();
     let frame = wire.find("\x1b[2JFRAME").unwrap();
