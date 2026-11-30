@@ -2061,6 +2061,7 @@ fn runtime_requirement(value: &str) -> Result<etas_effects::RuntimeRequirementRe
         "Time" => Ok(etas_effects::RuntimeRequirementReason::Time),
         "Network" => Ok(etas_effects::RuntimeRequirementReason::Network),
         "Console" => Ok(etas_effects::RuntimeRequirementReason::Console),
+        "Clipboard" => Ok(etas_effects::RuntimeRequirementReason::Clipboard),
         "FileIO" => Ok(etas_effects::RuntimeRequirementReason::FileIO),
         "Command" => Ok(etas_effects::RuntimeRequirementReason::Command),
         "SecretAccess" => Ok(etas_effects::RuntimeRequirementReason::SecretAccess),

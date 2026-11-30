@@ -37,6 +37,7 @@ use super::{
 pub(super) struct CliHost {
     availability: HostServiceAvailability,
     terminal_probe: etas_host::console::terminal::ProbePolicy,
+    clipboard: Option<etas_host::LocalClipboardClient>,
     model: Option<CliModelAdapter>,
     tool: CliToolRouter,
     memory: Option<CliMemoryClient>,
@@ -77,6 +78,7 @@ impl CliHost {
         Self {
             availability: HostServiceAvailability::default(),
             terminal_probe: Default::default(),
+            clipboard: None,
             model: None,
             tool: CliToolRouter::default(),
             memory: None,
@@ -129,6 +131,7 @@ impl CliHost {
         };
         Ok(Self {
             terminal_probe: config.terminal_probe,
+            clipboard: Some(etas_host::LocalClipboardClient::default()),
             availability: HostServiceAvailability {
                 model: config.model.is_some(),
                 console: true,
@@ -761,6 +764,24 @@ impl HostServices for CliHost {
             adapter.execute_scoped(request, &operation).await
         };
         self.profiled("host.console", future)
+    }
+
+    fn clipboard<'a>(
+        &'a self,
+        operation: etas_host::execution::OperationContext,
+        request: etas_host::ClipboardRequest,
+    ) -> HostFuture<'a, Result<etas_host::ClipboardResponse, HostError>> {
+        let future = async move {
+            use etas_host::ClipboardClient;
+            match &self.clipboard {
+                Some(client) => client.write_text(request, &operation).await,
+                None => Ok(etas_host::ClipboardResponse {
+                    id: request.id,
+                    result: Err(etas_host::ClipboardError::Unavailable),
+                }),
+            }
+        };
+        self.profiled("host.clipboard", future)
     }
 }
 

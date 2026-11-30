@@ -56,6 +56,8 @@ fn source_cli_command() -> Command {
 #[path = "cli/atomic_replace.rs"]
 mod atomic_replace;
 
+#[path = "cli/clipboard.rs"]
+mod clipboard;
 #[cfg(unix)]
 #[path = "cli/command_result.rs"]
 mod command_result;

@@ -256,6 +256,8 @@ pub struct RuntimeProfile {
     pub clock: Option<RuntimeClockProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<RuntimeTerminalProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<RuntimeClipboardProfile>,
     #[serde(default)]
     pub compiler: Option<RuntimeCompilerProfile>,
     #[serde(default)]
@@ -410,6 +412,13 @@ pub struct RuntimeToolsProfile {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeClockProfile {
+    #[serde(default)]
+    pub allow: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeClipboardProfile {
     #[serde(default)]
     pub allow: Vec<String>,
 }
