@@ -44,6 +44,21 @@ impl Coder {
 }
 ```
 
+Inside the agent method that performs inference, wrap the inference expression in
+`std.agent.try_infer(() => perform infer<string>(prompt))` to return
+`Result<string, std.agent.ModelFailure>` to the caller. The recovery scope
+belongs to the task that runs the inference. An application with an existing
+one-attempt handler can read the same value from `BudgetExceeded.model_failure`.
+
+`ModelFailure.category` is one of `http`, `unavailable`, `timeout`,
+`invalid_response`, `truncated`, `refused`, `invalid_output`, and
+`invalid_tool_call`. The optional `http_status` carries the observed status
+when available, including 200 for a malformed response delivered over HTTP.
+`summary` is a display-safe SDK message. For example, HTTP 402 yields category
+`http` and “The model provider requires payment.” The application can show or
+persist these fields and accept the next request. Completed tools are never
+replayed by the one-attempt scope.
+
 Type parameters and spec bounds use the ordinary type/impl mechanisms. Model,
 tool and resource configuration stays in annotations, not state-field keywords.
 State history is not automatically inserted into a prompt, trusted, summarized,

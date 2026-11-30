@@ -25,7 +25,7 @@ model = "mock"
 base_url = {url:?}
 [runtime.profiles.mock.policy]
 mode = "local-static"
-rules = ["model=allow", "tool=allow", "console=allow"]
+rules = ["model=allow", "agentic=allow", "tool=allow", "console=allow"]
 "#
                 ),
             ),
@@ -191,4 +191,88 @@ fn openai_missing_unknown_and_filtered_statuses_do_not_run_followup() {
                 .contains("PRIVATE_UNKNOWN_REASON")
         );
     }
+}
+
+#[test]
+fn source_sdk_returns_model_failure_details_and_continues_after_a_completed_tool() {
+    use serde_json::json;
+    let _guard = lock_model_cli_e2e();
+    let usage = json!({"prompt_tokens": 10, "completion_tokens": 1});
+    let (url, server) = typed_output::server_with_status(vec![
+        (402, json!({"error":{"message":"PRIVATE_PROVIDER_BODY"}})),
+        (
+            200,
+            json!({"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,
+            "tool_calls":[{"type":"function","id":"observed-call","function":{"name":"observed","arguments":"{}"}}]}}],"usage":usage}),
+        ),
+        (200, json!({"choices":[], "usage":usage})),
+        (
+            200,
+            json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"recovered"}}],"usage":usage}),
+        ),
+    ]);
+    let root = project(&url);
+    fs::write(
+        root.join("src/app/main.es"),
+        r#"
+module app.main;
+import std.agent.{ModelFailure, try_infer};
+import std.io.println;
+tool observed() -> string ![Console, Error<IOError>] { println("tool ran"); return "observed"; }
+agent Writer = {};
+impl Writer {
+    @tools([observed])
+    public flow ask(self, question: string) -> Result<string, ModelFailure> {
+        return try_infer(() => perform infer<string>(Prompt.new().assistant(question)));
+    }
+}
+flow show(outcome: Result<string, ModelFailure>) -> unit {
+    match outcome {
+        Err(error) => {
+            println(error.category);
+            match error.http_status {
+                Some(status) => { println(std.text.from_u16(status)); },
+                None() => {},
+            };
+            println(error.summary);
+        },
+        Ok(answer) => { println(answer); },
+    };
+}
+flow main(args: Array<string>) -> i32 {
+    let writer = Writer {};
+    show(writer.ask("first"));
+    show(writer.ask("second"));
+    show(writer.ask("third"));
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    let mut command = source_cli_command();
+    remove_legacy_runtime_host_env(&mut command);
+    command.env("NO_PROXY", "*");
+    let (code, stdout, stderr) = run_process_with_command(
+        command,
+        ["--no-config", "run", path(&root), "--allow-effects"],
+        "",
+    );
+    shutdown_mock_server(&url);
+    let requests = server.join().unwrap();
+    assert_eq!(code, 0, "{stdout}\n{stderr}");
+    assert_eq!(
+        stdout,
+        concat!(
+            "http\n402\nThe model provider requires payment.\ntool ran\n",
+            "invalid_response\n200\nThe model provider returned an invalid response.\nrecovered\n"
+        )
+    );
+    assert!(!stderr.contains("PRIVATE_PROVIDER_BODY"));
+    assert_eq!(requests.len(), 4);
+    let messages = requests[2]["messages"].as_array().unwrap();
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["role"] == "tool" && message["tool_call_id"] == "observed-call")
+    );
 }

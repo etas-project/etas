@@ -70,6 +70,12 @@ fn command() -> Command {
 }
 
 pub(super) fn server(responses: Vec<Value>) -> (String, thread::JoinHandle<Vec<Value>>) {
+    server_with_status(responses.into_iter().map(|value| (200, value)).collect())
+}
+
+pub(super) fn server_with_status(
+    responses: Vec<(u16, Value)>,
+) -> (String, thread::JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let base_url = mock_server_base_url(listener.local_addr().unwrap(), "/v1");
@@ -77,7 +83,7 @@ pub(super) fn server(responses: Vec<Value>) -> (String, thread::JoinHandle<Vec<V
     let handle = thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut requests = Vec::new();
-        for response in responses {
+        for (status, response) in responses {
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
@@ -95,7 +101,7 @@ pub(super) fn server(responses: Vec<Value>) -> (String, thread::JoinHandle<Vec<V
                         }
                         let (_, body) = request.split_once("\r\n\r\n").expect("HTTP request body");
                         requests.push(serde_json::from_str(body).unwrap());
-                        write_http_json_response(&mut stream, &response.to_string());
+                        write_http_json_status(&mut stream, status, &response.to_string());
                         break;
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {

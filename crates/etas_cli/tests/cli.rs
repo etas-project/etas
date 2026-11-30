@@ -8745,8 +8745,12 @@ fn shutdown_token_from_request(request: &str) -> Option<String> {
 }
 
 fn write_http_json_response(stream: &mut std::net::TcpStream, body: &str) {
+    write_http_json_status(stream, 200, body);
+}
+
+fn write_http_json_status(stream: &mut std::net::TcpStream, status: u16, body: &str) {
     let response = format!(
-        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+        "HTTP/1.1 {status} Mock\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
         body.len(),
         body
     );
