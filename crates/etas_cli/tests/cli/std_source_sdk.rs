@@ -64,6 +64,141 @@ public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn declining_native_approval_only_ends_the_current_request() {
+    use std::{fs::File, os::fd::FromRawFd, ptr};
+
+    let root = package_fixture(
+        "recover-native-approval",
+        &[
+            (
+                "etas.toml",
+                r#"[package]
+name = "approval-denial"
+version = "0.1.0"
+edition = "2026"
+[source]
+root = "src"
+[[bin]]
+name = "app"
+module = "app.main"
+flow = "main"
+[runtime]
+default_profile = "local"
+[runtime.profiles.local]
+boundary_policy = "local"
+[runtime.profiles.local.filesystem.regions."app.main.Owned"]
+root = "data"
+read = true
+write = true
+[runtime.profiles.local.command]
+allow = ["/bin/echo"]
+isolation = "trusted-unconfined"
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["console=allow","approval=allow","filesystem:Fs.atomic_replace=approval","command=approval"]
+[runtime.profiles.local.approval]
+mode = "prompt"
+"#,
+            ),
+            (
+                "src/app/main.es",
+                r#"module app.main;
+import std.fs.{Region, path, atomic_replace};
+import std.io.IOError;
+import std.host.command.{Command, run};
+public type Owned;
+impl Owned ~ Region {}
+flow write_file(name: string) -> bool {
+    let target = match path<Owned>(name) { Ok(p) => p, Err(_) => { return false; } };
+    return handle { atomic_replace(target, "updated".utf8); true } with {
+        Error<IOError>.raise(IOError.PermissionDenied) => { finish false; }
+    };
+}
+flow run_command(arg: string) -> bool {
+    return handle { run(Command.new("/bin/echo", [arg])).exit_code == 0 } with {
+        Error<IOError>.raise(IOError.PermissionDenied) => { finish false; }
+    };
+}
+flow main(args: Array<string>) -> i32 {
+    let cmd = args.iter().any(s => s == "command");
+    let first = if cmd { run_command("first") } else { write_file("first.txt") };
+    if first { return 1; }
+    std.io.println("DENIED FIRST");
+    let second = if cmd { run_command("second") } else { write_file("second.txt") };
+    if !second { return 2; }
+    std.io.println("COMPLETED SECOND");
+    return 0;
+}
+"#,
+            ),
+            ("data/first.txt", "keep"),
+        ],
+    );
+    for (kind, action) in [("fs", "Fs.atomic_replace"), ("command", "Command.run")] {
+        let (mut master, mut slave) = (-1, -1);
+        // Only stdin needs a terminal for native approval. Queue one answer per request.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    ptr::null_mut(),
+                    ptr::null(),
+                    ptr::null(),
+                )
+            },
+            0
+        );
+        let mut master = unsafe { File::from_raw_fd(master) };
+        let slave = unsafe { File::from_raw_fd(slave) };
+        master.write_all(b"no\nyes\n").unwrap();
+        let mut command = source_cli_command();
+        remove_legacy_runtime_host_env(&mut command);
+        let output = command
+            .current_dir(&root)
+            .env("XDG_STATE_HOME", root.join("state"))
+            .args([
+                "--no-config",
+                "run",
+                ".",
+                "--allow-effects",
+                "--budget-time",
+                "10s",
+                "--trace-out",
+                "trace.json",
+                "--args",
+                kind,
+            ])
+            .stdin(slave)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stderr} {stdout}");
+        assert_eq!(
+            stderr.matches("Type `yes` to approve:").count(),
+            2,
+            "{stderr}"
+        );
+        assert!(
+            stdout.contains("DENIED FIRST") && stdout.contains("COMPLETED SECOND"),
+            "{stdout}"
+        );
+        let trace = read_profile_report(&root.join("trace.json"));
+        assert_eq!(trace["value"]["value"], "0");
+        let events = trace["events"].as_array().unwrap();
+        let targets = events
+            .iter()
+            .filter(|e| e["kind"] == "host_request_started" && e["qualified_action"] == action)
+            .count();
+        assert_eq!(targets, 1, "{kind}");
+    }
+    assert_eq!(fs::read(root.join("data/first.txt")).unwrap(), b"keep");
+    assert_eq!(fs::read(root.join("data/second.txt")).unwrap(), b"updated");
+}
+
 #[test]
 fn task_owner_callback_retains_managed_agent_contract() {
     check_task_owner_agent(false);

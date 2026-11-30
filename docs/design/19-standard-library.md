@@ -1674,7 +1674,7 @@ public flow open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)
 | `PtyHandle` | Private managed handle; aliases share terminal/cursor/provenance/owner. No raw descriptor, serialization, `close_stdin` or implicit ByteStream conversion. |
 | `ExitStatus` | Enum: `Code(i32)`, `Signal(i32)`; preserve signal termination where supported, never reduce it to `-1`. |
 | `PtyEvent` | Enum: `Output(bytes)`, `Exited(ExitStatus)`, `Stopped`; separate from CommandEvent. Stopped means explicit job termination, not job-control suspension. |
-| `PtyError` | Record `{ code: string, message: string }`; redacted message; codes: invalid_input, busy, closed, unsupported, io, output_incomplete, cleanup_failed. |
+| `PtyError` | Record `{ code: string, message: string }`; redacted message; codes: invalid_input, busy, closed, unsupported, io, output_incomplete, cleanup_failed, permission_denied. |
 
 All results retain `![Error<PtyError>]` under default handling. Corresponding `std.effects.Command` actions have identical arguments/results, with method receiver first as `handle: PtyHandle`. `<S>` selects the originating sandbox, `_` when statically unknown; handles are payloads. [Command Sandboxing](06-effect-system-and-inference.md#3-command-sandboxing) defines authority and retained requested-action facts.
 

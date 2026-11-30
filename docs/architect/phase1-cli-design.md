@@ -186,6 +186,12 @@ CLI reconciliation command is required for this contract. Session recovery uses
 the specified `prepare_context` / `publish_context` / `reconcile_context` path;
 its implementation is no longer waiting for a language-boundary decision.
 
+Declining a local approval prompt for a filesystem operation or `Command.run`
+raises `IOError.PermissionDenied` at that call. Managed PTY calls raise
+`PtyError` with code `permission_denied`. A handler can show the refusal and
+continue the same run. Each subsequent operation that requires approval gets
+its own prompt. An unhandled refusal retains the existing diagnostic.
+
 Real Linux isolation acceptance follows the
 [Workspace enforcement gate](../../../etas-core/docs/architect/etas-workspace-design.md#71-linux-enforcement-gate).
 Unavailable required isolation rejects execution rather than falling back to an
