@@ -1,0 +1,19 @@
+[package]
+name = "stdlib-loops"
+version = "0.1.0"
+edition = "2026"
+[source]
+root = "src"
+[runtime]
+default_profile = "local"
+[runtime.profiles.local]
+boundary_policy = "local"
+[runtime.profiles.local.clock]
+allow = ["monotonic"]
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["clock=allow","console=allow"]
+[[bin]]
+name = "stdlib-loops"
+module = "app"
+flow = "main"
