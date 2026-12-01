@@ -202,6 +202,8 @@ If you use Etas in research, please cite
 Machine-readable citation metadata, including the preferred paper citation, is
 available in [`CITATION.cff`](CITATION.cff).
 
+For runtime dispatch timings, maintenance counters and live CPU sampling, see the [scheduler profiling guide](docs/development/scheduler-profiling.md).
+
 ## License
 
 [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE)

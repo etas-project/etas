@@ -1,0 +1,17 @@
+[package]
+name="dispatch-cost"
+version="0.1.0"
+edition="2026"
+[source]
+root="src"
+[runtime]
+default_profile="local"
+[runtime.profiles.local.policy]
+mode="local-static"
+rules=["console=allow","clock=allow"]
+[runtime.profiles.local.clock]
+allow=["now"]
+[[bin]]
+name="dispatch-cost"
+module="app.main"
+flow="main"
