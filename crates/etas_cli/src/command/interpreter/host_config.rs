@@ -1109,6 +1109,7 @@ impl CliHostConfig {
             }
         }
         if self.memory_mode != MemoryMode::None {
+            grants.push(etas_host::HostActionGrant::allow("Memory", "commit_batch"));
             grants.push(etas_host::HostActionGrant::allow("Memory", "read"));
             grants.push(etas_host::HostActionGrant::allow("Memory", "write"));
         }

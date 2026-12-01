@@ -1832,12 +1832,24 @@ silently converted into missing data.
 |---|---|
 | Identity across recompilation | Same deployment binding/stable region id/store path and compatible schema reach the same persistent data. A new source revision alone does not reset it. |
 | Schema change | Reject incompatibility until an explicit migration runs; no automatic lossy coercion. |
-| Atomicity | One prepared key mutation and its condition are atomic. Multiple commits or clear are not a transaction. |
+| Atomicity | One prepared mutation and an explicitly submitted write batch each form one atomic commit. Separate commits and clear retain their own boundaries. |
 | Idempotency | Same operation key with a different fingerprint is invalid. Deduplication is limited to the backend's retained evidence window. |
 | Cancellation / timeout | If commitment may have occurred, preserve the operation ref and reconcile; cancellation is not rollback. Crash-recoverable operation mode must durably record the ref before dispatch and reject admission if that record cannot be saved. Volatile mode promises in-run reconciliation only, not recovery after process loss. |
 | Durability | Receipt reports the achieved durability, never upgrades Volatile to Durable. |
 | Query ordering | Backend-selected but stable for a valid scan snapshot; not Map insertion order. Unsupported snapshot retention returns a clear error, not fabricated consistency. |
-| Multi-store transactions | No portable API is approved here. A `MemoryTransaction` implementation type alone does not establish atomicity, callback restrictions or retry semantics. |
+| Cross-Store writes | `MemoryWriteBatch.new().add(first).add(next).commit()` submits a nonempty ordered set of prepared puts and deletes to one Memory backend. Members can use different Store types, regions and schemas. Each condition sees the effects of preceding members. A condition conflict or unchanged deletion rejects the batch and rolls back every member. |
+| Batch authority | The explicit `Memory.commit_batch(operation, intents)` action can be handled as a unit. Its default requires the batch grant and ordinary write authority and policy admission for each member’s exact region and Store path before any mutation. |
+| Batch identity and recovery | `new()` allocates a batch key. `operation_ref()` fingerprints the ordered member identities using BLAKE3 over the UTF-8 prefix `etas.memory.batch.v1` followed by each fixed-width operation key and fingerprint. Retain the prepared batch or its operation reference before dispatch. Resubmitting it returns the original confirmed outcome within the retention window. Reusing its key with different members or order is rejected. |
+| Batch evidence | Success returns `MemoryWriteReceipt<bytes>` with the batch operation reference and the first member’s target and revision. Reconcile the batch on that Store. Successful member receipts are also available through their existing references. Conflicts are retained at batch scope. Duplicate members and already submitted member intents cannot start a new batch. After an uncertain acknowledgement, reconcile or resubmit the same batch. |
+
+For example, prepare an order and its audit record using their respective Store codecs, then submit both together.
+
+```etas
+let order = Orders.Items.prepare_put(id, value, WriteCondition.Missing);
+let audit = History.Log.prepare_put(id, event, WriteCondition.Missing);
+let batch = MemoryWriteBatch.new().add(order).add(audit);
+let outcome = batch.commit();
+```
 
 ### 15.3 Deferred Selections
 
@@ -1940,7 +1952,7 @@ implicitly include further operations.
 | I/O | Bounded line-console input/console flushing outside terminal sessions, server sockets, stream seek/shared duplex adapters, file watching/link metadata, and complete HTTP upgrade/framing-state APIs. |
 | External lifecycle | Pipe-process APIs beyond PTY, reconnect/detach, secret rotation and complete browser event deadlines/cancellation. |
 | Synchronization | Locks, channels, semaphores and atomics. |
-| Persistence | Multi-store transactions, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |
+| Persistence | General transaction callbacks, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |
 | Domain libraries | HTTP clients, databases, vector search, email and browser automation belong to packages over public std primitives. |
 
 These boundaries do not authorize private host shortcuts or implicit authority.
