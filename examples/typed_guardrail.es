@@ -31,9 +31,7 @@ impl Researcher {
 agent ReportWriter = {};
 impl ReportWriter {
     public flow compose(self, note: CheckedNote) -> string {
-        return perform infer<string>(Prompt.new()
-            .system(Trusted("Write a one-sentence build report."))
-            .data(note.text));
+        return perform infer(note.text, system = Trusted("Write a one-sentence build report."));
     }
 }
 

@@ -27,13 +27,12 @@ This installs the CLI and matching standard library. `hello.es` needs no API key
 
 ## Agent Patterns
 
-The excerpts below show the core logic. Each linked file includes `main` and offline model fixtures: no API key, network access or actual file writes. Session handoff uses the CLI's in-memory session backend.
+The excerpts below show the core logic. Each linked file includes `main` and an offline demo: no API key, network access or actual file writes. The delegation example also provides a separate `live` entry for a configured model provider.
 
 ```sh
 etas run examples/supervision.es
 etas run examples/review_panel.es
-ETAS_HOST_MEMORY=memory ETAS_HOST_SESSION=memory \
-    etas run examples/session_handoff.es --allow-effects
+etas run examples/agent_delegation.es
 etas run examples/typed_guardrail.es
 ```
 
@@ -93,9 +92,7 @@ impl Writer {
     public flow write(self, topic: string) -> Option<string> {
         var draft = "";
         for _ in [0, 1, 2] {
-            draft = perform infer<string>(Prompt.new()
-                .system(Trusted("Write or revise the draft for review."))
-                .data(topic).data(draft));
+            draft = perform infer([topic, draft], system = Trusted("Write or revise the draft for review."));
             if perform Review.check(draft) { return Some(draft); }
         }
         return None;
@@ -118,33 +115,41 @@ flow Panel(writer: Writer, reviewers: Array<RuleReviewer>, topic: string) -> Opt
 
 Swap the review arm for `reviewer.review(draft)` or a test predicate without changing Writer. The demo runs two independent reviewers and checks both success and exhaustion: three failed reviews return `None`, not an unapproved draft.
 
-### 3. [Triage And Session Handoff](examples/session_handoff.es)
+### 3. [Model-Directed Delegation](examples/agent_delegation.es)
 
-`never` requests a transfer with no normal continuation; `finish` supplies the answer.
+The assistant can ask a specialist through a tool. An effect describes the request; the caller's handler chooses which agent answers it.
 
 ```etas
-enum Department { Billing, Support }
-effect Routing {
-    action handoff(department: Department, text: string) -> never;
+effect Consult {
+    action ask(question: string) -> string;
 }
 
-flow Route(config: SessionConfig, triage: Triage, billing: BillingDesk,
-    support: TechnicalDesk, text: string) -> string {
-    return with_lease(config, lease =>
-        handle triage.classify(text)
-        with {
-            Routing.handoff(department, message) => {
-                finish handoff(lease, next => match department {
-                    Department.Billing => billing.take(next, message),
-                    Department.Support => support.take(next, message),
-                });
-            }
-        }
-    );
+tool consult(question: string) -> string ![Consult.ask, Agentic] {
+    return perform Consult.ask(question);
+}
+
+@model("configured-model")
+agent Assistant = {};
+
+impl Assistant {
+    @tools([consult])
+    public flow answer(self, question: string) -> string {
+        return perform infer(question, system = Trusted("Use consult when you need specialist advice, then answer the user."));
+    }
+}
+
+flow Ask(question: string) -> string {
+    let assistant = Assistant {};
+    let expert = Expert {};
+    return assistant.answer(question) with {
+        Consult.ask(question) => expert.answer(question);
+    };
 }
 ```
 
-The demo mocks classification but uses real lease acquisition, transfer and cleanup. `handoff` invalidates the old lease; `finish` returns the destination's answer without resuming triage. This is not an exactly-once delivery guarantee.
+When the model selects `consult`, the handler routes its request to Expert. The expert's answer resumes the tool call and becomes input to the assistant's next model turn. Assistant never references Expert directly. `Agentic` in the tool boundary covers delegated model requests, not an authority grant.
+
+The offline entry explicitly calls the same tool and mocks only Expert's inference; it does not simulate a model choosing tools. With a configured provider, run `etas run examples/agent_delegation.es --flow live --allow-effects` to use the full model loop. The model may also answer without consulting.
 
 ### 4. [A Typed Guardrail](examples/typed_guardrail.es)
 
@@ -170,9 +175,7 @@ effect Findings {
 agent ReportWriter = {};
 impl ReportWriter {
     public flow compose(self, note: CheckedNote) -> string {
-        return perform infer<string>(Prompt.new()
-            .system(Trusted("Write a one-sentence build report."))
-            .data(note.text));
+        return perform infer(note.text, system = Trusted("Write a one-sentence build report."));
     }
 }
 
@@ -183,8 +186,7 @@ flow Report(researcher: Researcher, writer: ReportWriter, page: Untrusted<string
 }
 ```
 
-Passing `Untrusted<string>` directly to `compose` is a type error. `CheckedNote` is an application type, not std `Sanitized`: this validator accepts two known messages, not arbitrary webpages. The demo checks rejection before downstream
-inference. Content remains in `.data`, not `.system`.
+Passing `Untrusted<string>` directly to `compose` is a type error. `CheckedNote` is an application type, not std `Sanitized`: this validator accepts two known messages, not arbitrary webpages. The demo checks rejection before downstream inference. `infer(data, system = Trusted(...))` keeps data separate from system instructions and infers the return type.
 
 ## Learn More
 
