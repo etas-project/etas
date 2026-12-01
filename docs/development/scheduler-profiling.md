@@ -86,3 +86,8 @@ Rust embedders that need the full in-memory history can use the default
 `RunOptions`. To consume events incrementally, supply a `RunEventObserver`
 whose `retain_in_result()` returns `false`. It still receives each event in
 order. The final `RunResult.events` is empty in this mode.
+
+Once a settled Host child scope releases its last handle, the Host retains its
+operation evidence in batches and spills older batches to a private temporary
+SQLite database. The database lasts for the invocation. Requesting a termination
+report materializes the complete operation list for that subtree in memory.
