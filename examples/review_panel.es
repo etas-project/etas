@@ -12,9 +12,7 @@ impl Writer {
     public flow write(self, topic: string) -> Option<string> {
         var draft = "";
         for _ in [0, 1, 2] {
-            draft = perform infer<string>(Prompt.new()
-                .system(Trusted("Write or revise the draft for review."))
-                .data(topic).data(draft));
+            draft = perform infer([topic, draft], system = Trusted("Write or revise the draft for review."));
             if perform Review.check(draft) { return Some(draft); }
         }
         return None;
