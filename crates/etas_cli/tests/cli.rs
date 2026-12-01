@@ -66,6 +66,8 @@ mod command_result;
 mod command_root_cwd;
 #[path = "cli/compiler_service.rs"]
 mod compiler_service;
+#[path = "cli/concurrent_models.rs"]
+mod concurrent_models;
 #[path = "cli/cpu_threads.rs"]
 mod cpu_threads;
 #[path = "cli/index_inference.rs"]

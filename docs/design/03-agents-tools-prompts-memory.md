@@ -311,6 +311,7 @@ impl Reviewer {
 | `(Reviewer {}).run(draft)` | Explicitly constructs an empty-state instance and invokes its declared method. |
 | `reviewer.run(draft)` | Calls an existing instance; does not reconstruct it. |
 | `perform infer<O>(prompt)` / `perform infer<O>(data, system = instructions)` | Same `Agentic.infer<CurrentAgent.method, O>` action; `O` can be inferred. |
+| Per-inference model | Append `model = id` to either inference form. The string expression is evaluated once after the prompt. It overrides the annotation for this request and its tool rounds. Concurrent tasks can select different IDs on the same Host. |
 | Prompt assembly | Data requires `PromptEncode`; the overload's system input requires `Trusted<string>`. Data never becomes system instructions. |
 | Model response | `Schema<O>`/`ResponseDecode` validate independently of the method result. Field defaults/injection do not make schema fields optional or run during derived decoding. |
 | Controller code | `std.agent.step` returns one generation; `std.tool.invoke` checks requested tools. Conversation assembly alone does not persist history. |

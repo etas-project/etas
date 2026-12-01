@@ -15,7 +15,7 @@ use etas_package::{
     RuntimeRetryProfile, RuntimeSection, RuntimeToolsProfile, discover_manifest, read_manifest,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     num::{NonZeroU32, NonZeroU64},
     path::{Path, PathBuf},
     time::Duration,
@@ -75,6 +75,7 @@ pub(super) struct CliModelConfig {
     pub(super) provider: ModelProviderId,
     pub(super) capabilities: ModelProviderCapabilities,
     pub(super) model: ModelName,
+    pub(super) allowed_models: Option<BTreeSet<String>>,
     auth: AuthConfig,
     base_url: String,
     endpoint: NetworkEndpoint,
@@ -88,6 +89,7 @@ pub(super) struct CliModelConfig {
 }
 
 struct ModelAdapterConfig {
+    allowed_models: Option<BTreeSet<String>>,
     base_url_override: Option<String>,
     auth: AuthConfig,
     retry: RetryPolicy,
@@ -888,7 +890,7 @@ impl CliHostConfig {
 
     pub(crate) fn runtime_profile_json(&self) -> serde_json::Value {
         let model = self.model.as_ref().map(|model| {
-            serde_json::json!({
+            let mut data = serde_json::json!({
                 "provider": model.provider.0,
                 "model": model.model.0,
                 "private_resolution": private_resolution_name(model.private_resolution),
@@ -905,7 +907,11 @@ impl CliHostConfig {
                     "tool_call_loop": model.capabilities.supports_tool_call_loop,
                     "required_tool_choice": model.capabilities.supports_required_tool_choice,
                 }
-            })
+            });
+            if let Some(allowed) = &model.allowed_models {
+                data["allowed_models"] = serde_json::json!(allowed);
+            }
+            data
         });
         let tools = self
             .tool_bindings
@@ -1149,7 +1155,7 @@ impl CliHostConfig {
                 provider: Some(model.provider.clone()),
                 provider_capabilities: Some(model.capabilities),
                 model: model.model.clone(),
-                model_locked: true,
+                model_locked: model.allowed_models.is_none(),
                 options: etas_host::ModelOptions {
                     max_output_tokens: model.max_output_tokens,
                     max_context_tokens: model.max_context_tokens,
@@ -1434,6 +1440,10 @@ fn model_from_runtime_profile(
         model,
         ModelAdapterConfig {
             base_url_override: base_url,
+            allowed_models: profile
+                .allowed_models
+                .clone()
+                .or_else(|| current.and_then(|m| m.allowed_models.clone())),
             auth,
             retry,
             timeout,
@@ -1500,6 +1510,7 @@ fn model_from_env_overrides(
         model,
         ModelAdapterConfig {
             base_url_override: base_url,
+            allowed_models: current.and_then(|m| m.allowed_models.clone()),
             auth,
             retry,
             timeout,
@@ -1518,6 +1529,7 @@ fn model_from_parts(
     config: ModelAdapterConfig,
 ) -> Result<CliModelConfig, CliError> {
     let ModelAdapterConfig {
+        allowed_models,
         base_url_override,
         auth,
         retry,
@@ -1528,6 +1540,13 @@ fn model_from_parts(
         max_output_tokens,
         max_context_tokens,
     } = config;
+    if let Some(allowed) = &allowed_models
+        && !allowed.contains(&model)
+    {
+        return Err(CliError::InvalidUsage(format!(
+            "default model '{model}' must be in allowed_models"
+        )));
+    }
     if enable_thinking.is_some() && adapter_name != "omlx-openai" {
         return Err(CliError::InvalidUsage(format!(
             "runtime model `enable_thinking` is only supported by the `omlx-openai` adapter, not `{adapter_name}`"
@@ -1619,6 +1638,7 @@ fn model_from_parts(
         provider: ModelProviderId(adapter_name),
         capabilities,
         model: ModelName(model),
+        allowed_models,
         auth,
         base_url: base_url.clone(),
         endpoint: network_endpoint_from_base_url(&base_url)?,
@@ -2888,6 +2908,7 @@ mod tests {
     fn runtime_profile_merges_local_override_and_redacts_secret() {
         let manifest_profile = RuntimeProfile {
             model: Some(RuntimeModelProfile {
+                allowed_models: None,
                 max_output_tokens: Some(131_072),
                 max_context_tokens: Some(1_000_000),
                 adapter: Some("omlx-openai".to_owned()),
@@ -2915,6 +2936,7 @@ mod tests {
         };
         let local_profile = RuntimeProfile {
             model: Some(RuntimeModelProfile {
+                allowed_models: None,
                 max_output_tokens: None,
                 max_context_tokens: Some(750_000),
                 adapter: Some("omlx-openai".to_owned()),
@@ -3153,6 +3175,7 @@ mod tests {
                 ..RuntimeToolsProfile::default()
             }),
             model: Some(RuntimeModelProfile {
+                allowed_models: None,
                 max_output_tokens: None,
                 max_context_tokens: None,
                 adapter: Some("omlx-openai".to_owned()),
@@ -3179,6 +3202,7 @@ mod tests {
                 ..RuntimeToolsProfile::default()
             }),
             model: Some(RuntimeModelProfile {
+                allowed_models: None,
                 max_output_tokens: None,
                 max_context_tokens: None,
                 adapter: None,

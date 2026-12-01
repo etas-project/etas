@@ -287,6 +287,8 @@ pub struct RuntimeProfile {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeModelProfile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_models: Option<BTreeSet<String>>,
     #[serde(default)]
     pub max_output_tokens: Option<u64>,
     #[serde(default)]

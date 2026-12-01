@@ -242,6 +242,21 @@ Add `configure` for mode changes or `with_suspended`, and `capabilities` for
 feature detection. `std.io.is_terminal` uses the existing Console service and
 can inspect a redirected standard stream before a program attempts takeover.
 
+### Concurrent model requests
+
+A profile can authorize model IDs on its configured endpoint.
+
+```toml
+[runtime.profiles.tui.model]
+adapter = "openai"
+base_url = "http://127.0.0.1:8080/v1"
+allow_private = true
+model = "model-a"
+allowed_models = ["model-a", "model-b"]
+```
+
+The default model must appear in an explicit list. Within a multi-model profile, an inference selects its explicit `model = id`, then the method or agent's `@model`, then the profile default. An unlisted selection fails before HTTP dispatch. Omitting the list keeps the legacy single-model lock. A task can start another request while an earlier task awaits its provider. Each inference retains its own model through tool rounds.
+
 ### Compiled application entries
 
 ```sh

@@ -27,8 +27,8 @@ use crate::error::CliError;
 
 use super::{
     host_config::{
-        ApprovalMode, CliHostConfig, CliModelAdapter, FilesystemMode, MemoryMode, PolicyMode,
-        SecretMode, SessionMode,
+        ApprovalMode, CliHostConfig, CliModelAdapter, CliModelConfig, FilesystemMode, MemoryMode,
+        PolicyMode, SecretMode, SessionMode,
     },
     host_tool::{CliToolRouter, unknown_tool_error},
 };
@@ -38,7 +38,7 @@ pub(super) struct CliHost {
     availability: HostServiceAvailability,
     terminal_probe: etas_host::console::terminal::ProbePolicy,
     clipboard: Option<etas_host::LocalClipboardClient>,
-    model: Option<CliModelAdapter>,
+    model: Option<CliModelConfig>,
     tool: CliToolRouter,
     memory: Option<CliMemoryClient>,
     session: Option<CliSessionClient>,
@@ -154,7 +154,7 @@ impl CliHost {
                     || !trace_spec_facts.is_empty(),
                 ..HostServiceAvailability::default()
             },
-            model: config.model.map(|model| model.adapter),
+            model: config.model,
             tool,
             memory,
             session,
@@ -464,16 +464,44 @@ impl HostServices for CliHost {
         operation: etas_host::execution::OperationContext,
         request: ModelRequest,
     ) -> HostFuture<'a, Result<ModelResponse, HostError>> {
-        let future: HostFuture<'a, Result<ModelResponse, HostError>> = match &self.model {
-            Some(CliModelAdapter::OpenAi(adapter)) => {
-                Box::pin(async move { adapter.complete_scoped(request, &operation).await })
+        self.profiled("host.model", async move {
+            let Some(config) = &self.model else {
+                return self.unavailable.model(request).await;
+            };
+            if request.model != config.model
+                && !config
+                    .allowed_models
+                    .as_ref()
+                    .is_some_and(|ids| ids.contains(&request.model.0))
+            {
+                return Err(HostError::new(
+                    HostErrorCode::AuthorityDenied,
+                    format!(
+                        "model '{}' is not authorized by the active model profile",
+                        request.model.0
+                    ),
+                ));
             }
-            Some(CliModelAdapter::Anthropic(adapter)) => {
-                Box::pin(async move { adapter.complete_scoped(request, &operation).await })
+            if config.allowed_models.is_some()
+                && request
+                    .provider
+                    .as_ref()
+                    .is_some_and(|p| p != &config.provider)
+            {
+                return Err(HostError::new(
+                    HostErrorCode::AuthorityDenied,
+                    "model provider differs from the authorized profile provider",
+                ));
             }
-            None => self.unavailable.model(request),
-        };
-        self.profiled("host.model", future)
+            match &config.adapter {
+                CliModelAdapter::OpenAi(adapter) => {
+                    adapter.complete_scoped(request, &operation).await
+                }
+                CliModelAdapter::Anthropic(adapter) => {
+                    adapter.complete_scoped(request, &operation).await
+                }
+            }
+        })
     }
 
     fn tool<'a>(
