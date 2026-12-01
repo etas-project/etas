@@ -39,6 +39,29 @@ The durations are monotonic elapsed time. The maximum exposes a long individual
 operation that the total can hide. Host I/O waits, compilation and unscheduled
 root execution are outside these three phases.
 
+## Inspecting a live process
+
+From a second terminal on the same Unix host, run the following command as the
+user who started the Etas process. PID attachment is available during execution
+of `run`, `exec`, and `resume`, including runs started without profiling.
+
+```sh
+etas debug "$ETAS_PID"
+```
+
+The command prints a JSON snapshot from one scheduler safe point. `root` describes
+the entry task. `tasks` lists unfinished scheduled tasks with their scope, state,
+and, when waiting, a reason and target ID where applicable. `ready_queue` lists task
+IDs in queue order before policy selection and admission. For a `host` wait,
+match the target ID to `host_operations[].id` to see its kind, such as `model`,
+`console`, or `command`. Application data and model prompts are excluded.
+
+Repeat the command to see which waits have cleared. The query wakes a parked
+scheduler. If native code holds the coordinator away from a safe point for three
+seconds the command reports a timeout. In Rust, keep `invocation.control()`
+before executing the invocation and await `control.scheduler_snapshot()` while
+the run future is being driven. The method returns `None` after execution ends.
+
 For a stall in a live Linux application, collect user-mode CPU stacks during the
 interaction. Keep the CLI executable and its symbols so the stacks resolve.
 

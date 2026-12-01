@@ -207,6 +207,7 @@ fn is_known_subcommand(token: &str) -> bool {
     matches!(
         token,
         "check"
+            | "debug"
             | "dump"
             | "graph"
             | "effects"

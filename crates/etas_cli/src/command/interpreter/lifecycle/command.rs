@@ -82,6 +82,10 @@ impl CommandLifecycle {
             .as_ref()
             .ok_or_else(|| CliError::RuntimeState("command runtime closed".into()))?;
         let control = invocation.control();
+        #[cfg(unix)]
+        let _debug_endpoint = crate::command::debug::DebugEndpoint::start(control.clone())
+            .map_err(|e| tracing::warn!("live scheduler attachment unavailable: {e}"))
+            .ok();
         let result = runtime.block_on(drive(control, invocation.execute(), signals, stop, journal));
         if matches!(&result, Ok(ControlledRun::Forced(_))) {
             state.finalization_deadline = Some(tokio::time::Instant::now() + FINALIZATION_GRACE);

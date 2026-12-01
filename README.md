@@ -202,7 +202,7 @@ If you use Etas in research, please cite
 Machine-readable citation metadata, including the preferred paper citation, is
 available in [`CITATION.cff`](CITATION.cff).
 
-For runtime dispatch timings, maintenance counters and live CPU sampling, see the [scheduler profiling guide](docs/development/scheduler-profiling.md).
+Use `etas debug <PID>` to inspect live tasks, wait reasons and the ready queue on Unix. The [scheduler profiling guide](docs/development/scheduler-profiling.md) also covers dispatch timings, maintenance counters and CPU sampling.
 
 ## License
 

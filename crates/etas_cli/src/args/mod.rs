@@ -66,6 +66,9 @@ pub struct CliArgs {
 
 #[derive(Clone, Debug, Subcommand)]
 pub enum Command {
+    /// Show the live scheduler tasks, wait reasons, and ready queue of an Etas process.
+    #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
+    Debug { pid: u32 },
     #[cfg(feature = "cli-check")]
     Check(CheckArgs),
     #[cfg(any(

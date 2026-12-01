@@ -70,6 +70,40 @@ fn reply(stream: &mut TcpStream, reason: &str, message: Value) {
     );
 }
 
+#[cfg(unix)]
+fn waiting_models(app: &Child) -> Vec<u64> {
+    let output = source_cli_command()
+        .arg("debug")
+        .arg(app.id().to_string())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let snapshot: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let tasks = snapshot["tasks"].as_array().unwrap();
+    assert!(snapshot["root"]["state"].is_string(), "{snapshot}");
+    assert!(snapshot["ready_queue"].is_array(), "{snapshot}");
+    snapshot["host_operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|op| op["kind"] == "model")
+        .map(|op| {
+            let task = tasks.iter().find(|t| t["id"] == op["task"]).unwrap();
+            assert_eq!(task["state"], "waiting", "{snapshot}");
+            assert_eq!(
+                task["reason"],
+                json!({"kind":"host","target":op["id"]}),
+                "{snapshot}"
+            );
+            op["id"].as_u64().unwrap()
+        })
+        .collect()
+}
+
 #[test]
 fn one_host_completes_b_while_a_waits_and_keeps_a_for_the_tool_round() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -133,6 +167,13 @@ rules = ["agentic=allow", "model=allow", "tool=allow", "console=allow"]
     writeln!(app.stdin.take().unwrap(), "model-b").unwrap();
     let (mut b, second) = next_request(&listener, &mut app);
     assert_eq!(second["model"], "model-b");
+    #[cfg(unix)]
+    let held = {
+        let models = waiting_models(&app);
+        assert_eq!(models.len(), 2);
+        assert_ne!(models[0], models[1]);
+        models
+    };
     reply(
         &mut b,
         "stop",
@@ -142,6 +183,13 @@ rules = ["agentic=allow", "model=allow", "tool=allow", "console=allow"]
         output.recv_timeout(Duration::from_secs(15)).unwrap(),
         "B finished"
     );
+
+    #[cfg(unix)]
+    {
+        let remaining = waiting_models(&app);
+        assert_eq!(remaining.len(), 1);
+        assert!(held.contains(&remaining[0]));
+    }
 
     reply(
         &mut a,

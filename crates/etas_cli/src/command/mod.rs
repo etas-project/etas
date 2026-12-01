@@ -1,5 +1,7 @@
 #[cfg(feature = "cli-check")]
 pub mod check;
+#[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
+mod debug;
 #[cfg(feature = "cli-dump-air")]
 pub mod dump_air;
 #[cfg(feature = "cli-dump-ast")]
@@ -74,11 +76,13 @@ pub(crate) fn dispatch_with_lifecycle(
         &interpreter::lifecycle::CommandLifecycle,
     >,
 ) -> Result<CliExit, CliError> {
-    let workspace = workspace::resolve_workspace(&args.global)?;
-    if let Some(config) = config::load_config(&args.global, &workspace)? {
-        tracing::debug!(path = %config.path.display(), bytes = config.contents.len(), "loaded etas config");
-    }
     let command_name = command_name(&args.command);
+    if command_name != "debug" {
+        let workspace = workspace::resolve_workspace(&args.global)?;
+        if let Some(config) = config::load_config(&args.global, &workspace)? {
+            tracing::debug!(path = %config.path.display(), bytes = config.contents.len(), "loaded etas config");
+        }
+    }
     let profile = if args.global.profile_out.is_some() || args.global.profile_tree {
         ProfileHandle::enabled(command_name)
     } else {
@@ -91,6 +95,8 @@ pub(crate) fn dispatch_with_lifecycle(
     }
 
     let result = match args.command {
+        #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
+        Command::Debug { pid } => debug::query(pid, stdout),
         #[cfg(feature = "cli-check")]
         Command::Check(command) => check::run(&args.global, command, &profile, stdout, stderr),
         #[cfg(any(
@@ -190,6 +196,8 @@ pub(crate) fn dispatch_with_lifecycle(
 
 fn command_name(command: &Command) -> &'static str {
     match command {
+        #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
+        Command::Debug { .. } => "debug",
         #[cfg(feature = "cli-check")]
         Command::Check(_) => "check",
         #[cfg(any(
