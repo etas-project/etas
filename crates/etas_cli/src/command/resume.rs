@@ -144,9 +144,14 @@ pub(crate) fn run(
     let checkpoint = codec::SourceCheckpoint::from_document(checkpoint_json, checked)
         .map_err(|error| CliError::InvalidUsage(error.to_string()))?;
 
+    let journal = super::interpreter::lifecycle::EventJournal::for_output(
+        global.format,
+        args.trace_out.is_some(),
+    )?;
     let result = super::interpreter::resume_checked(
         checked,
         super::interpreter::ResumeRequest {
+            journal: journal.clone(),
             checkpoint: &checkpoint,
             definitions: compiled.definitions.clone(),
             compiler: compiled.compiler.clone(),
@@ -160,27 +165,37 @@ pub(crate) fn run(
         super::interpreter::lifecycle::ControlledRun::Finished(result) => result,
         super::interpreter::lifecycle::ControlledRun::Forced(report) => {
             if let Some(path) = &args.trace_out {
-                super::interpreter::lifecycle::save_trace(lifecycle, path, report.json())?;
+                super::interpreter::lifecycle::save_trace(
+                    lifecycle,
+                    path,
+                    report.json(),
+                    journal.clone(),
+                )?;
             }
-            return report.render(global, stdout, stderr);
+            return report.render(global.format, stdout, stderr);
         }
     };
     let mut report = codec::run_report_json("resume", &source_paths, &flow, &result)
         .map_err(|error| CliError::RuntimeState(error.to_string()))?;
     if let Some(path) = &args.trace_out {
-        super::interpreter::lifecycle::save_trace(lifecycle, path, report.clone())?;
+        super::interpreter::lifecycle::save_trace(
+            lifecycle,
+            path,
+            report.clone(),
+            journal.clone(),
+        )?;
     }
     super::interpreter::render_diagnostics(global, stderr, &compiled.sources, &result.diagnostics)?;
     super::interpreter::lifecycle::render_cancellation(global, &result, stderr)?;
 
     match global.format {
         crate::args::global::OutputFormat::Json => {
-            super::interpreter::lifecycle::write_json_line(stdout, "", &report)?;
+            journal.print_report(stdout, &report)?;
         }
         crate::args::global::OutputFormat::Jsonl => {
             let mut line = codec::JsonDocument::from(serde_json::json!({
                 "type": "resume_result", "checkpoint": checkpoint_id, "value": null,
-                "events": result.events.len(), "checkpoints": result.checkpoints.len(),
+                "events": journal.count(), "checkpoints": result.checkpoints.len(),
                 "outcome": null, "termination": null,
             }));
             for key in ["value", "outcome", "termination"] {
@@ -198,7 +213,7 @@ pub(crate) fn run(
                 writeln!(
                     stdout,
                     "events: {}, checkpoints: {}",
-                    result.events.len(),
+                    journal.count(),
                     result.checkpoints.len()
                 )
                 .map_err(|source| CliError::Io {

@@ -2,14 +2,21 @@ use super::*;
 
 #[test]
 fn hostless_run_preserves_cpu_worker_configuration() {
-    let file = fixture(
-        "cpu-workers",
+    let mut source = String::from(
+        "import std.task.{map_concurrent, run, Scheduler};\nflow work0(x: i32) -> i32 { return x; }\n",
+    );
+    // The default CPU dispatch threshold requires a static work estimate.
+    // Doubling each level gives each mapped item 4,096 leaf calls.
+    for level in 1..=12 {
+        let previous = level - 1;
+        source.push_str(&format!(
+            "flow work{level}(x: i32) -> i32 {{ return work{previous}(work{previous}(x)); }}\n"
+        ));
+    }
+    source.push_str(
         r#"
-import std.task.{map_concurrent, run, Scheduler};
 flow square(value: i32) -> i32 {
-    var index = 0;
-    while index < 2000 { index = index + 1; }
-    return value * value;
+    return work12(value) * value;
 }
 
 flow main(args: Array<string>) -> i32 {
@@ -21,6 +28,7 @@ flow main(args: Array<string>) -> i32 {
 }
 "#,
     );
+    let file = fixture("cpu-workers", &source);
     let mut values = Vec::new();
     for threads in ["1", "4"] {
         let (code, stdout, stderr) = run([

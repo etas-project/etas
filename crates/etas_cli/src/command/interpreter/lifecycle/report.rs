@@ -15,7 +15,7 @@ pub(crate) struct ForcedShutdown {
     pub(super) exit: CliExit,
     pub(super) trigger: &'static str,
     pub(super) pending: PendingWork,
-    pub(super) events: Vec<JsonDocument>,
+    pub(super) events: super::EventJournal,
 }
 
 impl ForcedShutdown {
@@ -28,29 +28,27 @@ impl ForcedShutdown {
         let mut report = JsonDocument::from(serde_json::json!({
             "schema": etas_interpreter::api::codec::INTERPRETER_REPORT_SCHEMA, "incomplete": true,
             "outcome": {"kind": "cancelled"}, "termination": null, "shutdown": "pending",
-            "trigger": self.trigger, "exit_code": self.exit.code(), "events": null,
+            "trigger": self.trigger, "exit_code": self.exit.code(), "events": [],
             "pending_scopes": self.pending.scopes().len(), "pending_operations": operations,
         }));
-        report["events"] = serde_json::Value::Array(
-            self.events
-                .iter()
-                .map(|event| {
-                    let mut event = event.clone();
-                    std::mem::take(&mut *event)
-                })
-                .collect(),
-        );
+        if !self.events.has_history() {
+            let count = self.events.count();
+            report["events_recorded"] = count.into();
+            report["events_omitted"] = count.into();
+        }
         report
     }
     pub(crate) fn render(
         &self,
-        global: &GlobalOptions,
+        format: OutputFormat,
         stdout: &mut dyn std::io::Write,
         stderr: &mut dyn std::io::Write,
     ) -> Result<CliExit, CliError> {
         let report = self.json();
-        match global.format {
-            OutputFormat::Json | OutputFormat::Jsonl => write_json_line(stdout, "", &report)?,
+        match format {
+            OutputFormat::Json | OutputFormat::Jsonl => {
+                self.events.print_report(stdout, &report)?
+            }
             _ => {
                 writeln!(stderr,
                 "execution stopped waiting ({}); termination unconfirmed: {} scopes, {} operations pending",
@@ -58,7 +56,7 @@ impl ForcedShutdown {
                 self.pending.scopes().len(),
                 self.pending.operations().len()
                 ).map_err(|source| CliError::Io { path: "<shutdown-report>".into(), source })?;
-                write_json_line(stderr, "", &report)?;
+                self.events.print_report(stderr, &report)?;
             }
         }
         Ok(self.exit)
@@ -154,27 +152,35 @@ mod tests {
     use etas_interpreter::api::InterpValue;
 
     #[test]
-    fn forced_report_keeps_deep_events_stack_safe_and_marks_them_incomplete() {
-        let mut payload = serde_json::Value::Bool(true);
-        for _ in 0..20_000 {
-            payload = serde_json::Value::Array(vec![payload]);
-        }
+    fn forced_report_renders_requested_history_and_accounts_for_omitted_events() {
+        use etas_interpreter::api::{RunEventObserver, WorkflowEvent};
         let scope = ExecutionScope::new_owned();
-        let report = ForcedShutdown {
-            exit: CliExit::Interrupted,
-            trigger: "second_signal",
-            pending: scope.pending().unwrap(),
-            events: vec![JsonDocument::from(payload)],
-        };
-        let document = report.json();
-        assert_eq!(document["incomplete"], true);
-        assert_eq!(document["shutdown"], "pending");
-        assert_eq!(document["termination"], serde_json::Value::Null);
-        let mut bytes = Vec::new();
-        write_json_line(&mut bytes, "", &document).unwrap();
-        assert!(bytes.ends_with(b"}\n"));
-        assert_eq!(bytes.iter().filter(|byte| **byte == b'[').count(), 20_002);
-        assert_eq!(document, report.json());
+        for format in [OutputFormat::Json, OutputFormat::Jsonl] {
+            let events = super::super::EventJournal::for_output(format, false).unwrap();
+            events.observe(&WorkflowEvent::ScopeEntered {
+                scope: 1,
+                parent: 0,
+                concurrency: 1,
+            });
+            let report = ForcedShutdown {
+                exit: CliExit::Interrupted,
+                trigger: "second_signal",
+                pending: scope.pending().unwrap(),
+                events,
+            };
+            let mut bytes = Vec::new();
+            report.render(format, &mut bytes, &mut Vec::new()).unwrap();
+            let document: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(document["incomplete"], true);
+            assert_eq!(document["termination"], serde_json::Value::Null);
+            if format == OutputFormat::Json {
+                assert_eq!(document["events"][0]["kind"], "task_scope_entered");
+            } else {
+                assert_eq!(document["events_recorded"], 1);
+                assert_eq!(document["events_omitted"], 1);
+                assert_eq!(document["events"], serde_json::json!([]));
+            }
+        }
         scope.finish_body(false).unwrap();
     }
 

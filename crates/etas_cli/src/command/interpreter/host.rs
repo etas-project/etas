@@ -1027,6 +1027,7 @@ fn unavailable(id: etas_host::HostRequestId, message: &'static str) -> HostError
 }
 
 pub(crate) struct RunRequest {
+    pub journal: super::lifecycle::EventJournal,
     pub replay_key_provider: std::sync::Arc<dyn etas_host::replay::ReplayKeyProvider>,
     pub pty_recording: Option<std::path::PathBuf>,
     pub dry_run: bool,
@@ -1045,6 +1046,7 @@ pub(crate) fn run_checked(
     lifecycle: Option<&super::lifecycle::CommandLifecycle>,
 ) -> Result<super::lifecycle::ControlledRun, CliError> {
     let RunRequest {
+        journal,
         replay_key_provider,
         pty_recording,
         dry_run,
@@ -1103,8 +1105,7 @@ pub(crate) fn run_checked(
             definitions,
         ))
     });
-    let journal = std::sync::Arc::new(super::lifecycle::EventJournal::default());
-    options.event_observer = Some(journal.clone());
+    options.event_observer = Some(std::sync::Arc::new(journal.clone()));
     options.profile = profile.clone();
     include_source_trace_policy(&mut options, &config, active_trace_specs, trace_spec_facts);
     apply_budget_overrides(&mut options, budget_overrides);
@@ -1123,6 +1124,7 @@ pub(crate) fn run_checked(
 }
 
 pub(crate) struct ResumeRequest<'a> {
+    pub journal: super::lifecycle::EventJournal,
     pub checkpoint: &'a etas_interpreter::api::codec::SourceCheckpoint,
     pub definitions: Option<std::sync::Arc<etas_frontend::code::definition::NativeDefinitionStore>>,
     pub compiler: Option<etas_driver::compiler::NativeCompilerService>,
@@ -1137,6 +1139,7 @@ pub(crate) fn resume_checked(
     lifecycle: Option<&super::lifecycle::CommandLifecycle>,
 ) -> Result<super::lifecycle::ControlledRun, CliError> {
     let ResumeRequest {
+        journal,
         checkpoint,
         definitions,
         compiler,
@@ -1159,8 +1162,7 @@ pub(crate) fn resume_checked(
         ))
     });
     options.profile = profile.clone();
-    let journal = std::sync::Arc::new(super::lifecycle::EventJournal::default());
-    options.event_observer = Some(journal.clone());
+    options.event_observer = Some(std::sync::Arc::new(journal.clone()));
     include_source_trace_policy(&mut options, &config, active_trace_specs, trace_spec_facts);
     super::lifecycle::run_controlled(
         config.shutdown_grace_ms,

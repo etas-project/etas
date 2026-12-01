@@ -23,7 +23,7 @@ struct State {
     runtime: Option<tokio::runtime::Runtime>,
     signals: Signals,
     stop: StopState,
-    trace: Option<(PathBuf, JsonDocument)>,
+    trace: Option<(PathBuf, JsonDocument, EventJournal)>,
     profile: Option<(PathBuf, etas_utils::ProfileHandle)>,
     pending_output: Vec<String>,
     finalization_deadline: Option<tokio::time::Instant>,
@@ -112,8 +112,8 @@ impl CommandLifecycle {
         }
     }
 
-    pub(crate) fn trace(&self, path: &Path, report: JsonDocument) {
-        self.0.borrow_mut().trace = Some((path.to_owned(), report));
+    pub(crate) fn trace(&self, path: &Path, report: JsonDocument, events: EventJournal) {
+        self.0.borrow_mut().trace = Some((path.to_owned(), report, events));
     }
     pub(crate) fn profile(&self, path: &Path, profile: etas_utils::ProfileHandle) {
         self.0.borrow_mut().profile = Some((path.to_owned(), profile));
@@ -152,19 +152,19 @@ impl CommandLifecycle {
             let mut state = self.0.borrow_mut();
             let pending = state.pending_output.clone();
             let forced = state.stop.forced;
-            state.trace.take().map(|(path, mut report)| {
+            state.trace.take().map(|(path, mut report, events)| {
                 if let Some(trigger) = forced {
                     report["incomplete"] = true.into();
                     report["output_shutdown"] =
                         serde_json::json!({"trigger": trigger, "pending": pending});
                 }
-                (path, report)
+                (path, report, events)
             })
         };
-        if let Some((path, report)) = artifact {
+        if let Some((path, report, events)) = artifact {
             let owned = path.to_owned();
             self.io(path.display().to_string(), true, move || {
-                write_trace_file(&owned, &report)
+                write_trace_file(&owned, &report, &events)
             })
             .map_err(|source| CliError::Io { path, source })?;
         }
@@ -308,21 +308,23 @@ pub(crate) fn save_trace(
     lifecycle: Option<&CommandLifecycle>,
     path: &Path,
     report: JsonDocument,
+    events: EventJournal,
 ) -> Result<(), CliError> {
     if let Some(lifecycle) = lifecycle {
-        lifecycle.trace(path, report);
+        lifecycle.trace(path, report, events);
         Ok(())
     } else {
-        write_trace_file(path, &report).map_err(|source| CliError::Io {
+        write_trace_file(path, &report, &events).map_err(|source| CliError::Io {
             path: path.to_owned(),
             source,
         })
     }
 }
 
-fn write_trace_file(path: &Path, report: &JsonDocument) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut output = std::io::BufWriter::new(std::fs::File::create(path)?);
-    report.write_to(&mut output)?;
-    output.flush()
+fn write_trace_file(
+    path: &Path,
+    report: &JsonDocument,
+    events: &EventJournal,
+) -> std::io::Result<()> {
+    events.write_report(&mut std::fs::File::create(path)?, report)
 }

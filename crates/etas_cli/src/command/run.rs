@@ -266,9 +266,14 @@ fn execute(
         args.checkpoint_key_dir.as_deref(),
         args.checkpoint_dir.is_some(),
     )?;
+    let journal = super::interpreter::lifecycle::EventJournal::for_output(
+        global.format,
+        args.trace_out.is_some(),
+    )?;
     let result = super::interpreter::run_checked(
         checked,
         super::interpreter::RunRequest {
+            journal: journal.clone(),
             replay_key_provider: replay_keys.clone(),
             pty_recording: args.pty_recording.clone(),
             dry_run: args.dry_run,
@@ -286,9 +291,14 @@ fn execute(
         super::interpreter::lifecycle::ControlledRun::Finished(result) => result,
         super::interpreter::lifecycle::ControlledRun::Forced(report) => {
             if let Some(path) = &args.trace_out {
-                super::interpreter::lifecycle::save_trace(lifecycle, path, report.json())?;
+                super::interpreter::lifecycle::save_trace(
+                    lifecycle,
+                    path,
+                    report.json(),
+                    journal.clone(),
+                )?;
             }
-            return report.render(global, stdout, stderr);
+            return report.render(global.format, stdout, stderr);
         }
     };
     let source_paths = compiled
@@ -299,7 +309,12 @@ fn execute(
     let report = codec::run_report_json(command, &source_paths, &flow, &result)
         .map_err(|error| CliError::RuntimeState(error.to_string()))?;
     if let Some(path) = &args.trace_out {
-        super::interpreter::lifecycle::save_trace(lifecycle, path, report.clone())?;
+        super::interpreter::lifecycle::save_trace(
+            lifecycle,
+            path,
+            report.clone(),
+            journal.clone(),
+        )?;
     }
     if let Some(dir) = &args.checkpoint_dir {
         let runtime_profile = host_config.runtime_profile_json();
@@ -321,7 +336,7 @@ fn execute(
     super::interpreter::render_diagnostics(global, stderr, &compiled.sources, &result.diagnostics)?;
     super::interpreter::lifecycle::render_cancellation(global, &result, stderr)?;
 
-    render_run_result(global, stdout, &compiled, &result, report)?;
+    render_run_result(global, stdout, &compiled, &result, report, &journal)?;
 
     Ok(super::interpreter::lifecycle::result_exit(&result))
 }
@@ -472,10 +487,11 @@ fn render_run_result(
     compiled: &super::interpreter::CompiledRunInput,
     result: &RunResult,
     mut report: codec::JsonDocument,
+    journal: &super::interpreter::lifecycle::EventJournal,
 ) -> Result<(), CliError> {
     match global.format {
         crate::args::global::OutputFormat::Json => {
-            super::interpreter::lifecycle::write_json_line(stdout, "", &report)?;
+            journal.print_report(stdout, &report)?;
         }
         crate::args::global::OutputFormat::Jsonl => {
             for diagnostic in &result.diagnostics {
@@ -499,7 +515,7 @@ fn render_run_result(
             }
             let mut line = codec::JsonDocument::from(serde_json::json!({
                 "type": "run_result", "value": null,
-                "events": result.events.len(), "checkpoints": result.checkpoints.len(),
+                "events": journal.count(), "checkpoints": result.checkpoints.len(),
                 "outcome": null, "termination": null,
             }));
             for key in ["value", "outcome", "termination"] {
@@ -522,7 +538,7 @@ fn render_run_result(
                 writeln!(
                     stdout,
                     "events: {}, checkpoints: {}",
-                    result.events.len(),
+                    journal.count(),
                     result.checkpoints.len()
                 )
                 .map_err(|source| CliError::Io {

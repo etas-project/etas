@@ -1,30 +1,117 @@
+use crate::{args::global::OutputFormat, error::CliError};
 use etas_interpreter::api::{RunEventObserver, WorkflowEvent, codec};
-use std::sync::Mutex;
+use std::{
+    fs::File,
+    io::{self, BufWriter, Seek, Write},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
-/// Session-local journal; never captures live frames, authority or raw requests.
+/// Count ordinary runs. Spool requested full histories to a private, anonymous
+/// temporary file so both stdout and a shutdown trace can replay the same bytes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EventJournal(Arc<Journal>);
+
 #[derive(Debug, Default)]
-pub(crate) struct EventJournal(
-    Mutex<Vec<Result<codec::JsonDocument, codec::InterpreterCodecError>>>,
-);
-
-impl RunEventObserver for EventJournal {
-    fn observe(&self, event: &WorkflowEvent) {
-        if let Ok(mut events) = self.0.lock() {
-            events.push(codec::event_json(event));
-        }
-    }
+struct Journal {
+    count: AtomicUsize,
+    spool: Option<Mutex<Result<BufWriter<File>, io::Error>>>,
 }
 
 impl EventJournal {
-    pub(crate) fn snapshot(&self) -> Result<Vec<codec::JsonDocument>, crate::error::CliError> {
-        let events = self.0.lock().map_err(|_| {
-            crate::error::CliError::RuntimeState("execution event journal poisoned".into())
-        })?;
-        events
-            .iter()
-            .cloned()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| crate::error::CliError::RuntimeState(error.to_string()))
+    pub(crate) fn for_output(format: OutputFormat, trace: bool) -> Result<Self, CliError> {
+        if !trace && format != OutputFormat::Json {
+            return Ok(Self::default());
+        }
+        let file = tempfile::tempfile()
+            .map_err(|e| CliError::RuntimeState(format!("cannot spool workflow events: {e}")))?;
+        Ok(Self(Arc::new(Journal {
+            count: AtomicUsize::new(0),
+            spool: Some(Mutex::new(Ok(BufWriter::with_capacity(64 * 1024, file)))),
+        })))
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.0.count.load(Ordering::Relaxed)
+    }
+    pub(crate) fn has_history(&self) -> bool {
+        self.0.spool.is_some()
+    }
+
+    pub(crate) fn write_report(
+        &self,
+        output: &mut dyn Write,
+        report: &codec::JsonDocument,
+    ) -> io::Result<()> {
+        let fields = report
+            .as_object()
+            .ok_or_else(|| io::Error::other("expected an interpreter report object"))?;
+        let mut out = BufWriter::new(output);
+        out.write_all(b"{")?;
+        for (index, (key, value)) in fields.iter().enumerate() {
+            if index != 0 {
+                out.write_all(b",")?;
+            }
+            serde_json::to_writer(&mut out, key)?;
+            out.write_all(b":")?;
+            if key == "events" {
+                out.write_all(b"[")?;
+                if let Some(spool) = &self.0.spool {
+                    let mut locked = spool
+                        .lock()
+                        .map_err(|_| io::Error::other("event spool poisoned"))?;
+                    let writer = locked
+                        .as_mut()
+                        .map_err(|e| io::Error::other(e.to_string()))?;
+                    writer.flush()?;
+                    let file = writer.get_mut();
+                    file.rewind()?;
+                    let copied = io::copy(file, &mut out);
+                    file.seek(io::SeekFrom::End(0))?;
+                    copied?;
+                }
+                out.write_all(b"]")?;
+            } else {
+                codec::write_json(&mut out, value)?;
+            }
+        }
+        out.write_all(b"}\n")?;
+        out.flush()
+    }
+
+    pub(crate) fn print_report(
+        &self,
+        out: &mut dyn Write,
+        report: &codec::JsonDocument,
+    ) -> Result<(), CliError> {
+        self.write_report(out, report)
+            .map_err(|e| CliError::RuntimeState(format!("cannot write execution report: {e}")))
+    }
+}
+
+impl RunEventObserver for EventJournal {
+    fn retain_in_result(&self) -> bool {
+        false
+    }
+
+    fn observe(&self, event: &WorkflowEvent) {
+        let index = self.0.count.fetch_add(1, Ordering::Relaxed);
+        let Some(spool) = &self.0.spool else { return };
+        let mut locked = spool.lock().expect("event spool poisoned");
+        if let Ok(writer) = locked.as_mut() {
+            let result = (|| {
+                if index != 0 {
+                    writer.write_all(b",")?;
+                }
+                let document = codec::event_json(event).map_err(io::Error::other)?;
+                document.write_to(writer)
+            })();
+            if let Err(error) = result {
+                *locked = Err(error);
+            }
+        }
     }
 }
 
@@ -34,12 +121,12 @@ mod tests {
     use etas_interpreter::api::InterpValue;
 
     #[test]
-    fn journal_snapshot_and_release_preserve_deep_event_payloads() {
+    fn journal_streams_deep_events_in_order_to_repeated_reports() {
         let mut value = InterpValue::Bool(true);
         for _ in 0..20_000 {
             value = InterpValue::OptionSome(value.into());
         }
-        let journal = EventJournal::default();
+        let journal = EventJournal::for_output(OutputFormat::Json, true).unwrap();
         let event = WorkflowEvent::MessageCreated {
             id: "event".into(),
             from: None,
@@ -50,13 +137,19 @@ mod tests {
             payload: Box::new(value),
             provenance: None,
         };
-        journal.observe(&event);
-        let first = journal.snapshot().unwrap();
-        journal.observe(&event);
-        let second = journal.snapshot().unwrap();
-        assert_eq!(first.len(), 1);
-        assert_eq!(second.len(), 2);
-        assert_eq!(first[0], second[0]);
-        assert_eq!(first[0].to_string().matches("option_some").count(), 20_000);
+        let report = codec::JsonDocument::from(serde_json::json!({"events":[]}));
+        for count in 1..=2 {
+            journal.observe(&event);
+            let mut bytes = Vec::new();
+            journal.write_report(&mut bytes, &report).unwrap();
+            assert_eq!(
+                String::from_utf8(bytes)
+                    .unwrap()
+                    .matches("option_some")
+                    .count(),
+                20000 * count
+            );
+            assert_eq!(journal.count(), count);
+        }
     }
 }

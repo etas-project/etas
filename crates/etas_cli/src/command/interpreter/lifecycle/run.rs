@@ -89,7 +89,7 @@ pub(super) async fn drive(
         exit: signal.exit(),
         trigger,
         pending,
-        events: journal.snapshot()?,
+        events: journal.clone(),
     }))
 }
 

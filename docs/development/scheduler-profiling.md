@@ -73,3 +73,16 @@ perf report -i etas.perf
 When reporting a regression, include the CLI revision, workload size, batch
 times from an unprofiled run and the scheduler counters from a profiled run.
 Record which input or provider replies were held during a live sample.
+
+## Event history in resident applications
+
+Ordinary CLI runs count workflow events. JSONL summaries and checkpoint progress
+use the number observed over the invocation. For the full ordered history, use
+`--trace-out FILE` or `--format json`. Both stream events through a private
+temporary file, so storage on disk grows with the requested trace. A forced
+shutdown without a full-history output reports how many events were omitted.
+
+Rust embedders that need the full in-memory history can use the default
+`RunOptions`. To consume events incrementally, supply a `RunEventObserver`
+whose `retain_in_result()` returns `false`. It still receives each event in
+order. The final `RunResult.events` is empty in this mode.
