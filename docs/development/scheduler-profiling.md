@@ -153,9 +153,11 @@ the canonical item table. Solved callable behavior and capture bindings remain
 available for native definition consumers.
 
 HIR expression arenas keep common nodes inline and store uncommon large payloads
-separately. Authored and resolved paths share segments when their names and source
-positions agree. Image decoding trims spare arena capacity before execution;
-source locations and the serialized HIR format remain available.
+separately. Record fields remain inline, with optional constructor paths and
+injection metadata stored separately. Authored and resolved paths share segments
+when their names and source positions agree. Image decoding trims spare arena
+capacity before execution; source locations and the serialized HIR format remain
+available.
 
 The component walk uses temporary memory and can delay startup when explicitly
 enabled. Leave it off for timing and RSS comparisons. The default execution path
