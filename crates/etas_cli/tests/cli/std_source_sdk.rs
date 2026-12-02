@@ -121,11 +121,21 @@ flow run_command(arg: string) -> bool {
         Error<IOError>.raise(IOError.PermissionDenied) => { finish false; }
     };
 }
+flow allowlist_rejected() -> bool {
+    return handle { run(Command.new("wc", ["-c"])); false } with {
+        Error<IOError>.raise(IOError.CommandFailed(failure)) => {
+            finish failure.code == "AuthorityDenied" && failure.program == "wc"
+                && failure.message == "command execution is not allowlisted"
+                && failure.started == Some(false);
+        }
+    };
+}
 flow main(args: Array<string>) -> i32 {
     let cmd = args.iter().any(s => s == "command");
     let first = if cmd { run_command("first") } else { write_file("first.txt") };
     if first { return 1; }
     std.io.println("DENIED FIRST");
+    if cmd && !allowlist_rejected() { return 3; }
     let second = if cmd { run_command("second") } else { write_file("second.txt") };
     if !second { return 2; }
     std.io.println("COMPLETED SECOND");
@@ -153,7 +163,12 @@ flow main(args: Array<string>) -> i32 {
         );
         let mut master = unsafe { File::from_raw_fd(master) };
         let slave = unsafe { File::from_raw_fd(slave) };
-        master.write_all(b"no\nyes\n").unwrap();
+        let answers: &[u8] = if kind == "command" {
+            b"no\nyes\nyes\n"
+        } else {
+            b"no\nyes\n"
+        };
+        master.write_all(answers).unwrap();
         let mut command = source_cli_command();
         remove_legacy_runtime_host_env(&mut command);
         let output = command
@@ -179,7 +194,7 @@ flow main(args: Array<string>) -> i32 {
         assert!(output.status.success(), "{stderr} {stdout}");
         assert_eq!(
             stderr.matches("Type `yes` to approve:").count(),
-            2,
+            answers.iter().filter(|&&b| b == b'\n').count(),
             "{stderr}"
         );
         assert!(
@@ -193,7 +208,8 @@ flow main(args: Array<string>) -> i32 {
             .iter()
             .filter(|e| e["kind"] == "host_request_started" && e["qualified_action"] == action)
             .count();
-        assert_eq!(targets, 1, "{kind}");
+        assert_eq!(targets, if kind == "command" { 2 } else { 1 }, "{kind}");
+        assert_eq!(trace["termination"]["local_work_settled"], true);
     }
     assert_eq!(fs::read(root.join("data/first.txt")).unwrap(), b"keep");
     assert_eq!(fs::read(root.join("data/second.txt")).unwrap(), b"updated");
