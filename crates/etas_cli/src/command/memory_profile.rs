@@ -51,6 +51,7 @@ impl MemoryProfile {
             &json!({
                 "schema": "etas.memory-profile.v1", "pid": std::process::id(), "stage": stage,
                 "process_bytes": {"checked_program_ready": self.checked, "plan_ready": plan_memory},
+                "estimate_method": "etas.retained_size.conservative.v1",
                 "estimated_retained_bytes": owners
             }),
         )?;

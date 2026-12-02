@@ -142,8 +142,9 @@ and is null for each phase on other systems. `estimated_retained_bytes` lists
 application and SDK table estimates, including HIR, type and effect facts,
 record and frame layouts, call arguments, ABI archive backing and linked receiver
 slots. The two backing entries count allocated buffers and cells, excluding
-heap objects referenced by decoded entries. Other rows estimate allocations
-reachable from that table and deduplicate shared storage within the row.
+heap objects referenced by decoded entries. Other rows use the Etas retained-size accounting model and deduplicate
+shared storage within the row. Its hash-table and B-tree size formulas allow
+for spare capacity and can substantially overestimate allocator usage.
 Shared data can appear in several rows. Summing rows does not yield process RSS.
 
 The component walk uses temporary memory and can delay startup when explicitly
