@@ -61,6 +61,8 @@ mod clipboard;
 #[cfg(unix)]
 #[path = "cli/command_result.rs"]
 mod command_result;
+#[path = "cli/command_review.rs"]
+mod command_review;
 #[cfg(unix)]
 #[path = "cli/command_root_cwd.rs"]
 mod command_root_cwd;

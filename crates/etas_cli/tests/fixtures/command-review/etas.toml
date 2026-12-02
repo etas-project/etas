@@ -1,0 +1,24 @@
+[package]
+name = "batch-review-demo"
+version = "0.1.0"
+[source]
+root = "src"
+[[bin]]
+name = "demo"
+module = "app"
+flow = "main"
+[runtime]
+default_profile = "review"
+[runtime.profiles.review]
+boundary_policy = "review"
+[runtime.profiles.review.filesystem.regions."app.Project"]
+root = "."
+read = true
+[runtime.profiles.review.command]
+allow = ["/usr/bin/printf"]
+isolation = "trusted-unconfined"
+[runtime.profiles.review.policy]
+mode = "local-static"
+rules = ["console=allow", "approval=allow", "command=approval"]
+[runtime.profiles.review.approval]
+mode = "prompt"

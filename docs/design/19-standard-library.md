@@ -1758,6 +1758,45 @@ std.effects.Terminal actions match wrapper parameters/results, without defaults.
 
 Conformance covers redirects, all event kinds, bounds, concurrent I/O, partial decoding/timeouts, ordering and restoration. References: [Crossterm](https://docs.rs/crossterm/latest/crossterm/event/index.html), [keyboard protocols](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), [Windows VT](https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences).
 
+### 14.7 Scoped Review of Foreground Commands
+
+`std.command.review(commands: Array<Command>) -> bool ![std.effects.Approval]` asks the Host
+to review one nonempty list of `Command.run` operations in the default command
+sandbox. Run the review and its consumers in the same structured task scope.
+The official CLI uses the configured approval mode. In prompt mode it displays
+one numbered list with the resolved workspace, argv, environment and stdin of
+each command and reads one decision from the terminal. An explicit denial by
+any member's policy rejects the batch before a prompt or dispatch.
+
+```etas
+let completed = std.task.run((scheduler: std.task.Scheduler) => {
+    let status = std.command.Command.new("/usr/bin/git", ["status", "--short"]);
+    let diff = std.command.Command.new("/usr/bin/git", ["diff", "--stat"]);
+    if !std.command.review([status, diff]) { return false; }
+    let first = std.command.run(status);
+    let second = std.command.run(diff);
+    return first.exit_code == 0 && second.exit_code == 0;
+});
+```
+
+For interactive applications, keep the session and draft, release the terminal
+reader, then call `review`. The CLI reads `yes` to approve the full list.
+Reacquire the reader and redraw the same view after either decision. On
+approval, run the existing tool scheduler. Bind the preview and execution to the same
+workspace with `Command.with_cwd`. Handle scope cancellation through the same
+terminal cleanup used for individual confirmations.
+
+The Host runtime matches the full command, authority and trace context. Each
+matching command consumes one slot. Descendant tasks can share slots inside
+the reviewed scope. At dispatch the runtime evaluates policy again. A changed
+command, an exhausted slot or a new approval requirement follows the ordinary
+admission path. Scope exit and cancellation expire unused permissions.
+Each command retains its own result and cancellation behavior. On
+`host_request_started` for a reviewed command, the public payload fields
+`approval_batch` and `approval_item` identify the review request ID and the
+zero-based position in the preview. Match the command's own request ID to
+its finish event for the outcome.
+
 ## 15. Persistent Stores And Session Publication
 
 ### 15.1 Shared Storage Types

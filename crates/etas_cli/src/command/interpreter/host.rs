@@ -610,6 +610,20 @@ impl HostServices for CliHost {
         self.profiled("host.filesystem", future)
     }
 
+    fn command_review_directory(
+        &self,
+        request: &CommandRequest,
+    ) -> Result<std::path::PathBuf, HostError> {
+        self.command
+            .as_ref()
+            .ok_or_else(|| {
+                HostError::new(
+                    HostErrorCode::AuthorityDenied,
+                    "command Host is unavailable",
+                )
+            })?
+            .review_directory(request)
+    }
     fn command<'a>(
         &'a self,
         operation: etas_host::execution::OperationContext,
