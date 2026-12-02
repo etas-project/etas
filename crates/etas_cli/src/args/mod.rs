@@ -68,7 +68,13 @@ pub struct CliArgs {
 pub enum Command {
     /// Show the live scheduler tasks, wait reasons, and ready queue of an Etas process.
     #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
-    Debug { pid: u32 },
+    Debug {
+        pid: u32,
+        /// Print current OS mappings, RSS, and PSS from Linux procfs.
+        #[cfg(target_os = "linux")]
+        #[arg(long)]
+        memory: bool,
+    },
     #[cfg(feature = "cli-check")]
     Check(CheckArgs),
     #[cfg(any(
@@ -144,6 +150,10 @@ pub struct ReplayArgs {
 #[cfg(feature = "cli-resume")]
 #[derive(clap::Args, Clone, Debug)]
 pub struct ResumeArgs {
+    /// Write a startup memory snapshot with checked-program and plan table estimates.
+    #[arg(long, value_name = "PATH")]
+    pub memory_profile_out: Option<std::path::PathBuf>,
+
     #[arg(long, value_name = "PATH")]
     pub trace_out: Option<std::path::PathBuf>,
     #[arg(value_name = "CHECKPOINT_ID")]

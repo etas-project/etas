@@ -49,6 +49,10 @@ pub struct CompileArgs {
 
 #[derive(Args, Clone, Debug)]
 pub struct ExecutionArgs {
+    /// Write a startup memory snapshot with checked-program and plan table estimates.
+    #[arg(long, value_name = "PATH")]
+    pub memory_profile_out: Option<std::path::PathBuf>,
+
     #[arg(long)]
     pub dry_run: bool,
 

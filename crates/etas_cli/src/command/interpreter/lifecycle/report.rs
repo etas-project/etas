@@ -156,7 +156,7 @@ mod tests {
         use etas_interpreter::api::{RunEventObserver, WorkflowEvent};
         let scope = ExecutionScope::new_owned();
         for format in [OutputFormat::Json, OutputFormat::Jsonl] {
-            let events = super::super::EventJournal::for_output(format, false).unwrap();
+            let events = super::super::EventJournal::for_output(format, false, None).unwrap();
             events.observe(&WorkflowEvent::ScopeEntered {
                 scope: 1,
                 parent: 0,

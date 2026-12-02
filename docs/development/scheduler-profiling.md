@@ -91,3 +91,61 @@ Once a settled Host child scope releases its last handle, the Host retains its
 operation evidence in batches and spills older batches to a private temporary
 SQLite database. The database lasts for the invocation. Requesting a termination
 report materializes the complete operation list for that subtree in memory.
+
+## Compiled working set
+
+On Linux, this benchmark starts a fresh release CLI for each sample. It compiles
+two programs separately, leaves their first console read pending, and reads RSS
+and anonymous resident memory from the executing process's `smaps_rollup`.
+The second program adds 1,000 uncalled flows. Each sample also records time to
+READY. Pass a baseline from a separate installed SDK to compare both on the
+same machine.
+
+```sh
+python3 scripts/ci/benchmark_exec_memory.py --binary /path/to/current/bin/etas \
+  --baseline /path/to/baseline/bin/etas --runs 5
+```
+
+## Inspecting memory
+
+On Linux, sample a running process from a second shell, including while the
+entry is loading or waiting for input. Use the PID visible in the same PID
+namespace and a user with permission to read its procfs mappings.
+
+```sh
+etas debug "$ETAS_PID" --memory > memory-map.json
+jq '.map.groups | map_values(.rss_bytes / 1048576)' memory-map.json
+```
+
+The `etas.memory-map.v1` JSON contains totals, groups, and individual mappings
+with their names, address ranges, and permissions. All counters are in bytes.
+RSS counts resident pages, PSS apportions shared pages, and virtual size includes
+reserved address space. Anonymous and private-dirty counters describe pages
+within a mapping and can overlap. The heap label covers the kernel's named
+heap mapping. Allocators also use anonymous mappings. Sampling reads
+`/proc/PID/smaps` from the debugger and requires no startup flags or scheduler
+response.
+
+To attribute startup allocations to Etas tables, opt in when launching the app.
+
+```sh
+etas exec app.etasrun --profile local --memory-profile-out startup-memory.json
+# At the first input wait, in another terminal
+jq '.stage, .process_bytes, .estimated_retained_bytes' startup-memory.json
+```
+
+`run`, `exec`, and `resume` publish `etas.memory-profile.v1` at two boundaries.
+The first report marks availability of the checked program. The second replaces
+it atomically when the entry plan is ready, before user code executes.
+`process_bytes` contains Linux mapping totals sampled before object traversal
+and is null for each phase on other systems. `estimated_retained_bytes` lists
+application and SDK table estimates, including HIR, type and effect facts,
+record and frame layouts, call arguments, ABI archive backing and linked receiver
+slots. The two backing entries count allocated buffers and cells, excluding
+heap objects referenced by decoded entries. Other rows estimate allocations
+reachable from that table and deduplicate shared storage within the row.
+Shared data can appear in several rows. Summing rows does not yield process RSS.
+
+The component walk uses temporary memory and can delay startup when explicitly
+enabled. Leave it off for timing and RSS comparisons. The default execution path
+has no mapping sampler, allocation hooks, or object-graph traversal.

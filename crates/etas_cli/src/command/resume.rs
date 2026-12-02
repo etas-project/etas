@@ -147,6 +147,7 @@ pub(crate) fn run(
     let journal = super::interpreter::lifecycle::EventJournal::for_output(
         global.format,
         args.trace_out.is_some(),
+        args.memory_profile_out.clone(),
     )?;
     let result = super::interpreter::resume_checked(
         checked,

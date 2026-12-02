@@ -29,6 +29,16 @@ jobs:
           python3 scripts/ci/validate_std_sdk.py \
             --binary "$RUNNER_TEMP/etas-sdk-relocated/bin/etas" \
             --receipt-dir "$RUNNER_TEMP/std-sdk-receipts"
+      - name: Measure compiled working set at the first input wait
+        run: |
+          python3 scripts/ci/benchmark_exec_memory.py \
+            --binary "$RUNNER_TEMP/etas-sdk-relocated/bin/etas" --max-rss-mib 185 \
+            > "$RUNNER_TEMP/exec-memory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exec-memory
+          path: ${{ runner.temp }}/exec-memory.json
       - name: Verify generic additions, body changes and relocation
         run: |
           cargo +stable test --locked --release -p etas_cli --features forbid-legacy-std --test cli \

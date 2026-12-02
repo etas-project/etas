@@ -16,18 +16,30 @@ pub(crate) struct EventJournal(Arc<Journal>);
 
 #[derive(Debug, Default)]
 struct Journal {
+    memory: Option<crate::command::memory_profile::MemoryProfile>,
     count: AtomicUsize,
     spool: Option<Mutex<Result<BufWriter<File>, io::Error>>>,
 }
 
 impl EventJournal {
-    pub(crate) fn for_output(format: OutputFormat, trace: bool) -> Result<Self, CliError> {
+    pub(crate) fn for_output(
+        format: OutputFormat,
+        trace: bool,
+        memory_path: Option<std::path::PathBuf>,
+    ) -> Result<Self, CliError> {
+        let memory = memory_path
+            .map(crate::command::memory_profile::MemoryProfile::start)
+            .transpose()?;
         if !trace && format != OutputFormat::Json {
-            return Ok(Self::default());
+            return Ok(Self(Arc::new(Journal {
+                memory,
+                ..Journal::default()
+            })));
         }
         let file = tempfile::tempfile()
             .map_err(|e| CliError::RuntimeState(format!("cannot spool workflow events: {e}")))?;
         Ok(Self(Arc::new(Journal {
+            memory,
             count: AtomicUsize::new(0),
             spool: Some(Mutex::new(Ok(BufWriter::with_capacity(64 * 1024, file)))),
         })))
@@ -96,6 +108,13 @@ impl RunEventObserver for EventJournal {
         false
     }
 
+    fn plan_ready(&self, plan: &etas_interpreter::api::InterpreterPlan) -> Result<(), String> {
+        if let Some(memory) = &self.0.memory {
+            memory.plan_ready(plan)?;
+        }
+        Ok(())
+    }
+
     fn observe(&self, event: &WorkflowEvent) {
         let index = self.0.count.fetch_add(1, Ordering::Relaxed);
         let Some(spool) = &self.0.spool else { return };
@@ -126,7 +145,7 @@ mod tests {
         for _ in 0..20_000 {
             value = InterpValue::OptionSome(value.into());
         }
-        let journal = EventJournal::for_output(OutputFormat::Json, true).unwrap();
+        let journal = EventJournal::for_output(OutputFormat::Json, true, None).unwrap();
         let event = WorkflowEvent::MessageCreated {
             id: "event".into(),
             from: None,

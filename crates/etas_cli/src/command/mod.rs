@@ -18,6 +18,10 @@ pub mod graph;
 pub mod interpreter;
 #[cfg(feature = "cli-lsp")]
 pub mod lsp;
+#[cfg(all(target_os = "linux", any(feature = "cli-run", feature = "cli-resume")))]
+mod memory_map;
+#[cfg(any(feature = "cli-run", feature = "cli-resume"))]
+mod memory_profile;
 #[cfg(feature = "cli-pkg")]
 pub mod pkg;
 #[cfg(feature = "cli-policy")]
@@ -96,7 +100,17 @@ pub(crate) fn dispatch_with_lifecycle(
 
     let result = match args.command {
         #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
-        Command::Debug { pid } => debug::query(pid, stdout),
+        Command::Debug {
+            pid,
+            #[cfg(target_os = "linux")]
+            memory,
+        } => {
+            #[cfg(target_os = "linux")]
+            if memory {
+                return memory_map::query(pid, stdout);
+            }
+            debug::query(pid, stdout)
+        }
         #[cfg(feature = "cli-check")]
         Command::Check(command) => check::run(&args.global, command, &profile, stdout, stderr),
         #[cfg(any(

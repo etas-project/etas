@@ -118,3 +118,96 @@ public flow main(args: Array<string>) -> i32 {
     assert!(events > 100_000);
     assert_eq!(result["events"].as_u64(), Some(events as u64));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn memory_profile_and_os_map_are_readable_at_the_first_input_wait() {
+    use std::io::{BufRead, BufReader};
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/scheduler_dispatch");
+    let root = copy_project_fixture("memory-profile", &example);
+    fs::write(
+        root.join("src/app/main.es"),
+        r#"module app.main;
+public flow main(args: Array<string>) -> i32 {
+    std.io.println("READY");
+    let input = std.io.read_line();
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    let report = root.join("memory.json");
+    let mut child = source_cli_command()
+        .args([
+            "--no-config",
+            "run",
+            path(&root),
+            "--profile",
+            "local",
+            "--memory-profile-out",
+            path(&report),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line.trim_end(), "READY");
+    let profile: serde_json::Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+    assert_eq!(profile["pid"], child.id());
+    assert_eq!(profile["stage"], "plan_ready");
+    assert!(
+        profile["process_bytes"]["checked_program_ready"]["rss_bytes"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    assert!(
+        profile["estimated_retained_bytes"]["application"]["type_facts"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    assert!(
+        profile["estimated_retained_bytes"]["standard_library"]["frame_layouts"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let sample = source_cli_command()
+        .args(["debug", &child.id().to_string(), "--memory"])
+        .output()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap()).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(
+        sample.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sample.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&sample.stdout).unwrap();
+    assert_eq!(value["pid"], child.id());
+    let map = &value["map"];
+    let total = map["total"]["rss_bytes"].as_u64().unwrap();
+    assert!(total > 0);
+    assert_eq!(
+        total,
+        map["mappings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["rss_bytes"].as_u64().unwrap())
+            .sum::<u64>()
+    );
+    assert_eq!(
+        total,
+        map["groups"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|m| m["rss_bytes"].as_u64().unwrap())
+            .sum::<u64>()
+    );
+}
