@@ -103,7 +103,7 @@ fn openai_null_optional_tool_fields_return_text_with_native_tools_enabled() {
         stdout,
         stderr,
         requests,
-        ..
+        report,
     } = run_reply(
         serde_json::json!({
             "choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"finished","tool_calls":null,"function_call":null}}],
@@ -115,6 +115,34 @@ fn openai_null_optional_tool_fields_return_text_with_native_tools_enabled() {
     assert_eq!(stdout, "finished\n");
     assert!(stderr.is_empty(), "{stderr}");
     assert_eq!(requests.len(), 1);
+    let events = report["events"].as_array().unwrap();
+    let started = events
+        .iter()
+        .find(|e| e["request_kind"] == "model")
+        .unwrap();
+    let finished = events
+        .iter()
+        .find(|e| e["kind"] == "host_request_finished" && e["id"] == started["id"])
+        .unwrap();
+    let timing = &finished["model_timing"];
+    let attempts = timing["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 1);
+    let attempt = &attempts[0];
+    let offsets = [
+        &attempt["started_us"],
+        &attempt["send_started_us"],
+        &attempt["headers_us"],
+        &attempt["first_body_us"],
+        &attempt["body_complete_us"],
+        &attempt["finished_us"],
+        &timing["decode_started_us"],
+        &timing["decode_finished_us"],
+        &timing["host_ready_us"],
+        &timing["completion_dispatched_us"],
+        &finished["duration_micros"],
+    ]
+    .map(|us| us.as_u64().unwrap());
+    assert!(offsets.is_sorted(), "{offsets:?}");
 }
 
 #[test]

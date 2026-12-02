@@ -92,6 +92,38 @@ operation evidence in batches and spills older batches to a private temporary
 SQLite database. The database lasts for the invocation. Requesting a termination
 report materializes the complete operation list for that subtree in memory.
 
+## Model request timing
+
+Capture a native model call with `etas run . --trace-out trace.json`. Each
+`host_request_finished` event for a model has a `model_timing` object. Join
+it to `host_request_started` using `id`. Offsets are monotonic microseconds
+from that model dispatch. Subtract the offsets within one request.
+
+```sh
+jq '.events[] | select(.model_timing != null) | {id, duration_micros, model_timing}' trace.json
+```
+
+The native OpenAI-compatible and Anthropic adapters record each HTTP attempt
+in order. Reached milestones are present even when a response fails to decode.
+Unreached milestones are null. An empty body has no first-body timestamp.
+
+| Interval | What the client observed |
+| --- | --- |
+| `started_us → send_started_us` | Endpoint resolution, HTTP client and request setup |
+| `send_started_us → headers_us` | Sending the request and waiting until the HTTP client exposes the response headers |
+| `headers_us → first_body_us` | Wait for the first nonempty body chunk |
+| `first_body_us → body_complete_us` | Reading the rest of the body through EOF |
+| `decode_started_us → decode_finished_us` | Provider JSON parsing and conversion to a model response |
+| `decode_finished_us → host_ready_us` | Returning through the Host and the driver observing its future complete |
+| `host_ready_us → completion_dispatched_us` | Waiting for the scheduler to start applying the completion |
+
+Each attempt also has a `finished_us` offset. The gap before the next attempt
+includes retry backoff. A custom Host can supply its own observations through
+`OperationContext::model_timing`; a Host without HTTP instrumentation produces
+an empty attempt list. These client-side measurements include local polling and
+buffering. Timing the first generated token or separating remote queue time from
+inference requires evidence from the provider.
+
 ## Compiled working set
 
 On Linux, this benchmark starts a fresh release CLI for each sample. It compiles
