@@ -147,6 +147,11 @@ shared storage within the row. Its hash-table and B-tree size formulas allow
 for spare capacity and can substantially overestimate allocator usage.
 Shared data can appear in several rows. Summing rows does not yield process RSS.
 
+Execution snapshots omit symbol-indexed summary copies, call-argument solver
+inputs, and invocation-equation history. Identical item and unit contracts use
+the canonical item table. Solved callable behavior and capture bindings remain
+available for native definition consumers.
+
 The component walk uses temporary memory and can delay startup when explicitly
 enabled. Leave it off for timing and RSS comparisons. The default execution path
 has no mapping sampler, allocation hooks, or object-graph traversal.
