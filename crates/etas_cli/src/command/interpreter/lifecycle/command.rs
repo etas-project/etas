@@ -23,7 +23,7 @@ struct State {
     runtime: Option<tokio::runtime::Runtime>,
     signals: Signals,
     stop: StopState,
-    trace: Option<(PathBuf, JsonDocument, EventJournal)>,
+    trace: Option<(PathBuf, std::sync::Arc<JsonDocument>, EventJournal)>,
     profile: Option<(PathBuf, etas_utils::ProfileHandle)>,
     pending_output: Vec<String>,
     finalization_deadline: Option<tokio::time::Instant>,
@@ -86,7 +86,13 @@ impl CommandLifecycle {
         let _debug_endpoint = crate::command::debug::DebugEndpoint::start(control.clone())
             .map_err(|e| tracing::warn!("live scheduler attachment unavailable: {e}"))
             .ok();
-        let result = runtime.block_on(drive(control, invocation.execute(), signals, stop, journal));
+        let result = runtime.block_on(drive(
+            control,
+            invocation.execute_settled(),
+            signals,
+            stop,
+            journal,
+        ));
         if matches!(&result, Ok(ControlledRun::Forced(_))) {
             state.finalization_deadline = Some(tokio::time::Instant::now() + FINALIZATION_GRACE);
             state.output_deadline = Some(tokio::time::Instant::now() + Duration::from_millis(25));
@@ -112,7 +118,12 @@ impl CommandLifecycle {
         }
     }
 
-    pub(crate) fn trace(&self, path: &Path, report: JsonDocument, events: EventJournal) {
+    pub(crate) fn trace(
+        &self,
+        path: &Path,
+        report: std::sync::Arc<JsonDocument>,
+        events: EventJournal,
+    ) {
         self.0.borrow_mut().trace = Some((path.to_owned(), report, events));
     }
     pub(crate) fn profile(&self, path: &Path, profile: etas_utils::ProfileHandle) {
@@ -154,6 +165,7 @@ impl CommandLifecycle {
             let forced = state.stop.forced;
             state.trace.take().map(|(path, mut report, events)| {
                 if let Some(trigger) = forced {
+                    let report = std::sync::Arc::make_mut(&mut report);
                     report["incomplete"] = true.into();
                     report["output_shutdown"] =
                         serde_json::json!({"trigger": trigger, "pending": pending});
@@ -307,7 +319,7 @@ pub(crate) fn write_artifact(
 pub(crate) fn save_trace(
     lifecycle: Option<&CommandLifecycle>,
     path: &Path,
-    report: JsonDocument,
+    report: std::sync::Arc<JsonDocument>,
     events: EventJournal,
 ) -> Result<(), CliError> {
     if let Some(lifecycle) = lifecycle {

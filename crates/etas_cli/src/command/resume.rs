@@ -169,15 +169,14 @@ pub(crate) fn run(
                 super::interpreter::lifecycle::save_trace(
                     lifecycle,
                     path,
-                    report.json(),
+                    report.json().into(),
                     journal.clone(),
                 )?;
             }
             return report.render(global.format, stdout, stderr);
         }
     };
-    let mut report = codec::run_report_json("resume", &source_paths, &flow, &result)
-        .map_err(|error| CliError::RuntimeState(error.to_string()))?;
+    let report = journal.settled_report("resume", &source_paths, &flow, &result, global.format)?;
     if let Some(path) = &args.trace_out {
         super::interpreter::lifecycle::save_trace(
             lifecycle,
@@ -194,22 +193,19 @@ pub(crate) fn run(
             journal.print_report(stdout, &report)?;
         }
         crate::args::global::OutputFormat::Jsonl => {
-            let mut line = codec::JsonDocument::from(serde_json::json!({
+            let line = codec::JsonDocument::from(serde_json::json!({
                 "type": "resume_result", "checkpoint": checkpoint_id, "value": null,
                 "events": journal.count(), "checkpoints": result.checkpoints.len(),
                 "outcome": null, "termination": null,
             }));
-            for key in ["value", "outcome", "termination"] {
-                line[key] = report[key].take();
-            }
-            super::interpreter::lifecycle::write_json_line(stdout, "", &line)?;
+            journal.print_summary(stdout, &line, &report)?;
         }
         crate::args::global::OutputFormat::Human | crate::args::global::OutputFormat::Text => {
             if !global.quiet {
-                super::interpreter::lifecycle::write_json_line(
+                super::interpreter::lifecycle::write_return_value(
                     stdout,
                     &format!("resumed checkpoint {checkpoint_id}: "),
-                    &report["value"],
+                    result.value(),
                 )?;
                 writeln!(
                     stdout,

@@ -11,6 +11,6 @@ pub(crate) use journal::EventJournal;
 pub(crate) use output::ProcessOutput;
 pub(crate) use process::force_process_exit;
 pub(crate) use report::{
-    ControlledRun, ForcedShutdown, render_cancellation, result_exit, write_json_line,
+    ControlledRun, ForcedShutdown, render_cancellation, result_exit, write_return_value,
 };
 pub(crate) use run::run_controlled;

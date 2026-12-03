@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use etas_host::replay::ReplayKeyProvider;
-use etas_interpreter::api::{RunResult, codec};
+use etas_interpreter::api::{SettledRunResult as RunResult, codec};
 
 use crate::error::CliError;
 

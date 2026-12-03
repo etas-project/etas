@@ -16,6 +16,7 @@ pub(crate) struct EventJournal(Arc<Journal>);
 
 #[derive(Debug, Default)]
 struct Journal {
+    termination: std::sync::OnceLock<etas_host::execution::SettledScope>,
     memory: Option<crate::command::memory_profile::MemoryProfile>,
     count: AtomicUsize,
     spool: Option<Mutex<Result<BufWriter<File>, io::Error>>>,
@@ -42,6 +43,7 @@ impl EventJournal {
             memory,
             count: AtomicUsize::new(0),
             spool: Some(Mutex::new(Ok(BufWriter::with_capacity(64 * 1024, file)))),
+            termination: Default::default(),
         })))
     }
 
@@ -52,6 +54,27 @@ impl EventJournal {
         self.0.spool.is_some()
     }
 
+    pub(crate) fn settled_report(
+        &self,
+        command: &'static str,
+        sources: &[std::path::PathBuf],
+        flow: &str,
+        result: &etas_interpreter::api::SettledRunResult,
+        format: OutputFormat,
+    ) -> Result<Arc<codec::JsonDocument>, CliError> {
+        if self.has_history() || format == OutputFormat::Jsonl {
+            self.0
+                .termination
+                .set(result.termination.clone())
+                .expect("one result per execution journal");
+            codec::settled_report_fields(command, sources, flow, result)
+                .map(Arc::new)
+                .map_err(|e| CliError::RuntimeState(e.to_string()))
+        } else {
+            Ok(Arc::new(codec::JsonDocument::from(serde_json::Value::Null)))
+        }
+    }
+
     pub(crate) fn write_report(
         &self,
         output: &mut dyn Write,
@@ -60,15 +83,45 @@ impl EventJournal {
         let fields = report
             .as_object()
             .ok_or_else(|| io::Error::other("expected an interpreter report object"))?;
+        self.write_fields(output, fields.iter())
+    }
+
+    pub(crate) fn print_summary(
+        &self,
+        output: &mut dyn Write,
+        line: &codec::JsonDocument,
+        report: &codec::JsonDocument,
+    ) -> Result<(), CliError> {
+        let fields = line.as_object().expect("run summary is a JSON object");
+        self.write_fields(
+            output,
+            fields.iter().map(|(key, value)| {
+                (
+                    key,
+                    match key.as_str() {
+                        "value" | "outcome" | "termination" => &report[key],
+                        _ => value,
+                    },
+                )
+            }),
+        )
+        .map_err(|e| CliError::RuntimeState(format!("cannot write execution summary: {e}")))
+    }
+
+    fn write_fields<'a>(
+        &self,
+        output: &mut dyn Write,
+        fields: impl Iterator<Item = (&'a String, &'a serde_json::Value)>,
+    ) -> io::Result<()> {
         let mut out = BufWriter::new(output);
         out.write_all(b"{")?;
-        for (index, (key, value)) in fields.iter().enumerate() {
+        for (index, (key, value)) in fields.enumerate() {
             if index != 0 {
                 out.write_all(b",")?;
             }
             serde_json::to_writer(&mut out, key)?;
             out.write_all(b":")?;
-            if key == "events" {
+            if key == "events" && value.is_array() {
                 out.write_all(b"[")?;
                 if let Some(spool) = &self.0.spool {
                     let mut locked = spool
@@ -85,6 +138,10 @@ impl EventJournal {
                     copied?;
                 }
                 out.write_all(b"]")?;
+            } else if key == "termination"
+                && let Some(scope) = self.0.termination.get()
+            {
+                write_termination(&mut out, value, scope)?;
             } else {
                 codec::write_json(&mut out, value)?;
             }
@@ -101,6 +158,46 @@ impl EventJournal {
         self.write_report(out, report)
             .map_err(|e| CliError::RuntimeState(format!("cannot write execution report: {e}")))
     }
+}
+
+fn write_termination(
+    out: &mut impl Write,
+    fields: &serde_json::Value,
+    scope: &etas_host::execution::SettledScope,
+) -> io::Result<()> {
+    out.write_all(b"{")?;
+    for (index, (key, value)) in fields
+        .as_object()
+        .expect("settled report termination fields")
+        .iter()
+        .enumerate()
+    {
+        if index != 0 {
+            out.write_all(b",")?;
+        }
+        serde_json::to_writer(&mut *out, key)?;
+        out.write_all(b":")?;
+        if key == "operations" {
+            out.write_all(b"[")?;
+            let mut first = true;
+            scope
+                .visit_operations(
+                    |op| -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+                        if !first {
+                            out.write_all(b",")?;
+                        }
+                        first = false;
+                        codec::write_json(&mut *out, &codec::operation_json(&op))?;
+                        Ok(())
+                    },
+                )
+                .map_err(io::Error::other)?;
+            out.write_all(b"]")?;
+        } else {
+            codec::write_json(&mut *out, value)?;
+        }
+    }
+    out.write_all(b"}")
 }
 
 impl RunEventObserver for EventJournal {

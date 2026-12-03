@@ -1,7 +1,7 @@
 use std::{io::Write, path::PathBuf};
 
 use etas_core::{Diagnostic, DiagnosticCode, EffectDiagnosticCode};
-use etas_interpreter::api::{RunResult, codec, entry_requires_console};
+use etas_interpreter::api::{SettledRunResult as RunResult, codec, entry_requires_console};
 use etas_utils::ProfileHandle;
 
 use crate::{
@@ -295,7 +295,7 @@ fn execute(
                 super::interpreter::lifecycle::save_trace(
                     lifecycle,
                     path,
-                    report.json(),
+                    report.json().into(),
                     journal.clone(),
                 )?;
             }
@@ -307,8 +307,7 @@ fn execute(
         .iter()
         .map(|(path, _)| path.clone())
         .collect::<Vec<_>>();
-    let report = codec::run_report_json(command, &source_paths, &flow, &result)
-        .map_err(|error| CliError::RuntimeState(error.to_string()))?;
+    let report = journal.settled_report(command, &source_paths, &flow, &result, global.format)?;
     if let Some(path) = &args.trace_out {
         super::interpreter::lifecycle::save_trace(
             lifecycle,
@@ -487,7 +486,7 @@ fn render_run_result(
     stdout: &mut dyn Write,
     compiled: &super::interpreter::CompiledRunInput,
     result: &RunResult,
-    mut report: codec::JsonDocument,
+    report: std::sync::Arc<codec::JsonDocument>,
     journal: &super::interpreter::lifecycle::EventJournal,
 ) -> Result<(), CliError> {
     match global.format {
@@ -514,15 +513,12 @@ fn render_run_result(
                     source,
                 })?;
             }
-            let mut line = codec::JsonDocument::from(serde_json::json!({
+            let line = codec::JsonDocument::from(serde_json::json!({
                 "type": "run_result", "value": null,
                 "events": journal.count(), "checkpoints": result.checkpoints.len(),
                 "outcome": null, "termination": null,
             }));
-            for key in ["value", "outcome", "termination"] {
-                line[key] = report[key].take();
-            }
-            super::interpreter::lifecycle::write_json_line(stdout, "", &line)?;
+            journal.print_summary(stdout, &line, &report)?;
         }
         crate::args::global::OutputFormat::Human | crate::args::global::OutputFormat::Text => {
             if !global.quiet
@@ -531,10 +527,10 @@ fn render_run_result(
                     .as_ref()
                     .is_some_and(entry_requires_console)
             {
-                super::interpreter::lifecycle::write_json_line(
+                super::interpreter::lifecycle::write_return_value(
                     stdout,
                     "run value: ",
-                    &report["value"],
+                    result.value(),
                 )?;
                 writeln!(
                     stdout,

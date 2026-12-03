@@ -1,7 +1,9 @@
 use super::{ControlledRun, ForcedShutdown, signals::SignalSource};
 use crate::error::CliError;
-use etas_host::execution::StopWait;
-use etas_interpreter::api::{RunControl, RunInfrastructureError, RunInvocation, RunResult};
+
+use etas_interpreter::api::{
+    RunControl, RunInfrastructureError, RunInvocation, SettledRunResult as RunResult,
+};
 use std::{future::Future, time::Duration};
 
 pub(crate) fn run_controlled(
@@ -18,7 +20,7 @@ pub(crate) fn run_controlled(
         .enable_all()
         .build()
         .map_err(|e| CliError::RuntimeState(format!("cannot create execution runtime: {e}")))?;
-    let result = runtime.block_on(invocation.execute());
+    let result = runtime.block_on(invocation.execute_settled());
     runtime.shutdown_background();
     finished(result)
 }
@@ -76,14 +78,12 @@ pub(super) async fn drive(
         next = signals.next() => { stop.observe(next?); "second_signal" },
         _ = tokio::time::sleep_until(stop.deadline.ok_or_else(|| CliError::RuntimeState("stop has no deadline".into()))?) => "grace_expired",
     };
-    let pending = match control
-        .wait_stopped(tokio::time::Instant::now())
-        .await
-        .map_err(|e| CliError::RuntimeState(e.to_string()))?
-    {
-        StopWait::Terminated(_) => return finished(run.await),
-        StopWait::TimedOut(pending) => pending,
-    };
+    let pending = control
+        .pending()
+        .map_err(|e| CliError::RuntimeState(e.to_string()))?;
+    if pending.scopes().is_empty() {
+        return finished(run.await);
+    }
     stop.forced = Some(trigger);
     Ok(ControlledRun::Forced(ForcedShutdown {
         exit: signal.exit(),

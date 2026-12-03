@@ -4,7 +4,7 @@ use crate::{
     exit::CliExit,
 };
 use etas_host::execution::{CancellationReason, ExternalOutcome, PendingWork};
-use etas_interpreter::api::{RunOutcome, RunResult, codec::JsonDocument};
+use etas_interpreter::api::{RunOutcome, SettledRunResult as RunResult, codec::JsonDocument};
 
 pub(crate) enum ControlledRun {
     Finished(Box<RunResult>),
@@ -63,6 +63,22 @@ impl ForcedShutdown {
     }
 }
 
+pub(crate) fn write_return_value(
+    output: &mut dyn std::io::Write,
+    prefix: &str,
+    value: Option<&etas_interpreter::api::InterpValue>,
+) -> Result<(), CliError> {
+    let doc = value
+        .map(etas_interpreter::api::codec::report_value_json)
+        .transpose()
+        .map_err(|error| CliError::RuntimeState(error.to_string()))?;
+    write_json_line(
+        output,
+        prefix,
+        doc.as_deref().unwrap_or(&serde_json::Value::Null),
+    )
+}
+
 pub(crate) fn write_json_line(
     output: &mut dyn std::io::Write,
     prefix: &str,
@@ -111,12 +127,7 @@ pub(crate) fn render_cancellation(
     let RunOutcome::Cancelled(cause) = &result.outcome else {
         return Ok(());
     };
-    let uncertain = result
-        .termination
-        .operations()
-        .iter()
-        .filter(|op| op.outcome().is_some_and(ExternalOutcome::is_uncertain))
-        .count();
+    let uncertain = result.termination.uncertain_operations();
     writeln!(stderr, "execution cancelled ({:?}); local work settled: true; uncertain/partial external operations: {uncertain}", cause.reason())
         .map_err(|source| CliError::Io { path: "<stderr>".into(), source })
 }
@@ -131,11 +142,7 @@ pub(crate) fn result_exit(result: &RunResult) -> CliExit {
         RunOutcome::Failed(_) => CliExit::RuntimeFailure,
         RunOutcome::Completed(_) => {
             if super::super::has_error(&result.diagnostics)
-                || result
-                    .termination
-                    .operations()
-                    .iter()
-                    .any(|op| !op.cleanup_errors().is_empty())
+                || result.termination.has_cleanup_errors()
             {
                 CliExit::RuntimeFailure
             } else {
@@ -201,7 +208,7 @@ mod tests {
         scope.finish_body(true).unwrap();
         RunResult {
             outcome: RunOutcome::Completed(InterpValue::Unit),
-            termination: scope.termination().unwrap().unwrap(),
+            termination: scope.settled().unwrap().unwrap(),
             diagnostics: vec![],
             events: vec![],
             checkpoints: vec![],
