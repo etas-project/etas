@@ -622,9 +622,11 @@ let result = std.task.run((scope: std.task.Scheduler) => {
 });
 ```
 
-Import `std.task.channel.Channel` for this example. An application Handler can
-send progress to the endpoint for a particular session. A terminal reader can
-forward input to that endpoint while the UI waits on `recv`.
+Import `std.task.channel.Channel` for this example. A session router can handle
+a producer’s destination request and resume it with that session’s sender. The
+producer then calls `send`, so backpressure suspends the producer and the UI
+can drain the queue. A terminal reader can forward keyboard and mouse input
+to the same endpoint.
 
 The channel Handler supplies the scope on creation. On an endpoint action it
 can resume with `Decision.Use` to route the operation, or `Decision.Ready` to
