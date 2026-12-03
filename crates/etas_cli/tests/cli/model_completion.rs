@@ -304,3 +304,105 @@ flow main(args: Array<string>) -> i32 {
             .any(|message| message["role"] == "tool" && message["tool_call_id"] == "observed-call")
     );
 }
+
+#[test]
+fn source_sdk_delivers_model_text_to_handler_before_final_response() {
+    use std::io::{BufRead, BufReader};
+    use std::sync::mpsc;
+
+    let _guard = lock_model_cli_e2e();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let root = project(&url);
+    fs::write(
+        root.join("src/app/main.es"),
+        r#"
+module app.main;
+import std.effects.ModelText;
+import std.io.println;
+
+agent Writer = {};
+impl Writer {
+    public flow ask(self) -> string {
+        return perform infer<string>(Prompt.new().assistant("hello"));
+    }
+}
+public flow main(args: Array<string>) -> i32 {
+    let writer = Writer {};
+    let answer = handle { writer.ask() } with {
+        ModelText.delta(request_id, text) => {
+            println("delta=" + text);
+            resume ();
+        },
+    };
+    println("final=" + answer);
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    let (seen, first_line) = mpsc::channel();
+    let mut cmd = source_cli_command();
+    remove_legacy_runtime_host_env(&mut cmd);
+    let mut child = cmd
+        .env("NO_PROXY", "127.0.0.1,localhost")
+        .args(["run", path(&root), "--flow", "main"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let reader = thread::spawn(move || {
+        let mut lines = Vec::new();
+        for line in BufReader::new(stdout).lines() {
+            let line = line.unwrap();
+            if line == "delta=one" {
+                let _ = seen.send(());
+            }
+            lines.push(line);
+        }
+        lines
+    });
+    listener.set_nonblocking(true).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut socket = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                if child.try_wait().unwrap().is_some() {
+                    panic!(
+                        "{}",
+                        String::from_utf8_lossy(&child.wait_with_output().unwrap().stderr)
+                    );
+                }
+                assert!(Instant::now() < deadline, "model request did not arrive");
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("{error}"),
+        }
+    };
+    let request = read_http_request(&mut socket);
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap()["stream"],
+        true
+    );
+    socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"one\"}}]}\n\n").unwrap();
+    let arrived = first_line.recv_timeout(Duration::from_secs(5)).is_ok();
+    socket.write_all(b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\" two\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").unwrap();
+    drop(socket);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        arrived,
+        "first Handler invocation must run before the provider sends the rest"
+    );
+    assert_eq!(
+        reader.join().unwrap(),
+        ["delta=one", "delta= two", "final=one two"]
+    );
+}

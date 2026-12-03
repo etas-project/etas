@@ -179,6 +179,11 @@ fn publish_actions(
         declaration.type_params = parameters;
         declaration.effect_args = selectors;
         declaration.selector_param_names = action.selector_param_names.clone();
+        if let Some(row) = &action.default_handler_effects {
+            let row = projector.row(Some(row))?;
+            declaration.default_handler_effects = Some(row.effects);
+            declaration.default_handler_effect_tail = row.tail;
+        }
         let symbol = if let Some(symbol) = published.get(&action.path) {
             builder
                 .action_overload(*symbol, declaration)

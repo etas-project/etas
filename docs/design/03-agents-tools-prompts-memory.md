@@ -86,6 +86,37 @@ at construction and retain values, not handlers/authority. Annotated method
 parameters resolve when omitted at each call; explicit `perform` resolves on
 demand. Field reads never resolve again; dependency edges do not imply ownership.
 
+#### Streaming assistant text
+
+A caller can observe a text inference with the ordinary scoped Handler. Import
+`std.effects.ModelText` and install the Handler around the Agent method call:
+
+```etas
+let answer = handle { writer.ask(prompt) } with {
+    ModelText.delta(request_id, text) => {
+        println(text);
+        resume ();
+    },
+};
+```
+
+The default model backend can perform `ModelText.delta(request_id: u64, text: string) -> unit`
+zero or more times during a text generation. Each delta is a new action with a
+single-shot continuation. Chunks retain their order within one Host request.
+Concurrent requests and later tool rounds have their own request IDs. The
+final inference result contains the complete answer, including text previously
+delivered to the Handler. A failed or cancelled generation can already have
+delivered partial text. Typed output, tool arguments and provider reasoning
+are decoded privately. A provider that returns a complete response may emit
+zero deltas. The default for an unhandled delta returns unit.
+
+Explicit `Agentic.infer` and `Agentic.step` handlers retain precedence over
+their defaults. Model dispatch, authorization, budgets and final accounting
+apply to the generation as a whole. The Host reads the transport and the
+interpreter dispatches each action in the issuing task's dynamic scope.
+Checkpointing inside the Handler is subject to the runtime's existing
+restriction on capturing active Agent references.
+
 ### 1.3 Operational Intuition
 
 Resolve the receiver once; evaluate arguments/defaults/injection before acquiring
