@@ -1,6 +1,55 @@
 use super::*;
 
 #[test]
+fn installed_sdk_resumes_a_parked_channel_receiver() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("channel.es");
+    let checkpoints = root.path().join("checkpoints");
+    let keys = root.path().join("keys");
+    fs::write(
+        &source,
+        r#"module app;
+import std.task.channel.{Channel, TryReceiveError};
+flow main(args: Array<string>) -> i32 {
+    return std.task.run((scope: std.task.Scheduler) => {
+        let (tx, rx) = Channel.bounded<i32>(1).unwrap();
+        let reader = std.task.start(() => rx.recv().unwrap().unwrap());
+        while true {
+            let parked = match rx.try_recv() { Err(TryReceiveError.Busy) => true, _ => false };
+            if parked { break; }
+            perform std.task.Async.yield();
+        }
+        std.runtime.checkpoint("parked");
+        tx.send(42).unwrap();
+        return std.task.await(reader);
+    });
+}
+"#,
+    )
+    .unwrap();
+    for args in [["run", path(&source)], ["resume", "0"]] {
+        let output = source_cli_command()
+            .args(["--no-config", "--format", "json"])
+            .args(args)
+            .args([
+                "--checkpoint-dir",
+                path(&checkpoints),
+                "--checkpoint-key-dir",
+                path(&keys),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["value"]["value"], "42", "{report}");
+    }
+}
+
+#[test]
 fn native_clock_profile_runs_wall_time_and_bounded_wait() {
     let project = package_fixture(
         "clock-profile",
