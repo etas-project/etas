@@ -1185,7 +1185,7 @@ capacity. This type is not implicitly interchangeable with Set<usize>.
 
 ### 9.10 Bounded Deques
 
-`std.collections.BoundedDeque<T>` is a value container, not a channel.
+`std.collections.BoundedDeque<T>` stores a bounded sequence of values. Tasks can exchange messages through the [scoped channel API](16-concurrency.md#118-scoped-message-channels).
 `OverflowPolicy` is the enum `Reject, DropFront, DropBack`.
 
 | API | Result | Contract |
@@ -1990,7 +1990,7 @@ implicitly include further operations.
 | Text and encoding | Additional charsets, hex/base64, endian codecs, JSON schema conversion/exact numbers and JSON size/depth controls. |
 | I/O | Bounded line-console input/console flushing outside terminal sessions, server sockets, stream seek/shared duplex adapters, file watching/link metadata, and complete HTTP upgrade/framing-state APIs. |
 | External lifecycle | Pipe-process APIs beyond PTY, reconnect/detach, secret rotation and complete browser event deadlines/cancellation. |
-| Synchronization | Locks, channels, semaphores and atomics. |
+| Synchronization | Locks, semaphores and atomics. |
 | Persistence | General transaction callbacks, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |
 | Domain libraries | HTTP clients, databases, vector search, email and browser automation belong to packages over public std primitives. |
 

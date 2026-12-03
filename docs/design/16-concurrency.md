@@ -589,6 +589,54 @@ commit/unwind and alias guards. Concurrency adds these obligations:
 | Scheduling | Suspension releases a runnable slot, not receiver access or budget obligations. Scheduler ready queues remain; per-agent queues do not. |
 | Task waits | Reject proven unavoidable wait cycles; concrete closed cycles fail the affected structured execution. |
 
+### 11.8 Scoped message channels
+
+`std.task.run` and the structured task combinators install a
+`std.task.channel.ChannelOps` Handler for their scope.
+`Channel.bounded<T>(capacity)` creates one FIFO with a positive message capacity
+and returns `Result<(Sender<T>, Receiver<T>), ChannelError>`. Zero capacity
+returns `InvalidCapacity`. Copies of an endpoint refer to the same queue.
+The scope owns the endpoints and releases the retained messages when it settles.
+
+| Operation | Delivery and completion |
+|---|---|
+| `sender.send(value)` | Enqueue once, waiting for a slot when full. Closing returns `SendError.Closed(value)`. |
+| `sender.try_send(value)` | Enqueue immediately or return the original value in `Full(value)` or `Closed(value)`. |
+| `receiver.recv()` | Wait for one message. Return `Ok(Some(value))` on delivery and `Ok(None)` when closed and drained. A second receiver sees `Busy` while the first holds the receive reservation. |
+| `receiver.try_recv()` | Return one message or `Empty`, `Closed`, or `Busy`. |
+| `sender.close()`, `receiver.close()` | Close both endpoints, wake blocked tasks and preserve accepted messages for draining. Repeated close succeeds. |
+
+For example, a UI scope can start a background producer and wait for its result.
+
+```etas
+let result = std.task.run((scope: std.task.Scheduler) => {
+    let (tx, rx) = Channel.bounded<string>(1).unwrap();
+    let producer = std.task.start(() => {
+        tx.send("approval complete").unwrap();
+        tx.close();
+        return ();
+    });
+    let event = rx.recv().unwrap();
+    std.task.await(producer);
+    return event;
+});
+```
+
+Import `std.task.channel.Channel` for this example. An application Handler can
+send progress to the endpoint for a particular session. A terminal reader can
+forward input to that endpoint while the UI waits on `recv`.
+
+The channel Handler supplies the scope on creation. On an endpoint action it
+can resume with `Decision.Use` to route the operation, or `Decision.Ready` to
+supply its result. The requesting task executes the routed operation after
+resumption. Waiting releases its scheduler slot. The scheduler checks the
+observed queue revision and registers the waiter together. Cancelling a parked
+task releases its registration. A completed enqueue or dequeue remains committed.
+
+The live scheduler snapshot reports the channel ID, owner, capacity, occupancy,
+closed state and waiters. Checkpoints retain the FIFO and wait registrations
+along with the task machines, so execution can continue from the same state.
+
 ## 12. Trace And Replay
 
 Concurrent traces retain task/scope identity, scheduler selection and decisions,
