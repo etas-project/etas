@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "etas_cli"
-version = "0.28.18"
+version = "0.28.19"
 dependencies = [
  "clap",
  "etas_core",
@@ -640,8 +640,8 @@ dependencies = [
 
 [[package]]
 name = "etas_interpreter"
-version = "0.27.17"
-source = "git+https://github.com/etas-project/etas-interpreter.git?rev=39805129744b42ef3239a4de1c67f221d5c9670a#39805129744b42ef3239a4de1c67f221d5c9670a"
+version = "0.27.18"
+source = "git+https://github.com/etas-project/etas-interpreter.git?rev=9962cbc7939598541751ca90729960ca42103571#9962cbc7939598541751ca90729960ca42103571"
 dependencies = [
  "bincode",
  "blake3",

@@ -27,7 +27,7 @@ etas_effects = { git = "https://github.com/etas-project/etas-frontend.git", rev 
 etas_frontend = { git = "https://github.com/etas-project/etas-frontend.git", rev = "196bef644108a6ef5646824694b24a93124f4fc4", package = "etas_frontend" }
 etas_hir = { git = "https://github.com/etas-project/etas-frontend.git", rev = "196bef644108a6ef5646824694b24a93124f4fc4", package = "etas_hir" }
 etas_types = { git = "https://github.com/etas-project/etas-frontend.git", rev = "196bef644108a6ef5646824694b24a93124f4fc4", package = "etas_types" }
-etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", rev = "39805129744b42ef3239a4de1c67f221d5c9670a", package = "etas_interpreter" }
+etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", rev = "9962cbc7939598541751ca90729960ca42103571", package = "etas_interpreter" }
 etas_syntax = { git = "https://github.com/etas-project/etas-frontend.git", rev = "196bef644108a6ef5646824694b24a93124f4fc4", package = "etas_syntax" }
 etas_utils = { git = "https://github.com/etas-project/etas-core.git", rev = "0c63e9df1f48f2cc129434df32f2352913826d1f", package = "etas_utils" }
 
