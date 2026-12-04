@@ -281,7 +281,7 @@ pub fn load_with_layout(
         ));
     }
     let checked = match method_layout {
-        Some(format) => CachedRunEntry::decode_with_method_layout(image.payload, profile, format),
+        Some(format) => CachedRunEntry::decode_with_binding_layout(image.payload, profile, format),
         None => CachedRunEntry::decode_for_execution(image.payload, profile),
     }
     .ok_or_else(|| invalid("cannot restore checked application entry"))?;
