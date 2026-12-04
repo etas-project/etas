@@ -428,6 +428,49 @@ public flow main(args: Array<string>) -> i32 ![] {
 }
 
 #[test]
+fn compiled_entry_resumes_in_an_application_spec_method_called_by_the_sdk() {
+    let source = r#"module app;
+import std.agent.prompt.{PromptEncode, PromptPart};
+import std.runtime.checkpoint;
+
+type Row = { text: string };
+impl Row ~ PromptEncode {
+    public flow encode(self) -> PromptPart ![] {
+        checkpoint("in application implementation");
+        return PromptPart { text = self.text };
+    }
+}
+
+public flow main(args: Array<string>) -> i32 ![] {
+    let row = Row { text = "custom" };
+    if PromptPart.data(row).text == "custom" { return 43; }
+    return -1;
+}
+"#;
+    let root = package_fixture("compiled-sdk-application-method", &[("main.es", source)]);
+    let keys = root.join("checkpoint-keys");
+    let options = [
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ];
+    assert_eq!(compiled_number(&root, "main.es", &options), "43");
+    let resumed = source_cli_command()
+        .current_dir(&root)
+        .env("XDG_STATE_HOME", root.join("state"))
+        .args(["--no-config", "resume", "0"])
+        .args(options)
+        .output()
+        .unwrap();
+    assert!(resumed.status.success(), "{resumed:?}");
+    assert!(
+        String::from_utf8_lossy(&resumed.stdout).contains(r#""value":"43""#),
+        "{resumed:?}"
+    );
+}
+
+#[test]
 fn compiled_entry_recovers_its_storage_codec_after_a_checkpoint() {
     let source = r#"module app;
 import std.collections.Map;
