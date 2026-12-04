@@ -77,7 +77,7 @@ fn restore(
 ) -> Option<RunnableEntry> {
     let cache = cache?;
     let entry = match options.method_layout_format {
-        Some(format) => cache.load_with_execution_layout(&options.profile, format),
+        Some(format) => cache.load_with_declaration_layout(&options.profile, format),
         None => cache.load_for_execution(&options.profile),
     }?;
     if !dependencies_match(project, &entry.dependencies) {

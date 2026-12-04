@@ -282,7 +282,7 @@ pub fn load_with_layout(
     }
     let checked = match method_layout {
         Some(format) => {
-            CachedRunEntry::decode_with_execution_layout(image.payload, profile, format)
+            CachedRunEntry::decode_with_declaration_layout(image.payload, profile, format)
         }
         None => CachedRunEntry::decode_for_execution(image.payload, profile),
     }
