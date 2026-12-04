@@ -641,7 +641,7 @@ dependencies = [
 [[package]]
 name = "etas_interpreter"
 version = "0.28.1"
-source = "git+https://github.com/etas-project/etas-interpreter.git?rev=a744a1a09e6bb784e258bbfc4cb567380537763e#a744a1a09e6bb784e258bbfc4cb567380537763e"
+source = "git+https://github.com/etas-project/etas-interpreter.git?rev=e5b5fae23603b4645eda200429d7381b74ffebde#e5b5fae23603b4645eda200429d7381b74ffebde"
 dependencies = [
  "bincode",
  "blake3",
@@ -659,6 +659,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "zstd",
 ]
 
 [[package]]
