@@ -396,12 +396,12 @@ flow measure(value: ? ~ Measure) -> i32 ![] { return value.size(); }
 public flow main(args: Array<string>) -> i32 ![] {
     let values: Array<? ~ Measure> = [Label("a"), Count(2)];
     var total: i32 = 0;
-    for value in values { total = total + measure(value); }
+    for value in values { total = total * 10 + measure(value); }
     return total;
 }
 "#;
     let root = package_fixture("compiled-foreign-spec", &[("main.es", source)]);
-    assert_eq!(compiled_number(&root), "11");
+    assert_eq!(compiled_number(&root), "47");
 }
 
 fn compiled_number(root: &std::path::Path) -> String {
