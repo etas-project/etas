@@ -428,6 +428,47 @@ public flow main(args: Array<string>) -> i32 ![] {
 }
 
 #[test]
+fn compiled_entry_recovers_its_storage_codec_after_a_checkpoint() {
+    let source = r#"module app;
+import std.collections.Map;
+import std.memory.codec;
+import std.runtime.checkpoint;
+
+type Envelope<T> = { payload: T };
+
+public flow main(args: Array<string>) -> i32 ![] {
+    var values: Map<string, Array<i32>> = Map.new();
+    values = values.insert("measurements", [19, 24]);
+    let codec = codec<Envelope<Map<string, Array<i32>>>>();
+    let encoded = (codec.encode)(Envelope { payload = values }).unwrap();
+    checkpoint("after encoding");
+    let restored = (codec.decode)(encoded).unwrap();
+    let numbers = restored.payload.get("measurements").unwrap();
+    return numbers.get(0).unwrap() + numbers.get(1).unwrap();
+}
+"#;
+    let root = package_fixture("compiled-storage-codec", &[("main.es", source)]);
+    let keys = root.join("checkpoint-keys");
+    let checkpoint = [
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ];
+    assert_eq!(compiled_number(&root, "main.es", &checkpoint), "43");
+    let resumed = source_cli_command()
+        .current_dir(&root)
+        .env("XDG_STATE_HOME", root.join("state"))
+        .args(["--no-config", "--format", "json", "resume", "0"])
+        .args(checkpoint)
+        .output()
+        .unwrap();
+    assert!(resumed.status.success(), "{resumed:?}");
+    let report: serde_json::Value = serde_json::from_slice(&resumed.stdout).unwrap();
+    assert_eq!(report["value"]["value"], "43");
+}
+
+#[test]
 fn compiled_entry_checkpoints_after_a_filesystem_result_from_the_sdk() {
     let manifest = r#"[package]
 name = "compiled-filesystem-checkpoint"
