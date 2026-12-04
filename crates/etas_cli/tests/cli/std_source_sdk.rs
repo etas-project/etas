@@ -381,9 +381,33 @@ public flow main(args: Array<string>) -> i32 {
 "#,
         )],
     );
+    assert_eq!(compiled_number(&root), "-1");
+}
+
+#[test]
+fn compiled_entry_dispatches_each_existential_after_an_sdk_array_iteration() {
+    let source = r#"module app;
+spec Measure { flow size(self) -> i32 ![]; }
+type Label = string;
+type Count = i32;
+impl Label ~ Measure { flow size(self) -> i32 ![] { return 4; } }
+impl Count ~ Measure { flow size(self) -> i32 ![] { return 7; } }
+flow measure(value: ? ~ Measure) -> i32 ![] { return value.size(); }
+public flow main(args: Array<string>) -> i32 ![] {
+    let values: Array<? ~ Measure> = [Label("a"), Count(2)];
+    var total: i32 = 0;
+    for value in values { total = total + measure(value); }
+    return total;
+}
+"#;
+    let root = package_fixture("compiled-foreign-spec", &[("main.es", source)]);
+    assert_eq!(compiled_number(&root), "11");
+}
+
+fn compiled_number(root: &std::path::Path) -> String {
     let command = || {
         let mut cmd = source_cli_command();
-        cmd.current_dir(&root)
+        cmd.current_dir(root)
             .env("XDG_STATE_HOME", root.join("state"))
             .arg("--no-config");
         cmd
@@ -394,11 +418,12 @@ public flow main(args: Array<string>) -> i32 {
         "",
     );
     assert_eq!(exit, 0, "{stdout} {stderr}");
+    fs::rename(root.join("main.es"), root.join("main.saved")).unwrap();
     let (exit, stdout, stderr) =
         run_process_with_command(command(), ["--format", "json", "exec", "app.artifact"], "");
     assert_eq!(exit, 0, "{stdout} {stderr}");
     let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-    assert_eq!(report["value"]["value"], "-1");
+    report["value"]["value"].as_str().unwrap().to_owned()
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
