@@ -381,7 +381,7 @@ public flow main(args: Array<string>) -> i32 {
 "#,
         )],
     );
-    assert_eq!(compiled_number(&root, &[]), "-1");
+    assert_eq!(compiled_number(&root, "main.es", &[]), "-1");
 }
 
 #[test]
@@ -412,7 +412,7 @@ public flow main(args: Array<string>) -> i32 ![] {
         "--checkpoint-key-dir",
         path(&keys),
     ];
-    assert_eq!(compiled_number(&root, &checkpoint), "47");
+    assert_eq!(compiled_number(&root, "main.es", &checkpoint), "47");
     let resumed = source_cli_command()
         .current_dir(&root)
         .env("XDG_STATE_HOME", root.join("state"))
@@ -427,7 +427,75 @@ public flow main(args: Array<string>) -> i32 ![] {
     );
 }
 
-fn compiled_number(root: &std::path::Path, options: &[&str]) -> String {
+#[test]
+fn compiled_entry_checkpoints_after_a_filesystem_result_from_the_sdk() {
+    let manifest = r#"[package]
+name = "compiled-filesystem-checkpoint"
+version = "0.1.0"
+edition = "2026"
+
+[source]
+root = "src"
+
+[[bin]]
+name = "app"
+module = "app.main"
+flow = "main"
+profile = "files"
+
+[runtime.profiles.files.filesystem.regions."app.main.Project"]
+root = "workspace"
+read = true
+"#;
+    let source = r#"module app.main;
+import std.fs.{Region, root, list};
+import std.runtime.checkpoint;
+
+type Project;
+impl Project ~ Region;
+
+public flow main(args: Array<string>) -> i32 {
+    var count: i32 = 0;
+    for entry in list(root<Project>()) {
+        count = count + 1;
+    }
+    checkpoint("after directory listing");
+    return count;
+}
+"#;
+    let root = package_fixture(
+        "compiled-filesystem-checkpoint",
+        &[
+            ("etas.toml", manifest),
+            ("src/app/main.es", source),
+            ("workspace/example.txt", "contents"),
+        ],
+    );
+    let keys = root.join("checkpoint-keys");
+    let options = [
+        "--profile",
+        "files",
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ];
+    assert_eq!(compiled_number(&root, "src/app/main.es", &options), "1");
+    let resumed = source_cli_command()
+        .current_dir(&root)
+        .env("XDG_STATE_HOME", root.join("state"))
+        .args(["--no-config", "resume", "0"])
+        .args(options)
+        .output()
+        .unwrap();
+    assert!(resumed.status.success(), "{resumed:?}");
+    assert!(
+        String::from_utf8_lossy(&resumed.stdout).contains(r#""value":"1""#),
+        "{resumed:?}"
+    );
+}
+
+fn compiled_number(root: &std::path::Path, source: &str, options: &[&str]) -> String {
     let command = || {
         let mut cmd = source_cli_command();
         cmd.current_dir(root)
@@ -437,11 +505,12 @@ fn compiled_number(root: &std::path::Path, options: &[&str]) -> String {
     };
     let (exit, stdout, stderr) = run_process_with_command(
         command(),
-        ["compile", "main.es", "--flow", "main", "-o", "app.artifact"],
+        ["compile", source, "--flow", "main", "-o", "app.artifact"],
         "",
     );
     assert_eq!(exit, 0, "{stdout} {stderr}");
-    fs::rename(root.join("main.es"), root.join("main.saved")).unwrap();
+    let source = root.join(source);
+    fs::rename(&source, source.with_extension("saved")).unwrap();
     let mut exec = command();
     exec.args(["--format", "json", "exec", "app.artifact"])
         .args(options);
