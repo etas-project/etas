@@ -55,8 +55,14 @@ pub(crate) fn run(
 }
 
 enum RunInput {
-    Source { all: bool, optimization_level: u8 },
-    Artifact(super::interpreter::CompiledRunInput),
+    Source {
+        all: bool,
+        optimization_level: u8,
+    },
+    Artifact(
+        super::interpreter::CompiledRunInput,
+        Option<super::interpreter::CheckpointArtifact>,
+    ),
 }
 
 pub(crate) fn compile(
@@ -146,19 +152,27 @@ pub(crate) fn exec(
     stderr: &mut dyn Write,
 ) -> Result<CliExit, CliError> {
     require_installed_std(global)?;
-    if args.runtime.checkpoint_dir.is_some() {
-        return Err(CliError::InvalidUsage(
-            "checkpoint/resume currently requires a source entry".into(),
-        ));
-    }
-    let (flow, entry) = etas_driver::compile::application::load(
+    let loaded = etas_driver::compile::application::load_with_layout(
         &args.artifact,
         env!("ETAS_EXECUTABLE_BUILD_ID"),
         global.sysroot.as_deref(),
         args.digest.as_deref(),
         profile,
+        Some(etas_interpreter::METHOD_LAYOUT_FORMAT),
     )
     .map_err(super::frontend::driver_error)?;
+    let artifact = if args.runtime.checkpoint_dir.is_some() {
+        let path = std::fs::canonicalize(&args.artifact).map_err(|source| CliError::Io {
+            path: args.artifact.clone(),
+            source,
+        })?;
+        Some(super::interpreter::CheckpointArtifact {
+            path,
+            digest: loaded.digest.to_hex().to_string(),
+        })
+    } else {
+        None
+    };
     let inputs = vec![
         global
             .workspace
@@ -172,15 +186,9 @@ pub(crate) fn exec(
         lifecycle,
         stdout,
         stderr,
-        flow,
+        loaded.flow,
         inputs,
-        RunInput::Artifact(super::interpreter::CompiledRunInput {
-            checked: entry.checked,
-            sources: entry.sources,
-            diagnostics: entry.diagnostics,
-            definitions: entry.definitions,
-            compiler: None,
-        }),
+        RunInput::Artifact(loaded.entry.into(), artifact),
     )
 }
 
@@ -221,8 +229,8 @@ fn execute(
         })?;
         return Ok(CliExit::Success);
     }
-    let (compiled, all, command) = match input {
-        RunInput::Artifact(compiled) => (compiled, false, "exec"),
+    let (compiled, all, command, artifact) = match input {
+        RunInput::Artifact(compiled, artifact) => (compiled, false, "exec", artifact),
         RunInput::Source {
             all,
             optimization_level,
@@ -239,6 +247,7 @@ fn execute(
             )?,
             all,
             "run",
+            None,
         ),
     };
     let has_compile_error = super::interpreter::has_error(&compiled.diagnostics);
@@ -319,6 +328,7 @@ fn execute(
     if let Some(dir) = &args.checkpoint_dir {
         let runtime_profile = host_config.runtime_profile_json();
         super::interpreter::CheckpointFiles {
+            artifact: artifact.as_ref(),
             directory: dir,
             keys: replay_keys.as_ref(),
             lifecycle,

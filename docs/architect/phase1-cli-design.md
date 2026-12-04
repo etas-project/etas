@@ -270,7 +270,7 @@ etas exec dist/nomo.artifact --profile nomo-tui --args --workspace /work/example
 
 The image stores the application revision, SDK revision, both interpreter layouts and the definition catalog in independently compressed sections. The compile profile records their sizes before and after compression under `run.image.*`. A cross-revision method target carries its checked source revision and item slot. A type, spec or effect binding carries the corresponding source identity lookup. Execution uses those records directly.
 
-The file contains executable checked metadata. The compiler prints its BLAKE3 digest and records it in the user's private state directory. To deploy it to another account using the same toolchain and SDK, pass the digest obtained from the trusted build to `exec --digest HASH`. Rebuild the application when changing toolchain or SDK. Source-based checkpoint and dynamic compiler services continue to use `run`.
+The file contains executable checked metadata. The compiler prints its BLAKE3 digest and records it in the user's private state directory. To deploy it to another account using the same toolchain and SDK, pass the digest obtained from the trusted build to `exec --digest HASH`. Rebuild the application when changing toolchain or SDK. With `exec --checkpoint-dir DIR`, the sealed checkpoint records the application path and digest. `etas resume` verifies the same artifact and host profile and restores the saved execution state. Keep the artifact at that path for the lifetime of the checkpoint. Dynamic compiler services use `run`.
 
 ## 3. User-Facing Commands
 

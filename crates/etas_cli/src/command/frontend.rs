@@ -75,6 +75,7 @@ pub(crate) fn base_driver_options(
         #[cfg(not(feature = "component-runtime"))]
         residual_target: None,
         optimization_level: None,
+        method_layout_format: None,
     }
 }
 

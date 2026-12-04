@@ -7,7 +7,16 @@ use crate::error::CliError;
 
 pub(crate) const CLI_CHECKPOINT_SCHEMA: &str = "etas.cli.checkpoint.v2";
 
+pub(crate) const ARTIFACT_CHECKPOINT_SCHEMA: &str = "etas.cli.checkpoint.artifact.v1";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct CheckpointArtifact {
+    pub path: PathBuf,
+    pub digest: String,
+}
+
 pub(crate) struct CheckpointFiles<'a> {
+    pub artifact: Option<&'a CheckpointArtifact>,
     pub directory: &'a Path,
     pub keys: &'a dyn ReplayKeyProvider,
     pub lifecycle: Option<&'a super::lifecycle::CommandLifecycle>,
@@ -36,7 +45,17 @@ impl CheckpointFiles<'_> {
             let object = payload.as_object_mut().ok_or_else(|| {
                 CliError::RuntimeState("checkpoint codec produced a non-object artifact".to_owned())
             })?;
-            object.insert("cli_schema".to_owned(), CLI_CHECKPOINT_SCHEMA.into());
+            let schema = if let Some(artifact) = self.artifact {
+                object.insert(
+                    "application".into(),
+                    serde_json::to_value(artifact)
+                        .map_err(|e| CliError::RuntimeState(e.to_string()))?,
+                );
+                ARTIFACT_CHECKPOINT_SCHEMA
+            } else {
+                CLI_CHECKPOINT_SCHEMA
+            };
+            object.insert("cli_schema".to_owned(), schema.into());
             object.insert("source_load_all".to_owned(), all.into());
             object.insert("runtime_profile".to_owned(), runtime_profile.clone());
             object.insert(

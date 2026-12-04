@@ -254,6 +254,24 @@ pub fn load(
     digest: Option<&str>,
     profile: &ProfileHandle,
 ) -> Result<(String, RunnableEntry), DriverError> {
+    load_with_layout(path, build, sysroot, digest, profile, None)
+        .map(|image| (image.flow, image.entry))
+}
+
+pub struct LoadedApplication {
+    pub flow: String,
+    pub entry: RunnableEntry,
+    pub digest: blake3::Hash,
+}
+
+pub fn load_with_layout(
+    path: &Path,
+    build: &str,
+    sysroot: Option<&Path>,
+    digest: Option<&str>,
+    profile: &ProfileHandle,
+    method_layout: Option<[u8; 8]>,
+) -> Result<LoadedApplication, DriverError> {
     let _span = profile.span("exec.load_artifact", "driver");
     let image = Image::read(path, digest)?;
     let identity = compatible_manifest(&StdProvider::sysroot(sysroot)?.join("std"))?.identity()?;
@@ -262,7 +280,14 @@ pub fn load(
             "application artifact requires a different toolchain build or SDK; recompile the application",
         ));
     }
-    let checked = CachedRunEntry::decode_for_execution(image.payload, profile)
-        .ok_or_else(|| invalid("cannot restore checked application entry"))?;
-    Ok((image.header.flow, restored_entry(checked)))
+    let checked = match method_layout {
+        Some(format) => CachedRunEntry::decode_with_method_layout(image.payload, profile, format),
+        None => CachedRunEntry::decode_for_execution(image.payload, profile),
+    }
+    .ok_or_else(|| invalid("cannot restore checked application entry"))?;
+    Ok(LoadedApplication {
+        flow: image.header.flow,
+        entry: restored_entry(checked),
+        digest: image.digest,
+    })
 }

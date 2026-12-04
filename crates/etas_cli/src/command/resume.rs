@@ -30,16 +30,31 @@ pub(crate) fn run(
         &checkpoint_path,
         args.checkpoint_key_dir.as_deref(),
     )?;
-    if checkpoint_json
+    use super::interpreter::{
+        ARTIFACT_CHECKPOINT_SCHEMA, CLI_CHECKPOINT_SCHEMA, CheckpointArtifact,
+    };
+    let artifact = match checkpoint_json
         .get("cli_schema")
         .and_then(serde_json::Value::as_str)
-        != Some(super::interpreter::CLI_CHECKPOINT_SCHEMA)
     {
-        return Err(CliError::InvalidUsage(
-            "unsupported CLI checkpoint schema; recreate the checkpoint with the current CLI"
-                .to_owned(),
-        ));
-    }
+        Some(CLI_CHECKPOINT_SCHEMA) => None,
+        Some(ARTIFACT_CHECKPOINT_SCHEMA) => {
+            let application = checkpoint_json.get("application").ok_or_else(|| {
+                CliError::InvalidUsage("checkpoint is missing its application reference".into())
+            })?;
+            Some(
+                serde_json::from_value::<CheckpointArtifact>(application.clone()).map_err(|e| {
+                    CliError::InvalidUsage(format!("invalid checkpoint application reference: {e}"))
+                })?,
+            )
+        }
+        _ => {
+            return Err(CliError::InvalidUsage(
+                "unsupported CLI checkpoint schema; recreate the checkpoint with the current CLI"
+                    .into(),
+            ));
+        }
+    };
     let (source_paths, flow) = codec::sources_and_flow_from_checkpoint_json(&checkpoint_json)
         .map_err(|error| CliError::InvalidUsage(error.to_string()))?;
     let source_load_all = checkpoint_json
@@ -113,16 +128,34 @@ pub(crate) fn run(
             "current host runtime profile is not compatible with the checkpoint".to_owned(),
         ));
     }
-    let compiled = super::interpreter::compile_project(
-        global,
-        profile,
-        source_paths.clone(),
-        source_load_all,
-        Some(flow.clone()),
-        optimization_level,
-        host_config.compiler_config(),
-        false,
-    )?;
+    let compiled = if let Some(artifact) = artifact {
+        let loaded = etas_driver::compile::application::load_with_layout(
+            &artifact.path,
+            env!("ETAS_EXECUTABLE_BUILD_ID"),
+            global.sysroot.as_deref(),
+            Some(&artifact.digest),
+            profile,
+            Some(etas_interpreter::METHOD_LAYOUT_FORMAT),
+        )
+        .map_err(super::frontend::driver_error)?;
+        if loaded.flow != flow {
+            return Err(CliError::InvalidUsage(
+                "checkpoint flow differs from its compiled application entry".into(),
+            ));
+        }
+        loaded.entry.into()
+    } else {
+        super::interpreter::compile_project(
+            global,
+            profile,
+            source_paths.clone(),
+            source_load_all,
+            Some(flow.clone()),
+            optimization_level,
+            host_config.compiler_config(),
+            false,
+        )?
+    };
     let has_compile_error = super::interpreter::has_error(&compiled.diagnostics);
     let visible_compile_diagnostics = visible_resume_diagnostics(global, &compiled.diagnostics);
     super::interpreter::render_diagnostics(

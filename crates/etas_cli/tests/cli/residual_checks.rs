@@ -129,6 +129,7 @@ fn compiled_entry_enforces_its_trace_contract_without_project_sources() {
                 "src/app/main.es",
                 r#"
 module app.main;
+import std.runtime.checkpoint;
 effect Gate { action check() -> unit; action send() -> unit; }
 spec Safe: trace = Gate.check >> Gate.send;
 flow main(args: Array<string>) -> i32 ![] ~ Safe {
@@ -138,6 +139,7 @@ flow main(args: Array<string>) -> i32 ![] ~ Safe {
             if args.len() > 0 { finish perform Error<i32>.raise(7); } else { resume (); }
         }
     } }?;
+    checkpoint("guard complete");
     handle { perform Gate.send(); } with {
         Gate.send() => { sent = sent + 1; resume (); }
     };
@@ -160,11 +162,32 @@ flow main(args: Array<string>) -> i32 ![] ~ Safe {
     assert!(compiled.status.success(), "{compiled:?}");
     fs::remove_dir_all(root.join("src")).unwrap();
 
-    let allowed = invoke(&["exec", "app.artifact"]);
+    let keys = root.join("keys");
+    let allowed = invoke(&[
+        "exec",
+        "app.artifact",
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ]);
     assert!(allowed.status.success(), "{allowed:?}");
     assert!(
         String::from_utf8_lossy(&allowed.stdout).contains(r#""value":"1""#),
         "{allowed:?}"
+    );
+    let resumed = invoke(&[
+        "resume",
+        "0",
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ]);
+    assert!(resumed.status.success(), "{resumed:?}");
+    assert!(
+        String::from_utf8_lossy(&resumed.stdout).contains(r#""value":"1""#),
+        "{resumed:?}"
     );
     let rejected = invoke(&["exec", "app.artifact", "--args", "fail-guard"]);
     assert_eq!(rejected.status.code(), Some(3), "{rejected:?}");

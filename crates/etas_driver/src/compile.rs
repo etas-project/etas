@@ -28,6 +28,7 @@ pub struct DriverOptions {
     pub profile: ProfileHandle,
     pub residual_target: Option<etas_code::residual::target::ResidualTargetCapabilities>,
     pub optimization_level: Option<OptimizationLevel>,
+    pub method_layout_format: Option<[u8; 8]>,
 }
 
 impl Default for DriverOptions {
@@ -40,6 +41,7 @@ impl Default for DriverOptions {
             profile: ProfileHandle::disabled(),
             residual_target: None,
             optimization_level: None,
+            method_layout_format: None,
         }
     }
 }

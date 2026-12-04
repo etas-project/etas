@@ -14,6 +14,18 @@ pub struct CompiledRunInput {
     pub compiler: Option<etas_driver::compiler::NativeCompilerService>,
 }
 
+impl From<etas_driver::RunnableEntry> for CompiledRunInput {
+    fn from(entry: etas_driver::RunnableEntry) -> Self {
+        Self {
+            checked: entry.checked,
+            sources: entry.sources,
+            diagnostics: entry.diagnostics,
+            definitions: entry.definitions,
+            compiler: None,
+        }
+    }
+}
+
 pub fn compile_project(
     global: &GlobalOptions,
     profile: &ProfileHandle,
@@ -30,13 +42,14 @@ pub fn compile_project(
             global.std_provider,
             crate::args::global::StdProviderChoice::Artifact
         );
-    let options = if installed {
+    let mut options = if installed {
         super::super::frontend::base_driver_options(global, profile)
     } else {
         super::super::frontend::driver_options(global, profile)?
     }
     .with_optimization_level(optimization_level)
     .map_err(super::super::frontend::driver_error)?;
+    options.method_layout_format = Some(etas_interpreter::METHOD_LAYOUT_FORMAT);
     let request = etas_driver::LoadProjectRequest {
         paths,
         all,
