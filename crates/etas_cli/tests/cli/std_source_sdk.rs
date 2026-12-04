@@ -381,12 +381,13 @@ public flow main(args: Array<string>) -> i32 {
 "#,
         )],
     );
-    assert_eq!(compiled_number(&root), "-1");
+    assert_eq!(compiled_number(&root, &[]), "-1");
 }
 
 #[test]
 fn compiled_entry_dispatches_each_existential_after_an_sdk_array_iteration() {
     let source = r#"module app;
+import std.runtime.checkpoint;
 spec Measure { flow size(self) -> i32 ![]; }
 type Label = string;
 type Count = i32;
@@ -396,15 +397,37 @@ flow measure(value: ? ~ Measure) -> i32 ![] { return value.size(); }
 public flow main(args: Array<string>) -> i32 ![] {
     let values: Array<? ~ Measure> = [Label("a"), Count(2)];
     var total: i32 = 0;
-    for value in values { total = total * 10 + measure(value); }
+    for value in values {
+        if total == 4 { checkpoint("second witness"); }
+        total = total * 10 + measure(value);
+    }
     return total;
 }
 "#;
     let root = package_fixture("compiled-foreign-spec", &[("main.es", source)]);
-    assert_eq!(compiled_number(&root), "47");
+    let keys = root.join("checkpoint-keys");
+    let checkpoint = [
+        "--checkpoint-dir",
+        "checkpoints",
+        "--checkpoint-key-dir",
+        path(&keys),
+    ];
+    assert_eq!(compiled_number(&root, &checkpoint), "47");
+    let resumed = source_cli_command()
+        .current_dir(&root)
+        .env("XDG_STATE_HOME", root.join("state"))
+        .args(["--no-config", "resume", "0"])
+        .args(checkpoint)
+        .output()
+        .unwrap();
+    assert!(resumed.status.success(), "{resumed:?}");
+    assert!(
+        String::from_utf8_lossy(&resumed.stdout).contains(r#""value":"47""#),
+        "{resumed:?}"
+    );
 }
 
-fn compiled_number(root: &std::path::Path) -> String {
+fn compiled_number(root: &std::path::Path, options: &[&str]) -> String {
     let command = || {
         let mut cmd = source_cli_command();
         cmd.current_dir(root)
@@ -419,8 +442,10 @@ fn compiled_number(root: &std::path::Path) -> String {
     );
     assert_eq!(exit, 0, "{stdout} {stderr}");
     fs::rename(root.join("main.es"), root.join("main.saved")).unwrap();
-    let (exit, stdout, stderr) =
-        run_process_with_command(command(), ["--format", "json", "exec", "app.artifact"], "");
+    let mut exec = command();
+    exec.args(["--format", "json", "exec", "app.artifact"])
+        .args(options);
+    let (exit, stdout, stderr) = run_process_with_command(exec, [], "");
     assert_eq!(exit, 0, "{stdout} {stderr}");
     let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     report["value"]["value"].as_str().unwrap().to_owned()
