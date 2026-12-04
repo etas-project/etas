@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use etas_effects::{RequirementFact, TraceSpecClauseFact};
+use etas_effects::TraceSpecClauseFact;
 use etas_frontend::CheckedProject;
 use etas_host::console::{ConsoleRequest, ConsoleResponse, LocalStdioClient};
 use etas_host::{
@@ -1213,81 +1213,25 @@ fn active_trace_specs_for_entry(
     checked: &CheckedProject,
     item: etas_hir::HirItemId,
 ) -> Vec<String> {
-    let mut policies = Vec::new();
-    if let Some(requirements) = checked.effects.requirements.items.get(&item) {
-        policies.extend(requirements.iter().filter_map(trace_spec_reference_name));
-    }
-    if let Some(trace_spec_facts) = checked.effects.trace_specs.items.get(&item) {
-        policies.extend(
-            trace_spec_facts
-                .iter()
-                .filter_map(trace_spec_clause_reference_name),
-        );
-    }
-    if let Some(summary) = checked.effects.item_effects.get(&item) {
-        policies.extend(
-            summary
-                .trace_spec_obligations
-                .iter()
-                .filter_map(trace_spec_reference_name),
-        );
-    }
-    policies.sort();
-    policies.dedup();
-    policies
+    checked
+        .entry_trace_clauses(item)
+        .iter()
+        .filter_map(|fact| match fact {
+            TraceSpecClauseFact::TraceSpecReference { name } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 fn trace_spec_facts_for_entry(
     checked: &CheckedProject,
     item: etas_hir::HirItemId,
 ) -> Vec<HostValue> {
-    let mut facts = Vec::new();
-    if let Some(requirements) = checked.effects.requirements.items.get(&item) {
-        facts.extend(
-            requirements
-                .iter()
-                .filter_map(|requirement| match requirement {
-                    RequirementFact::TraceSpec(policy) => Some(policy.clone()),
-                    _ => None,
-                }),
-        );
-    }
-    if let Some(trace_spec_facts) = checked.effects.trace_specs.items.get(&item) {
-        facts.extend(trace_spec_facts.iter().cloned());
-    }
-    if let Some(summary) = checked.effects.item_effects.get(&item) {
-        facts.extend(
-            summary
-                .trace_spec_obligations
-                .iter()
-                .filter_map(|requirement| match requirement {
-                    RequirementFact::TraceSpec(policy) => Some(policy.clone()),
-                    _ => None,
-                }),
-        );
-    }
-    facts.sort();
-    facts.dedup();
-    facts
+    checked
+        .entry_trace_clauses(item)
         .iter()
         .map(trace_spec_clause_fact_to_host_value)
-        .collect::<Vec<_>>()
-}
-
-fn trace_spec_reference_name(fact: &RequirementFact) -> Option<String> {
-    match fact {
-        RequirementFact::TraceSpec(TraceSpecClauseFact::TraceSpecReference { name }) => {
-            Some(name.clone())
-        }
-        _ => None,
-    }
-}
-
-fn trace_spec_clause_reference_name(fact: &TraceSpecClauseFact) -> Option<String> {
-    match fact {
-        TraceSpecClauseFact::TraceSpecReference { name } => Some(name.clone()),
-        _ => None,
-    }
+        .collect()
 }
 
 fn trace_spec_clause_fact_to_host_value(fact: &TraceSpecClauseFact) -> HostValue {

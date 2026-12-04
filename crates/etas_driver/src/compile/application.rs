@@ -262,7 +262,7 @@ pub fn load(
             "application artifact requires a different toolchain build or SDK; recompile the application",
         ));
     }
-    let checked = CachedRunEntry::decode(image.payload, profile)
+    let checked = CachedRunEntry::decode_for_execution(image.payload, profile)
         .ok_or_else(|| invalid("cannot restore checked application entry"))?;
     Ok((image.header.flow, restored_entry(checked)))
 }

@@ -75,7 +75,7 @@ fn restore(
     project: &DiscoveredProject,
     cache: Option<&RunEntryCache>,
 ) -> Option<RunnableEntry> {
-    let entry = cache?.load(&options.profile)?;
+    let entry = cache?.load_for_execution(&options.profile)?;
     if !dependencies_match(project, &entry.dependencies) {
         return None;
     }
