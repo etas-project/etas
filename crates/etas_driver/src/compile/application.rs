@@ -16,7 +16,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const MAGIC: &[u8; 8] = b"ETASAPP3";
+const MAGIC: &[u8; 8] = b"ETASAPP4";
 
 #[derive(Serialize, Deserialize)]
 struct Header {
@@ -280,16 +280,17 @@ pub fn load_with_layout(
             "application artifact requires a different toolchain build or SDK; recompile the application",
         ));
     }
-    let checked = match method_layout {
-        Some(format) => {
-            CachedRunEntry::decode_with_declaration_layout(image.payload, profile, format)
-        }
-        None => CachedRunEntry::decode_for_execution(image.payload, profile),
-    }
-    .ok_or_else(|| invalid("cannot restore checked application entry"))?;
+    let _ = method_layout;
+    let entry = RunnableEntry {
+        checked: None,
+        execution_image: Some(image.payload),
+        sources: Vec::new(),
+        diagnostics: Vec::new(),
+        definitions: None,
+    };
     Ok(LoadedApplication {
         flow: image.header.flow,
-        entry: restored_entry(checked),
+        entry,
         digest: image.digest,
     })
 }

@@ -193,7 +193,7 @@ fn pending_pipeline_cannot_replace_its_owner_or_resolved_prefix() {
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &damaged,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -211,7 +211,7 @@ fn pending_pipeline_cannot_replace_its_owner_or_resolved_prefix() {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &damaged,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -267,7 +267,7 @@ flow main() -> i32 {{
                 etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
                     &Default::default(),
                     &damaged,
-                    &checked,
+                    crate::runtime_plan(&checked).runtime_program(),
                     Some(&revisions)
                 )
                 .is_err(),
@@ -296,7 +296,7 @@ flow main() -> i32 { let selected = compile(^Worker); return selected ~> choose(
         etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &artifact,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions)
         )
         .is_err()

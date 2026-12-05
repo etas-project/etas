@@ -394,8 +394,11 @@ flow main() -> i32 ![Error<CompileError>] {
     let artifact =
         etas_interpreter::api::codec::checkpoint_artifact_json(&[], "main", &result.checkpoints[0])
             .unwrap();
-    let error =
-        etas_interpreter::api::codec::checkpoint_from_json(&artifact, &checked).unwrap_err();
+    let error = etas_interpreter::api::codec::checkpoint_from_json(
+        &artifact,
+        crate::runtime_plan(&checked).runtime_program(),
+    )
+    .unwrap_err();
     assert!(
         error
             .message()

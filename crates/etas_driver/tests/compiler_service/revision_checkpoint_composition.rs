@@ -77,7 +77,7 @@ fn composed_invocation_rejects_missing_forged_or_inconsistent_stage_evidence() {
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &artifact,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -189,7 +189,7 @@ flow main() -> i32 {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &damaged,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();

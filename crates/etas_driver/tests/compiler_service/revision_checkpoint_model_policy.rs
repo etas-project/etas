@@ -94,7 +94,7 @@ fn remaining_native_pipeline_stages_keep_their_checked_invocation_cursor_and_lim
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &damaged,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();

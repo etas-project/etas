@@ -26,13 +26,12 @@ impl NativeCompilerService {
         validate_compiler_request(&request, operation)?;
         request.budget.check_time()?;
         let permit = self.admission.try_acquire()?;
-        self.definitions
-            .resolve(&request.definition)
-            .map_err(super::error::definition_error)?;
-        let checked = self.definitions.catalog().checked_program();
+        let definitions = self.definitions_for(&request.definition)?;
+        let checked = definitions.catalog().checked_program();
         let std_registry = checked.std_registry.clone();
         let installed_std = checked.standard_library.clone();
-        let service = self.clone();
+        let mut service = self.clone();
+        service.definitions = Arc::new(super::adapter::NativeDefinitions::from_store(definitions));
         let work = request.clone();
         let response = operation
             .run_blocking(request.budget.clone(), move |context| {

@@ -84,7 +84,7 @@ async fn source_std_checkpoint_resumes_under_a_fresh_prepared_revision_in_anothe
         let checkpoint = codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &document,
-            prepared.program(),
+            prepared.runtime_program(),
             Some(&revisions),
         )
         .unwrap();

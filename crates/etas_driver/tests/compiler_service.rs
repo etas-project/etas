@@ -216,6 +216,13 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
+fn runtime_plan(checked: &etas_frontend::CheckedProject) -> etas_interpreter::api::InterpreterPlan {
+    let planned = etas_interpreter::Interpreter.plan(checked, Default::default());
+    planned
+        .plan
+        .unwrap_or_else(|| panic!("execution lowering: {:?}", planned.diagnostics))
+}
+
 #[test]
 fn native_compiler_is_composed_through_the_interpreter_host_port_without_authority_inheritance() {
     let (definitions, original) = fixture();
@@ -558,6 +565,10 @@ fn checked_reference_cannot_be_forged_or_published_by_another_service() {
         snapshot: CodeFingerprint,
     }
     impl CheckedCodeLease for Forged {
+        fn execution_lease(&self) -> etas_code::artifact::ExecutionCodeRef {
+            panic!("unowned compiler evidence must be rejected before execution publication")
+        }
+
         fn identity(&self) -> &DefinitionKey {
             &self.identity
         }

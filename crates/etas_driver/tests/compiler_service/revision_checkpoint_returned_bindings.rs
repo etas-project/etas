@@ -151,7 +151,7 @@ fn restoring_a_higher_order_callable_rejects_missing_or_forged_effect_row_bindin
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &forged,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();

@@ -33,22 +33,118 @@ impl Default for NativeCompilerConfig {
 
 #[derive(Clone)]
 pub struct NativeCompilerService {
-    pub(super) definitions: Arc<NativeDefinitionStore>,
+    pub(super) definitions: Arc<NativeDefinitions>,
     pub(super) candidates: Arc<NativeCandidateStore>,
+    pub(super) contexts: Arc<
+        std::sync::Mutex<
+            std::collections::HashMap<
+                etas_code::RevisionKey,
+                Vec<std::sync::Weak<NativeDefinitionStore>>,
+            >,
+        >,
+    >,
     pub(super) config: NativeCompilerConfig,
     pub(super) admission: Arc<CompilerAdmission>,
     pub(super) package_sources: Option<Arc<super::sources::CompilerPackageSources>>,
 }
 
+type DefinitionLoader = dyn Fn() -> Result<Arc<NativeDefinitionStore>, String> + Send + Sync;
+
+pub(super) struct NativeDefinitions {
+    ready: std::sync::OnceLock<Result<Arc<NativeDefinitionStore>, String>>,
+    loader: Option<Arc<DefinitionLoader>>,
+}
+impl NativeDefinitions {
+    pub(super) fn from_store(store: Arc<NativeDefinitionStore>) -> Self {
+        Self {
+            ready: std::sync::OnceLock::from(Ok(store)),
+            loader: None,
+        }
+    }
+
+    pub(super) fn get(&self) -> Result<&Arc<NativeDefinitionStore>, String> {
+        self.ready
+            .get_or_init(|| {
+                self.loader
+                    .as_ref()
+                    .expect("lazy compiler context has a loader")()
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+impl std::ops::Deref for NativeDefinitions {
+    type Target = NativeDefinitionStore;
+    fn deref(&self) -> &Self::Target {
+        self.get()
+            .expect("compiler operation initialized its native context")
+    }
+}
+
 impl NativeCompilerService {
     pub fn new(definitions: Arc<NativeDefinitionStore>, config: NativeCompilerConfig) -> Self {
         Self {
-            definitions,
+            definitions: Arc::new(NativeDefinitions {
+                ready: std::sync::OnceLock::from(Ok(definitions)),
+                loader: None,
+            }),
             candidates: Arc::new(NativeCandidateStore::default()),
+            contexts: Arc::default(),
             config,
             admission: Arc::new(CompilerAdmission::new(config.max_active_workers)),
             package_sources: None,
         }
+    }
+
+    pub fn with_lazy_definitions(
+        mut self,
+        loader: impl Fn() -> Result<Arc<NativeDefinitionStore>, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.definitions = Arc::new(NativeDefinitions {
+            ready: Default::default(),
+            loader: Some(Arc::new(loader)),
+        });
+        self
+    }
+
+    pub fn from_lazy_definitions(
+        config: NativeCompilerConfig,
+        loader: impl Fn() -> Result<Arc<NativeDefinitionStore>, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            definitions: Arc::new(NativeDefinitions {
+                ready: Default::default(),
+                loader: Some(Arc::new(loader)),
+            }),
+            candidates: Arc::default(),
+            contexts: Arc::default(),
+            config,
+            admission: Arc::new(CompilerAdmission::new(config.max_active_workers)),
+            package_sources: None,
+        }
+    }
+
+    pub(super) fn definitions_for(
+        &self,
+        reference: &etas_code::definition::DefinitionRef,
+    ) -> Result<Arc<NativeDefinitionStore>, HostError> {
+        let contexts = self.contexts.lock().expect("native compiler context index");
+        if let Some(contexts) = contexts.get(&reference.revision().key()) {
+            for context in contexts.iter().filter_map(std::sync::Weak::upgrade) {
+                if context.resolve(reference).is_ok() {
+                    return Ok(context);
+                }
+            }
+        }
+        drop(contexts);
+        let context = self
+            .definitions
+            .get()
+            .map_err(|reason| HostError::new(etas_host::HostErrorCode::InvalidRequest, reason))?;
+        context
+            .resolve(reference)
+            .map_err(super::error::definition_error)?;
+        Ok(context.clone())
     }
 
     pub fn with_project_sources(

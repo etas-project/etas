@@ -44,13 +44,14 @@ fn a_candidate_root_preserves_its_revision_while_a_frozen_agent_call_is_active()
     revision
         .validate_restored_source(&saved, Default::default())
         .unwrap();
-    let mut revisions = PreparedRevisionSet::new(checked);
+    let mut revisions =
+        PreparedRevisionSet::new(crate::runtime_plan(&checked).runtime_program().clone());
     revisions.insert(revision.clone()).unwrap();
     let revisions = Arc::new(revisions);
     let checkpoint = checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        revision.program(),
+        revision.runtime_program(),
         Some(&revisions),
     )
     .unwrap();

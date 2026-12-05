@@ -229,7 +229,7 @@ fn execute(
         })?;
         return Ok(CliExit::Success);
     }
-    let (compiled, all, command, artifact) = match input {
+    let (mut compiled, all, command, artifact) = match input {
         RunInput::Artifact(compiled, artifact) => (compiled, false, "exec", artifact),
         RunInput::Source {
             all,
@@ -250,6 +250,7 @@ fn execute(
             None,
         ),
     };
+    let plan = compiled.prepare_runtime()?;
     let has_compile_error = super::interpreter::has_error(&compiled.diagnostics);
     let visible_compile_diagnostics = visible_run_diagnostics(global, &compiled.diagnostics);
     super::interpreter::render_diagnostics(
@@ -266,7 +267,7 @@ fn execute(
         render_compile_summary(global, stdout, &compiled)?;
         return Ok(CliExit::Diagnostics);
     }
-    let Some(checked) = compiled.checked.as_ref() else {
+    let Some(plan) = plan else {
         render_compile_summary(global, stdout, &compiled)?;
         return Ok(CliExit::Diagnostics);
     };
@@ -280,8 +281,8 @@ fn execute(
         args.trace_out.is_some(),
         args.memory_profile_out.clone(),
     )?;
-    let result = super::interpreter::run_checked(
-        checked,
+    let result = super::interpreter::run_runtime(
+        &plan,
         super::interpreter::RunRequest {
             journal: journal.clone(),
             replay_key_provider: replay_keys.clone(),
@@ -339,7 +340,7 @@ fn execute(
             &flow,
             &result,
             &runtime_profile,
-            checked.compile_options.optimization_level,
+            plan.runtime_program().optimization_level,
         )?;
     }
 

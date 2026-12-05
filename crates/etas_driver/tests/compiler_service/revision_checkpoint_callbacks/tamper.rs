@@ -36,7 +36,7 @@ flow main() -> i32 ![Error<CompileError>] {
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &bad,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -94,7 +94,7 @@ flow main() -> i32 ![Error<CompileError>] {
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &bad,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -166,7 +166,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -220,12 +220,18 @@ fn callable_checkpoint_rejects_forged_projection_program_type_and_capture_facts(
         let result = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &bad,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         );
         assert!(result.is_err(), "tampered callable case {case} passed");
     }
-    assert!(etas_interpreter::api::codec::checkpoint_from_json(&artifact, &checked).is_err());
+    assert!(
+        etas_interpreter::api::codec::checkpoint_from_json(
+            &artifact,
+            crate::runtime_plan(&checked).runtime_program()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -264,7 +270,7 @@ fn callable_checkpoint_cannot_substitute_a_target_with_broader_effects() {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();

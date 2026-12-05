@@ -71,7 +71,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let result = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     );
     assert!(
@@ -110,7 +110,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -153,7 +153,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -194,7 +194,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -238,7 +238,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();

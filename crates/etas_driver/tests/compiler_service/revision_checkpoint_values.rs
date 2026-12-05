@@ -141,7 +141,9 @@ pub(super) fn restore_captured(
     Arc<etas_interpreter::api::code::PreparedRevisionSet>,
 ) {
     let (checked, definitions, original) = captured_definitions(program);
-    let mut revisions = etas_interpreter::api::code::PreparedRevisionSet::new(checked.clone());
+    let mut revisions = etas_interpreter::api::code::PreparedRevisionSet::new(
+        crate::runtime_plan(&checked).runtime_program().clone(),
+    );
     for bytes in saved {
         let saved: SavedCodeRevision = serde_json::from_slice(bytes).unwrap();
         let draft = definitions
@@ -166,7 +168,7 @@ pub(super) fn resume_captured(
     let checkpoint = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         artifact,
-        checked,
+        crate::runtime_plan(checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap();
@@ -207,17 +209,19 @@ fn captured_agent_values_require_recompiled_native_revisions_on_checkpoint_resto
     let (source, artifact) = save_captured(CAPTURED, &[None], 19);
     let (checked, definitions, revisions) = restore_captured(CAPTURED, &source);
     assert!(
-        checkpoint_from_json(&artifact, &checked)
+        checkpoint_from_json(&artifact, crate::runtime_plan(&checked).runtime_program())
             .unwrap_err()
             .message()
             .contains("freshly prepared revisions")
     );
-    let empty = Arc::new(PreparedRevisionSet::new(checked.clone()));
+    let empty = Arc::new(PreparedRevisionSet::new(
+        crate::runtime_plan(&checked).runtime_program().clone(),
+    ));
     assert!(
         etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &artifact,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&empty)
         )
         .unwrap_err()
@@ -227,7 +231,7 @@ fn captured_agent_values_require_recompiled_native_revisions_on_checkpoint_resto
     let checkpoint = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap();
@@ -283,7 +287,7 @@ fn captured_old_and_new_agent_revisions_coexist_after_source_recompilation() {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&partial),
     )
     .unwrap_err();
@@ -380,13 +384,14 @@ fn a_candidate_root_restores_a_captured_frozen_original_agent() {
     revision
         .validate_restored_source(&saved, Default::default())
         .unwrap();
-    let mut revisions = PreparedRevisionSet::new(checked);
+    let mut revisions =
+        PreparedRevisionSet::new(crate::runtime_plan(&checked).runtime_program().clone());
     revisions.insert(revision.clone()).unwrap();
     let revisions = Arc::new(revisions);
     let checkpoint = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        revision.program(),
+        revision.runtime_program(),
         Some(&revisions),
     )
     .unwrap();
@@ -494,7 +499,7 @@ fn captured_agent_references_reject_identity_tampering_and_resource_expansion() 
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &artifact,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -503,7 +508,9 @@ fn captured_agent_references_reject_identity_tampering_and_resource_expansion() 
     let (foreign, _, _) = captured_definitions(CAPTURED);
     let (_, definitions, original) = captured_definitions(CAPTURED);
     let native = compile(definitions, original, true).unwrap();
-    let mut set = etas_interpreter::api::code::PreparedRevisionSet::new(foreign);
+    let mut set = etas_interpreter::api::code::PreparedRevisionSet::new(
+        crate::runtime_plan(&foreign).runtime_program().clone(),
+    );
     assert!(
         set.insert(native)
             .unwrap_err()

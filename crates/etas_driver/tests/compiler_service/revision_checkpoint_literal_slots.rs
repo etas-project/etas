@@ -201,7 +201,7 @@ fn a_construction_field_cannot_replace_a_function_with_a_nominal_agent() {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -217,7 +217,7 @@ fn a_construction_field_cannot_erase_a_required_callable() {
     let result = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     );
     assert!(
@@ -301,7 +301,7 @@ flow main() -> i32 ![Error<CompileError>] {
         let result = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &damaged,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         );
         assert!(
@@ -366,7 +366,7 @@ flow main() -> i32 ![Error<CompileError>] {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();

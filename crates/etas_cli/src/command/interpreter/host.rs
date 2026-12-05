@@ -1048,12 +1048,12 @@ pub(crate) struct RunRequest {
     pub allow_effects: bool,
     pub budget_overrides: RunBudgetOverrides,
     pub program_args: Vec<String>,
-    pub definitions: Option<std::sync::Arc<etas_frontend::code::definition::NativeDefinitionStore>>,
+    pub definitions: Option<std::sync::Arc<etas_interpreter::api::code::PreparedCodeDefinitions>>,
     pub compiler: Option<etas_driver::compiler::NativeCompilerService>,
 }
 
-pub(crate) fn run_checked(
-    checked: &CheckedProject,
+pub(crate) fn run_runtime(
+    plan: &etas_interpreter::api::InterpreterPlan,
     request: RunRequest,
     config: CliHostConfig,
     profile: &ProfileHandle,
@@ -1080,6 +1080,7 @@ pub(crate) fn run_checked(
     } else {
         config
     };
+    let checked = plan.runtime_program();
     let Some(item) = checked.entry else {
         return Err(CliError::InvalidUsage(
             "checked project does not contain a resolved interpreter entry".to_owned(),
@@ -1103,9 +1104,14 @@ pub(crate) fn run_checked(
             profile.clone(),
         )?
     };
-    let host = super::compiler::compose_host(host, compiler, config.compiler.is_some())?;
+    let host = super::compiler::compose_host(
+        host,
+        compiler,
+        config.compiler_config(),
+        definitions.clone(),
+    )?;
     let entry = EntryPoint { item };
-    let entry_args = entry_args_from_strings(checked, program_args);
+    let entry_args = plan.entry_arguments_from_strings(program_args);
     let mut options = config.run_options();
     options.pty_recording = pty_recording
         .map(|path| {
@@ -1114,24 +1120,19 @@ pub(crate) fn run_checked(
         })
         .transpose()?;
     options.replay_key_provider = replay_key_provider;
-    options.code_definitions = definitions.map(|definitions| {
-        std::sync::Arc::new(etas_interpreter::api::code::PreparedCodeDefinitions::new(
-            definitions,
-        ))
-    });
+    if let Some(definitions) = &definitions {
+        definitions
+            .bind_execution_plan(plan)
+            .map_err(CliError::RuntimeState)?;
+    }
+    options.code_definitions = definitions;
     options.event_observer = Some(std::sync::Arc::new(journal.clone()));
     options.profile = profile.clone();
     include_source_trace_policy(&mut options, &config, active_trace_specs, trace_spec_facts);
     apply_budget_overrides(&mut options, budget_overrides);
     super::lifecycle::run_controlled(
         config.shutdown_grace_ms,
-        etas_interpreter::Interpreter.create_run(
-            checked,
-            entry,
-            entry_args,
-            host.as_ref(),
-            options,
-        ),
+        etas_interpreter::Interpreter.create_runtime_run(plan, entry_args, host.as_ref(), options),
         lifecycle,
         &journal,
     )
@@ -1140,13 +1141,13 @@ pub(crate) fn run_checked(
 pub(crate) struct ResumeRequest<'a> {
     pub journal: super::lifecycle::EventJournal,
     pub checkpoint: &'a etas_interpreter::api::codec::SourceCheckpoint,
-    pub definitions: Option<std::sync::Arc<etas_frontend::code::definition::NativeDefinitionStore>>,
+    pub definitions: Option<std::sync::Arc<etas_interpreter::api::code::PreparedCodeDefinitions>>,
     pub compiler: Option<etas_driver::compiler::NativeCompilerService>,
     pub replay_key_provider: std::sync::Arc<dyn etas_host::replay::ReplayKeyProvider>,
 }
 
-pub(crate) fn resume_checked(
-    checked: &CheckedProject,
+pub(crate) fn resume_runtime(
+    plan: &etas_interpreter::api::InterpreterPlan,
     request: ResumeRequest<'_>,
     config: CliHostConfig,
     profile: &ProfileHandle,
@@ -1159,6 +1160,7 @@ pub(crate) fn resume_checked(
         compiler,
         replay_key_provider,
     } = request;
+    let checked = plan.runtime_program();
     let active_trace_specs = active_trace_specs_for_entry(checked, checkpoint.entry_item());
     let trace_spec_facts = trace_spec_facts_for_entry(checked, checkpoint.entry_item());
     let host = CliHost::console(
@@ -1167,21 +1169,27 @@ pub(crate) fn resume_checked(
         trace_spec_facts.clone(),
         profile.clone(),
     )?;
-    let host = super::compiler::compose_host(host, compiler, config.compiler.is_some())?;
+    let host = super::compiler::compose_host(
+        host,
+        compiler,
+        config.compiler_config(),
+        definitions.clone(),
+    )?;
     let mut options = config.run_options();
     options.replay_key_provider = replay_key_provider;
-    options.code_definitions = definitions.map(|definitions| {
-        std::sync::Arc::new(etas_interpreter::api::code::PreparedCodeDefinitions::new(
-            definitions,
-        ))
-    });
+    if let Some(definitions) = &definitions {
+        definitions
+            .bind_execution_plan(plan)
+            .map_err(CliError::RuntimeState)?;
+    }
+    options.code_definitions = definitions;
     options.profile = profile.clone();
     options.event_observer = Some(std::sync::Arc::new(journal.clone()));
     include_source_trace_policy(&mut options, &config, active_trace_specs, trace_spec_facts);
     super::lifecycle::run_controlled(
         config.shutdown_grace_ms,
-        etas_interpreter::Interpreter.create_source_resume(
-            checked,
+        etas_interpreter::Interpreter.create_runtime_source_resume(
+            plan,
             checkpoint,
             host.as_ref(),
             options,
@@ -1209,8 +1217,21 @@ fn include_source_trace_policy(
     }
 }
 
+trait TraceEntry {
+    fn entry_trace_clauses(&self, item: etas_hir::HirItemId) -> &[TraceSpecClauseFact];
+}
+impl TraceEntry for CheckedProject {
+    fn entry_trace_clauses(&self, item: etas_hir::HirItemId) -> &[TraceSpecClauseFact] {
+        self.as_ref().entry_trace_clauses(item)
+    }
+}
+impl TraceEntry for etas_interpreter::RuntimeProgram {
+    fn entry_trace_clauses(&self, item: etas_hir::HirItemId) -> &[TraceSpecClauseFact] {
+        self.as_ref().entry_trace_clauses(item)
+    }
+}
 fn active_trace_specs_for_entry(
-    checked: &CheckedProject,
+    checked: &impl TraceEntry,
     item: etas_hir::HirItemId,
 ) -> Vec<String> {
     checked
@@ -1224,7 +1245,7 @@ fn active_trace_specs_for_entry(
 }
 
 fn trace_spec_facts_for_entry(
-    checked: &CheckedProject,
+    checked: &impl TraceEntry,
     item: etas_hir::HirItemId,
 ) -> Vec<HostValue> {
     checked

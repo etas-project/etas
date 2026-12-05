@@ -76,7 +76,12 @@ fn active_program_boundaries_reject_missing_revisions_changed_call_sites_and_sco
         .position(|frame| frame["kind"] == "program_return")
         .unwrap();
     let decode = |artifact: &serde_json::Value, revisions| {
-        checkpoint_from_json_with_revisions(&Default::default(), artifact, &checked, revisions)
+        checkpoint_from_json_with_revisions(
+            &Default::default(),
+            artifact,
+            crate::runtime_plan(&checked).runtime_program(),
+            revisions,
+        )
     };
     assert!(
         decode(&artifact, None)
@@ -151,7 +156,7 @@ fn checkpoint_validates_handler_arms_in_their_own_checked_program() {
         etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &wrong_floor,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err()

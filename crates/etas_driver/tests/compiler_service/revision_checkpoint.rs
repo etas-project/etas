@@ -93,7 +93,7 @@ fn decode_for_revision(
     etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         artifact,
-        revision.program(),
+        revision.runtime_program(),
         Some(&Arc::new(set)),
     )
     .unwrap()
@@ -104,7 +104,7 @@ fn a_checkpoint_from_a_candidate_root_recompiles_saved_source_before_resume() {
     let (saved, artifact) = save("let before = 9; checkpoint(\"candidate\"); return before;");
     let revision = restore(&saved, true).unwrap();
     assert!(
-        checkpoint_from_json(&artifact, revision.program())
+        checkpoint_from_json(&artifact, revision.runtime_program())
             .unwrap_err()
             .message()
             .contains("prepared revisions")
@@ -149,7 +149,7 @@ fn a_candidate_checkpoint_rejects_a_different_freshly_compiled_body() {
         different.validate_restored_source(&saved, Default::default()),
         Err(etas_interpreter::api::code::RevisionCheckpointError::RevisionMismatch)
     ));
-    assert!(checkpoint_from_json(&artifact, different.program()).is_err());
+    assert!(checkpoint_from_json(&artifact, different.runtime_program()).is_err());
     let (_, base) = fresh_definitions();
     assert_ne!(base.revision().key(), saved.source.revision_key);
 }
@@ -195,7 +195,7 @@ fn a_candidate_checkpoint_cannot_drop_the_prepared_revision_execution_binding() 
     );
     let mut stripped = artifact.clone();
     stripped["checkpoint"]["code_revision"] = serde_json::Value::Null;
-    assert!(checkpoint_from_json(&stripped, revision.program()).is_err());
+    assert!(checkpoint_from_json(&stripped, revision.runtime_program()).is_err());
     let result = runtime()
         .block_on(etas_interpreter::Interpreter.run_checked(
             revision.program(),
@@ -209,7 +209,7 @@ fn a_candidate_checkpoint_cannot_drop_the_prepared_revision_execution_binding() 
     assert!(
         result.diagnostics.iter().any(|diagnostic| diagnostic
             .message
-            .contains("requires its prepared code revision")),
+            .contains("requires its runtime revision owner")),
         "{:?}",
         result.diagnostics
     );

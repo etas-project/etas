@@ -139,7 +139,7 @@ fn pending_call_metadata_cannot_drop_or_change_its_checked_site_or_argument_pref
         let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &damaged,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
         .unwrap_err();
@@ -154,7 +154,7 @@ fn pending_call_metadata_cannot_drop_or_change_its_checked_site_or_argument_pref
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &damaged,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -172,7 +172,7 @@ fn pending_method_metadata_cannot_select_another_callable_with_the_same_abi() {
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();

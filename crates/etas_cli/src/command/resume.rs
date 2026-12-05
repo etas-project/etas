@@ -128,7 +128,7 @@ pub(crate) fn run(
             "current host runtime profile is not compatible with the checkpoint".to_owned(),
         ));
     }
-    let compiled = if let Some(artifact) = artifact {
+    let mut compiled = if let Some(artifact) = artifact {
         let loaded = etas_driver::compile::application::load_with_layout(
             &artifact.path,
             env!("ETAS_EXECUTABLE_BUILD_ID"),
@@ -156,6 +156,7 @@ pub(crate) fn run(
             false,
         )?
     };
+    let plan = compiled.prepare_runtime()?;
     let has_compile_error = super::interpreter::has_error(&compiled.diagnostics);
     let visible_compile_diagnostics = visible_resume_diagnostics(global, &compiled.diagnostics);
     super::interpreter::render_diagnostics(
@@ -171,19 +172,20 @@ pub(crate) fn run(
     if has_compile_error {
         return Ok(CliExit::Diagnostics);
     }
-    let Some(checked) = compiled.checked.as_ref() else {
+    let Some(plan) = plan else {
         return Ok(CliExit::Diagnostics);
     };
-    let checkpoint = codec::SourceCheckpoint::from_document(checkpoint_json, checked)
-        .map_err(|error| CliError::InvalidUsage(error.to_string()))?;
+    let checkpoint =
+        codec::SourceCheckpoint::from_document(checkpoint_json, plan.runtime_program())
+            .map_err(|error| CliError::InvalidUsage(error.to_string()))?;
 
     let journal = super::interpreter::lifecycle::EventJournal::for_output(
         global.format,
         args.trace_out.is_some(),
         args.memory_profile_out.clone(),
     )?;
-    let result = super::interpreter::resume_checked(
-        checked,
+    let result = super::interpreter::resume_runtime(
+        &plan,
         super::interpreter::ResumeRequest {
             journal: journal.clone(),
             checkpoint: &checkpoint,

@@ -311,8 +311,11 @@ flow main() -> bool {
     let artifact =
         etas_interpreter::api::codec::checkpoint_artifact_json(&[], "main", &result.checkpoints[0])
             .unwrap();
-    let checkpoint =
-        etas_interpreter::api::codec::checkpoint_from_json(&artifact, &checked).unwrap();
+    let checkpoint = etas_interpreter::api::codec::checkpoint_from_json(
+        &artifact,
+        crate::runtime_plan(&checked).runtime_program(),
+    )
+    .unwrap();
     let resumed = runtime()
         .block_on(etas_interpreter::Interpreter.resume_checkpoint(
             &checked,
@@ -339,8 +342,11 @@ flow main() -> bool {
         }
     }
     assert!(erase_constructor(&mut tampered));
-    let error =
-        etas_interpreter::api::codec::checkpoint_from_json(&tampered, &checked).unwrap_err();
+    let error = etas_interpreter::api::codec::checkpoint_from_json(
+        &tampered,
+        crate::runtime_plan(&checked).runtime_program(),
+    )
+    .unwrap_err();
     assert!(
         error.to_string().contains("named enum continuation"),
         "{error}"

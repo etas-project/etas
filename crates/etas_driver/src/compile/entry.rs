@@ -14,6 +14,7 @@ use std::{
 
 pub struct RunnableEntry {
     pub checked: Option<CheckedProgram>,
+    pub execution_image: Option<Vec<u8>>,
     pub sources: Vec<(PathBuf, etas_core::SourceFile)>,
     pub diagnostics: Vec<etas_core::Diagnostic>,
     pub definitions: Option<Arc<etas_frontend::code::definition::NativeDefinitionStore>>,
@@ -76,16 +77,18 @@ fn restore(
     cache: Option<&RunEntryCache>,
 ) -> Option<RunnableEntry> {
     let cache = cache?;
-    let entry = match options.method_layout_format {
-        Some(format) => cache.load_with_declaration_layout(&options.profile, format),
-        None => cache.load_for_execution(&options.profile),
-    }?;
+    let entry = cache.load_execution_image(&options.profile)?;
     if !dependencies_match(project, &entry.dependencies) {
         return None;
     }
-    let entry = restored_entry(entry);
     options.profile.counter("run.entry_cache_hit", 1);
-    Some(entry)
+    Some(RunnableEntry {
+        checked: None,
+        execution_image: Some(entry.payload),
+        diagnostics: Vec::new(),
+        sources: project.loaded.sources.clone(),
+        definitions: None,
+    })
 }
 
 pub(super) fn restored_entry(entry: etas_frontend::CachedRunEntry) -> RunnableEntry {
@@ -98,6 +101,7 @@ pub(super) fn restored_entry(entry: etas_frontend::CachedRunEntry) -> RunnableEn
         .collect();
     let definitions = entry.catalog.map(crate::compiler::definition_store);
     RunnableEntry {
+        execution_image: None,
         checked: Some(entry.program),
         diagnostics: entry.diagnostics,
         sources,
@@ -137,6 +141,7 @@ pub(super) fn compile_entry(
         .map(|p| crate::compiler::prepare_native_definitions(&result.loaded, p, Default::default()))
         .transpose()?;
     Ok(RunnableEntry {
+        execution_image: None,
         checked,
         diagnostics: output.diagnostics,
         sources: result.loaded.loaded.sources,

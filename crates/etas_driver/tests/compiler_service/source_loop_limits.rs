@@ -55,8 +55,11 @@ flow main() -> i32 ![] {
     let document =
         etas_interpreter::api::codec::checkpoint_file_from_bytes(&bytes, Default::default())
             .unwrap();
-    let checkpoint =
-        etas_interpreter::api::codec::checkpoint_from_json(&document, &checked).unwrap();
+    let checkpoint = etas_interpreter::api::codec::checkpoint_from_json(
+        &document,
+        crate::runtime_plan(&checked).runtime_program(),
+    )
+    .unwrap();
     let resumed = Interpreter
         .resume_checkpoint(&checked, &checkpoint, &host, RunOptions::default())
         .await

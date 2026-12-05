@@ -87,7 +87,7 @@ fn source_callback_action_preserves_nested_single_shot_suspensions_across_checkp
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &wrong_action_owner,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
@@ -133,7 +133,7 @@ fn malformed_suspended_graphs_and_action_origins_are_rejected_before_restore() {
         etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             value,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions),
         )
     };
@@ -213,7 +213,7 @@ fn detached_native_handler_scopes_are_restored_and_rebased_before_resumption() {
         etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
             &Default::default(),
             &bad,
-            &checked,
+            crate::runtime_plan(&checked).runtime_program(),
             Some(&revisions)
         )
         .is_err()
@@ -315,7 +315,7 @@ fn direct_resume_counts_detached_calls_against_saved_and_current_limits() {
     let checkpoint = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &artifact,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap();
@@ -384,7 +384,7 @@ fn detached_retry_attempts_survive_checkpoint_and_reject_inconsistent_ordinals()
     let error = etas_interpreter::api::codec::checkpoint_from_json_with_revisions(
         &Default::default(),
         &bad,
-        &checked,
+        crate::runtime_plan(&checked).runtime_program(),
         Some(&revisions),
     )
     .unwrap_err();
