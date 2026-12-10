@@ -2,6 +2,11 @@ name: Publish compiler and SDK
 
 on:
   workflow_dispatch:
+    inputs:
+      prebuilt_linux_amd64_release:
+        description: Reuse a verified local amd64 release and its published architecture tags
+        type: string
+        default: ''
   push:
     tags: ['v*']
 
@@ -26,6 +31,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       namespace: ${{ steps.version.outputs.namespace }}
       staging: ${{ steps.version.outputs.staging }}
+      matrix: ${{ steps.version.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +39,7 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          PREBUILT_RELEASE: ${{ inputs.prebuilt_linux_amd64_release }}
         run: |
           version=$(awk -F '"' '/^version = / { print $2; exit }' crates/etas_cli/Cargo.toml)
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
@@ -45,6 +52,54 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "namespace=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           echo "staging=$staging" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os
+          platforms = [
+              {'runner': 'ubuntu-22.04', 'target': 'x86_64-unknown-linux-gnu', 'architecture': 'amd64'},
+              {'runner': 'ubuntu-22.04-arm', 'target': 'aarch64-unknown-linux-gnu', 'architecture': 'arm64'},
+              {'runner': 'macos-15-intel', 'target': 'x86_64-apple-darwin'},
+              {'runner': 'macos-15', 'target': 'aarch64-apple-darwin'},
+          ]
+          if os.environ['PREBUILT_RELEASE']:
+              platforms = [platform for platform in platforms if platform.get('architecture') != 'amd64']
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('matrix=' + json.dumps({'include': platforms}) + '\n')
+          PY
+
+  prebuilt:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREBUILT_RELEASE: ${{ inputs.prebuilt_linux_amd64_release }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NAMESPACE: ${{ needs.prepare.outputs.namespace }}
+      STAGING: ${{ needs.prepare.outputs.staging }}
+    steps:
+      - name: Reuse the verified local amd64 assets
+        if: inputs.prebuilt_linux_amd64_release != ''
+        run: |
+          gh release download "$PREBUILT_RELEASE" --repo "$GITHUB_REPOSITORY" --dir dist
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release upload "$STAGING" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: docker/setup-buildx-action@v4
+        if: inputs.prebuilt_linux_amd64_release != ''
+      - uses: docker/login-action@v4
+        if: inputs.prebuilt_linux_amd64_release != ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Reuse the uploaded amd64 images
+        if: inputs.prebuilt_linux_amd64_release != ''
+        run: |
+          for name in etas etas-sdk; do
+            image="ghcr.io/$NAMESPACE/$name"
+            docker buildx imagetools create --tag "$image:$STAGING-amd64" "$image:$VERSION-amd64"
+          done
 
   native:
     needs: prepare
@@ -53,18 +108,7 @@ jobs:
       packages: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            architecture: amd64
-          - runner: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            architecture: arm64
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
-          - runner: macos-15
-            target: aarch64-apple-darwin
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -73,7 +117,8 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cargo-cache
         with:
           path: |
             ~/.cargo/registry
@@ -89,6 +134,14 @@ jobs:
         run: |
           test "$(rustc -vV | awk '/^host:/ {print $2}')" = "$EXPECTED_TARGET"
           cargo build --locked --release -p etas_cli
+      - uses: actions/cache/save@v4
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Install and relocate the matching SDK
         shell: bash
         run: |
@@ -127,7 +180,7 @@ jobs:
           gh release upload "$STAGING" dist/* --clobber
 
   publish:
-    needs: [prepare, native]
+    needs: [prepare, native, prebuilt]
     runs-on: ubuntu-22.04
     permissions:
       contents: write

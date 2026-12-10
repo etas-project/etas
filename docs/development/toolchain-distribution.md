@@ -134,3 +134,9 @@ downloads, verifies, loads and pushes the existing images; it does not build
 Rust or the SDK. It publishes architecture-specific tags such as
 `0.30.4-amd64` and attaches the registry upload timings to the release. Combine
 architecture tags into a version manifest after both platforms are available.
+
+To complete a full release around an existing local amd64 build, pass its
+release tag as `prebuilt_linux_amd64_release` when dispatching `Publish compiler
+and SDK`. The workflow verifies and reuses those release assets and already
+uploaded amd64 images, builds ARM Linux and both native Mac SDKs, then publishes
+the combined release without rebuilding amd64.

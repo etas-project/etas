@@ -40,7 +40,8 @@ def main():
     assert version == "etas " + args.version, version
     manifest, = (prefix / "lib/etas").glob("*/std/manifest.json")
     packages = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--offline", "--format-version", "1"],
+        ["cargo", "metadata", "--locked", "--offline", "--filter-platform", args.target,
+         "--format-version", "1"],
         cwd=root,
     ))["packages"]
     names = {"etas_cli", "etas_driver", "etas_frontend", "etas_effects",
