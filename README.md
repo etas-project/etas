@@ -10,13 +10,18 @@ Experimental research prototype. Syntax and APIs may change; not production-read
 
 ## Quickstart
 
-Requires Rust 1.85+ and a native C/C++ build toolchain. Ensure Cargo's `bin`
-directory is on your `PATH`.
+Prebuilt compiler/SDK images support Linux x86_64 and ARM64. Native SDK archives
+also support Intel and Apple Silicon Macs. See
+[toolchain distributions](docs/development/toolchain-distribution.md) for
+downloads, container commands and verification.
+
+Building from source requires Rust 1.99.1 and a native C/C++ build toolchain.
+Ensure Cargo's `bin` directory is on your `PATH`.
 
 ```sh
 git clone https://github.com/etas-project/etas.git
 cd etas
-cargo run --locked --release -p etas_cli -- std install --prefix "${CARGO_HOME:-$HOME/.cargo}"
+cargo +1.99.1 run --locked --release -p etas_cli -- std install --prefix "${CARGO_HOME:-$HOME/.cargo}"
 etas run examples/hello.es
 etas check examples/hello.es
 etas effects examples/hello.es
