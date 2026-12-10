@@ -25,7 +25,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD:/work" ghcr.io/etas-project/etas-sdk:0.30.4 \
-  -ec 'etas --no-config compile . -o app.artifact; etas --no-config exec app.artifact'
+  /bin/sh -ec 'etas --no-config compile . -o app.artifact; etas --no-config exec app.artifact'
 ```
 
 The toolchain lives at `/opt/etas`. A downstream Docker build can use the SDK
@@ -92,3 +92,37 @@ After all four native jobs pass, the workflow publishes the two multi-platform
 manifests and a GitHub release with native SDKs, offline images, hashes and build
 metadata. An existing published release is not overwritten. Draft releases can
 be resumed after a failed publication.
+
+### Local Linux build servers
+
+The Linux builds can also run on local servers with persistent Cargo caches.
+Use a native x86_64 server for `amd64` and a native ARM64 server for `arm64`;
+macOS native SDKs still require a Mac. Build from the release's source revision
+and locked dependencies, then run the same SDK validation and image smoke
+checks used by the workflow. Existing build caches reduce compilation work;
+image upload time still depends on the server's connection to GHCR.
+
+After building, installing and validating the native SDK, a server with Docker
+Buildx and a GHCR login can publish its architecture with the shared script:
+
+```sh
+export RUNNER_TEMP="$(mktemp -d)"
+export GITHUB_REPOSITORY=etas-project/etas
+# Use the same staging tag on both servers; choose amd64 or arm64 per server.
+bash scripts/release/build_images.sh /absolute/path/to/validated-sdk dist \
+  0.30.4 amd64 etas-project local-0.30.4
+```
+
+Once both architecture tags are uploaded, combine them without rebuilding:
+
+```sh
+for name in etas etas-sdk; do
+  image="ghcr.io/etas-project/$name"
+  docker buildx imagetools create --tag "$image:0.30.4" \
+    "$image:local-0.30.4-amd64" "$image:local-0.30.4-arm64"
+done
+```
+
+Publish a version through either the local process or the hosted workflow.
+Keep its SDK archives, image digests, validation receipts and source metadata
+together in the release.
