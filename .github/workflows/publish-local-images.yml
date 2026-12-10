@@ -1,0 +1,83 @@
+name: Publish locally built images
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release containing the locally built offline images
+        type: string
+        required: true
+      version:
+        description: Toolchain version in the archive
+        type: string
+        required: true
+      architecture:
+        description: Native image architecture
+        type: choice
+        options: [amd64, arm64]
+        required: true
+      archive_sha256:
+        description: SHA-256 of the trusted local archive
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+      VERSION: ${{ inputs.version }}
+      ARCHITECTURE: ${{ inputs.architecture }}
+      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+    steps:
+      - name: Download and verify the local build
+        shell: bash
+        run: |
+          asset="etas-images-$VERSION-linux-$ARCHITECTURE.tar.gz"
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$asset" --dir dist
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "dist/$asset" | sha256sum --check -
+          docker load --input "dist/$asset"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the existing images and record upload times
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          namespace = os.environ['GITHUB_REPOSITORY_OWNER'].lower()
+          version = os.environ['VERSION']
+          architecture = os.environ['ARCHITECTURE']
+          uploads = []
+          for name in ['etas', 'etas-sdk']:
+              source = f'ghcr.io/{namespace}/{name}:{version}'
+              target = f'{source}-{architecture}'
+              actual = subprocess.check_output(
+                  ['docker', 'image', 'inspect', '--format', '{{.Architecture}}', source], text=True).strip()
+              assert actual == architecture, (actual, architecture)
+              subprocess.run(['docker', 'run', '--rm', '--entrypoint', '/opt/etas/bin/etas',
+                              source, '--version'], check=True)
+              subprocess.run(['docker', 'tag', source, target], check=True)
+              started = time.perf_counter()
+              subprocess.run(['docker', 'push', target], check=True)
+              uploads.append({'image': target, 'push_seconds': round(time.perf_counter() - started, 3)})
+          report = {'source': 'local-build', 'architecture': architecture, 'uploads': uploads}
+          Path(f'dist/registry-upload-{architecture}.json').write_text(json.dumps(report, indent=2) + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              for item in uploads:
+                  summary.write(f"{item['image']}: {item['push_seconds']:.3f} seconds\n\n")
+          PY
+      - name: Attach the registry upload timings
+        run: |
+          gh release upload "$RELEASE" "dist/registry-upload-$ARCHITECTURE.json" \
+            --repo "$GITHUB_REPOSITORY" --clobber

@@ -126,3 +126,11 @@ done
 Publish a version through either the local process or the hosted workflow.
 Keep its SDK archives, image digests, validation receipts and source metadata
 together in the release.
+
+A server without GHCR credentials can instead upload its offline image archive
+to a GitHub release and dispatch `Publish locally built images`. Supply the
+release tag, version, architecture and trusted archive SHA-256. That job only
+downloads, verifies, loads and pushes the existing images; it does not build
+Rust or the SDK. It publishes architecture-specific tags such as
+`0.30.4-amd64` and attaches the registry upload timings to the release. Combine
+architecture tags into a version manifest after both platforms are available.
