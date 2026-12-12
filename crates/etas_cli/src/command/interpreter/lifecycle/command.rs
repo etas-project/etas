@@ -107,14 +107,10 @@ impl CommandLifecycle {
         let state = self.0.borrow();
         if state.stop.forced.is_some() {
             "forced"
-        } else if state.stop.first.is_some()
-            || matches!(exit, Some(CliExit::Interrupted | CliExit::Terminated))
-        {
+        } else if state.stop.first.is_some() {
             "cancelled"
-        } else if exit == Some(CliExit::Success) {
-            "ok"
         } else {
-            "error"
+            exit.map_or("error", CliExit::profile_status)
         }
     }
 
@@ -144,7 +140,7 @@ impl CommandLifecycle {
                         span.status = match report.status.as_str() {
                             "forced" => etas_utils::ProfileSpanStatus::Forced,
                             "cancelled" => etas_utils::ProfileSpanStatus::Cancelled,
-                            "ok" => etas_utils::ProfileSpanStatus::Ok,
+                            "ok" | "waiting" => etas_utils::ProfileSpanStatus::Ok,
                             _ => etas_utils::ProfileSpanStatus::Error,
                         };
                     }

@@ -6,6 +6,15 @@ use super::optimization::OptimizationArgs;
 
 #[derive(Args, Clone, Debug)]
 pub struct RunArgs {
+    #[cfg(feature = "abc")]
+    #[command(flatten)]
+    pub abc: super::abc::Runtime,
+
+    /// Number of ABC compiler workers.
+    #[cfg(feature = "abc")]
+    #[arg(long, value_name = "N", requires = "backend")]
+    pub jobs: Option<std::num::NonZeroUsize>,
+
     #[command(flatten)]
     pub optimization: OptimizationArgs,
 
@@ -24,6 +33,10 @@ pub struct RunArgs {
 
 #[derive(Args, Clone, Debug)]
 pub struct ExecArgs {
+    #[cfg(feature = "abc")]
+    #[command(flatten)]
+    pub abc: super::abc::Runtime,
+
     #[arg(value_name = "ARTIFACT")]
     pub artifact: PathBuf,
     /// BLAKE3 digest from a trusted publisher, for artifacts built outside this user's installation.
@@ -35,6 +48,15 @@ pub struct ExecArgs {
 
 #[derive(Args, Clone, Debug)]
 pub struct CompileArgs {
+    /// Emit ABC and its manifest instead of an interpreter application.
+    #[cfg(feature = "abc")]
+    #[arg(long, value_parser = ["abc"])]
+    pub target: Option<String>,
+    /// Number of ABC compiler workers.
+    #[cfg(feature = "abc")]
+    #[arg(long, value_name = "N", requires = "target")]
+    pub jobs: Option<std::num::NonZeroUsize>,
+
     #[command(flatten)]
     pub optimization: OptimizationArgs,
     #[arg(value_name = "INPUT")]

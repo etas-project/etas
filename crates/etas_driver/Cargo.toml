@@ -1,6 +1,6 @@
 [package]
 name = "etas_driver"
-version = "0.9.3"
+version = "0.10.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -37,3 +37,7 @@ etas_std.workspace = true
 bincode = { version = "2.0.1", features = ["serde"] }
 tokio.workspace = true
 etas_interpreter.workspace = true
+
+# The separately locked optimizing-compiler build supplies this feature.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("abc"))'] }

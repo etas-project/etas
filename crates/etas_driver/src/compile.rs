@@ -26,6 +26,7 @@ pub struct DriverOptions {
     pub cache_mode: DriverCacheMode,
     pub cache_root: Option<PathBuf>,
     pub profile: ProfileHandle,
+    pub execution_target: etas_frontend::ExecutionTarget,
     pub residual_target: Option<etas_code::residual::target::ResidualTargetCapabilities>,
     pub optimization_level: Option<OptimizationLevel>,
     pub method_layout_format: Option<[u8; 8]>,
@@ -39,6 +40,7 @@ impl Default for DriverOptions {
             cache_mode: DriverCacheMode::Auto,
             cache_root: None,
             profile: ProfileHandle::disabled(),
+            execution_target: Default::default(),
             residual_target: None,
             optimization_level: None,
             method_layout_format: None,
@@ -83,6 +85,8 @@ pub struct CompileRunnableProjectResponse {
 }
 
 pub mod application;
+#[cfg(feature = "abc")]
+pub mod abc;
 mod entry;
 pub use entry::{RunnableEntry, load_installed_runnable_entry, load_runnable_entry};
 
@@ -117,6 +121,7 @@ fn check_once(
     if let Some(level) = options.optimization_level {
         request.input.options.optimization_level = level;
     }
+    request.input.options.execution_target = options.execution_target;
     if let Some(target) = &options.residual_target {
         request.input.options.residual_target = target.clone();
     }

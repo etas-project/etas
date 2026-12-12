@@ -1,3 +1,5 @@
+#[cfg(feature = "abc")]
+mod abc;
 #[cfg(feature = "cli-check")]
 pub mod check;
 #[cfg(all(unix, any(feature = "cli-run", feature = "cli-resume")))]
@@ -118,7 +120,14 @@ pub(crate) fn dispatch_with_lifecycle(
             feature = "cli-dump-hir",
             feature = "cli-dump-air"
         ))]
-        Command::Dump(command) => dispatch_dump(&args.global, command, stdout, stderr),
+        Command::Dump(command) => dispatch_dump(
+            &args.global,
+            command,
+            #[cfg(feature = "abc")]
+            &profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-graph")]
         Command::Graph(command) => graph::run(&args.global, command, stdout, stderr),
         #[cfg(feature = "cli-effects")]
@@ -129,18 +138,50 @@ pub(crate) fn dispatch_with_lifecycle(
         Command::Pkg(command) => pkg::run(&args.global, command, &profile, stdout, stderr),
         #[cfg(feature = "cli-pkg")]
         Command::Std(command) => std_library::run(&args.global, command, &profile, stdout),
+        #[cfg(feature = "abc")]
+        Command::Compile(command) if command.target.is_some() => abc::dispatch(
+            &args.global,
+            abc::Request::Compile(&command),
+            &profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-run")]
         Command::Compile(command) => run::compile(&args.global, command, &profile, stdout, stderr),
+        #[cfg(feature = "abc")]
+        Command::Exec(command) if command.abc.backend.is_some() => abc::dispatch(
+            &args.global,
+            abc::Request::Exec(&command),
+            &profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-run")]
         Command::Exec(command) => {
             run::exec(&args.global, command, &profile, lifecycle, stdout, stderr)
         }
+        #[cfg(feature = "abc")]
+        Command::Run(command) if command.abc.backend.is_some() => abc::dispatch(
+            &args.global,
+            abc::Request::Run(&command),
+            &profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-run")]
         Command::Run(command) => {
             run::run(&args.global, command, &profile, lifecycle, stdout, stderr)
         }
         #[cfg(feature = "cli-replay")]
         Command::Replay(command) => replay::run(&args.global, command, stdout, stderr),
+        #[cfg(feature = "abc")]
+        Command::Resume(command) if command.abc.backend.is_some() => abc::dispatch(
+            &args.global,
+            abc::Request::Resume(&command),
+            &profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-resume")]
         Command::Resume(command) => {
             resume::run(&args.global, command, &profile, lifecycle, stdout, stderr)
@@ -153,16 +194,13 @@ pub(crate) fn dispatch_with_lifecycle(
         Command::Lsp(command) => lsp::run(&args.global, command, stdout, stderr),
     };
 
-    let status = match &result {
-        Ok(CliExit::Success) => "ok",
-        Ok(CliExit::Interrupted | CliExit::Terminated) => "cancelled",
-        Ok(_) => "error",
-        Err(_) => "error",
-    };
+    let status = result
+        .as_ref()
+        .map_or("error", |exit| exit.profile_status());
     #[cfg(any(feature = "cli-run", feature = "cli-resume"))]
     let status = lifecycle.map_or(status, |owner| owner.status(result.as_ref().ok().copied()));
     total_span.finish(match status {
-        "ok" => etas_utils::ProfileSpanStatus::Ok,
+        "ok" | "waiting" => etas_utils::ProfileSpanStatus::Ok,
         "cancelled" => etas_utils::ProfileSpanStatus::Cancelled,
         "forced" => etas_utils::ProfileSpanStatus::Forced,
         _ => etas_utils::ProfileSpanStatus::Error,
@@ -257,6 +295,7 @@ fn command_name(command: &Command) -> &'static str {
 fn dispatch_dump(
     global: &crate::args::global::GlobalOptions,
     args: DumpArgs,
+    #[cfg(feature = "abc")] profile: &ProfileHandle,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Result<CliExit, CliError> {
@@ -265,6 +304,14 @@ fn dispatch_dump(
         DumpCommand::Ast(command) => dump_ast::run(global, command, stdout, stderr),
         #[cfg(feature = "cli-dump-hir")]
         DumpCommand::Hir(command) => dump_hir::run(global, command, stdout, stderr),
+        #[cfg(feature = "abc")]
+        DumpCommand::Fir(command) => abc::dispatch(
+            global,
+            abc::Request::Dump(&command),
+            profile,
+            stdout,
+            stderr,
+        ),
         #[cfg(feature = "cli-dump-air")]
         DumpCommand::Air(command) => dump_air::run(global, command, stdout, stderr),
     }

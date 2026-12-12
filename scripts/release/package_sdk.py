@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -30,6 +31,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--target", required=True)
+    parser.add_argument("--abc-revision", help="Commit of the optional optimizing compiler")
+    parser.add_argument("--abc-lock", type=Path, help="Combined lockfile used for an ABC build")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     prefix = args.prefix.resolve()
@@ -38,6 +41,13 @@ def main():
     binary = prefix / "bin/etas"
     version = subprocess.check_output([str(binary), "--version"], text=True).strip()
     assert version == "etas " + args.version, version
+    abc = "--backend" in subprocess.check_output(
+        [str(binary), "--no-config", "exec", "--help"], text=True)
+    if abc:
+        if not args.abc_lock or not re.fullmatch("[0-9a-f]{40}", args.abc_revision or ""):
+            parser.error("ABC builds require --abc-lock and a full --abc-revision")
+    elif args.abc_lock or args.abc_revision:
+        parser.error("the installed CLI does not support ABC")
     manifest, = (prefix / "lib/etas").glob("*/std/manifest.json")
     packages = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--offline", "--filter-platform", args.target,
@@ -59,6 +69,11 @@ def main():
         "sdk_manifest": str(manifest.relative_to(prefix)),
         "sdk_manifest_sha256": sha256(manifest),
     }
+    if abc:
+        receipt["abc"] = {
+            "revision": args.abc_revision,
+            "lock_sha256": sha256(args.abc_lock),
+        }
     (prefix / "toolchain.json").write_text(json.dumps(receipt, indent=2) + "\n")
     licenses = prefix / "share/licenses/etas"
     licenses.mkdir(parents=True, exist_ok=True)
@@ -70,7 +85,7 @@ def main():
         if not path.is_symlink():
             executable = path.is_dir() or path.stat().st_mode & 0o111
             path.chmod(0o755 if executable else 0o644)
-    name = "etas-sdk-" + args.version + "-" + args.target
+    name = ("etas-sdk-abc-" if abc else "etas-sdk-") + args.version + "-" + args.target
     asset = output / (name + ".tar.gz")
     with tarfile.open(asset, "w:gz") as archive:
         for entry in ["bin", "lib", "share", "toolchain.json"]:

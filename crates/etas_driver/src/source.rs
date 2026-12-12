@@ -128,6 +128,7 @@ pub(crate) fn discover_project(
     if let Some(level) = options.optimization_level {
         loaded.input.options.optimization_level = level;
     }
+    loaded.input.options.execution_target = options.execution_target;
     if let Some(target) = &options.residual_target {
         loaded.input.options.residual_target = target.clone();
     }

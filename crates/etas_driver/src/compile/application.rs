@@ -49,7 +49,7 @@ fn io(path: &Path, source: std::io::Error) -> DriverError {
     }
 }
 
-fn receipt_directory(create: bool) -> Result<PathBuf, DriverError> {
+pub(super) fn receipt_directory(create: bool) -> Result<PathBuf, DriverError> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -94,7 +94,7 @@ fn receipt_directory(create: bool) -> Result<PathBuf, DriverError> {
     Ok(path)
 }
 
-fn receipt(hash: blake3::Hash, create: bool) -> Result<PathBuf, DriverError> {
+pub(super) fn receipt(hash: blake3::Hash, create: bool) -> Result<PathBuf, DriverError> {
     Ok(receipt_directory(create)?.join(hash.to_hex().as_str()))
 }
 

@@ -14,6 +14,6 @@ pub fn run(
 ) -> Result<CliExit, CliError> {
     Err(super::unsupported(
         "dump air",
-        "AIR lowering and artifact production belong in the future etas_driver boundary",
+        "use `etas dump fir` or `etas dump fir --optimized` with the ABC feature",
     ))
 }

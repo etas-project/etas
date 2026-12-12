@@ -70,6 +70,7 @@ pub(crate) fn base_driver_options(
         },
         cache_root: global.cache_root.clone(),
         profile: profile.clone(),
+        execution_target: Default::default(),
         #[cfg(feature = "component-runtime")]
         residual_target: Some(etas_interpreter::interpreter_residual_capabilities()),
         #[cfg(not(feature = "component-runtime"))]

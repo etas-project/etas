@@ -1,3 +1,5 @@
+#[cfg(feature = "abc")]
+pub mod abc;
 #[cfg(feature = "cli-check")]
 pub mod check;
 #[cfg(any(
@@ -150,12 +152,17 @@ pub struct ReplayArgs {
 #[cfg(feature = "cli-resume")]
 #[derive(clap::Args, Clone, Debug)]
 pub struct ResumeArgs {
+    #[cfg(feature = "abc")]
+    #[command(flatten)]
+    pub abc: abc::Runtime,
+
     /// Write a startup memory snapshot with checked-program and plan table estimates.
     #[arg(long, value_name = "PATH")]
     pub memory_profile_out: Option<std::path::PathBuf>,
 
     #[arg(long, value_name = "PATH")]
     pub trace_out: Option<std::path::PathBuf>,
+    /// Checkpoint ID, or a procedure ID for --backend abc.
     #[arg(value_name = "CHECKPOINT_ID")]
     pub checkpoint_id: String,
 

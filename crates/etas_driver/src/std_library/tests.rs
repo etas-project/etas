@@ -24,23 +24,34 @@ impl Fixture {
         let read =
             |path: &str| fs::read_to_string(maintained.join("library/std").join(path)).unwrap();
         let collections = read("collections/mod.es");
-        let headers = &collections[..collections.find("// Insertion order").unwrap()];
+        // Keep the source fixture small by slicing at declaration boundaries.
+        let headers = &collections[..collections.find("public type Map<").unwrap()];
         let iterator = &collections[collections.find("public type Iter<T>").unwrap()..];
         let algorithms = read("collections/algorithms.es");
-        let get = &algorithms[algorithms.find("    public flow get<").unwrap()
-            ..algorithms.find("    public flow at<").unwrap()];
+        let random_access = &algorithms[..algorithms.find("impl Array<T> {").unwrap()];
         let iteration = read("collections/iteration.es");
         let iteration = &iteration[..iteration.find("impl List<T>").unwrap()];
         let collections = format!(
-            "module std.collections;\n{}\n{iterator}\nimpl Array<T> {{\n{get}\n}}\n{}",
-            headers.strip_prefix("module std.collections;").unwrap(),
-            iteration.strip_prefix("module std.collections;").unwrap()
+            "{headers}\n{iterator}\n{}\n{}",
+            iteration.strip_prefix("module std.collections;").unwrap(),
+            random_access
+                .strip_prefix("module std.collections;")
+                .unwrap()
         );
+        let core = format!(
+            "{}\n{}",
+            read("core/mod.es"),
+            read("core/primitives.es")
+                .strip_prefix("module std.core;")
+                .unwrap()
+        );
+        let time = read("runtime/time/mod.es");
+        let time = &time[..time.find("impl Duration").unwrap()];
         let positions = read("text/positions.es");
         let len = &positions[positions.find("public flow len(").unwrap()
             ..positions.find("public flow is_ascii(").unwrap()];
         let assembly = read("text/assembly.es");
-        let join = &assembly[assembly.find("public flow join(").unwrap()
+        let join = &assembly[assembly.find("public flow concat(").unwrap()
             ..assembly.find("public flow repeat(").unwrap()];
         let errors = read("runtime/error/complete.es");
         let effects = read("effects/mod.es");
@@ -56,7 +67,9 @@ impl Fixture {
             .filter_map(|line| {
                 if line.starts_with("public import std.collections.") {
                     Some("public import std.collections.{Array, List, Iter};")
-                } else if line.starts_with("public import std.io.") {
+                } else if line.starts_with("public import std.io.")
+                    || line.starts_with("public import std.agent.")
+                {
                     None
                 } else {
                     Some(line)
@@ -66,12 +79,12 @@ impl Fixture {
             .join("\n");
         for (path, source) in [
             ("collections/mod.es", collections),
-            ("core/mod.es", read("core/mod.es")),
+            ("core/mod.es", core),
             ("option/mod.es", read("option/mod.es")),
             ("result/mod.es", read("result/mod.es")),
             ("runtime/limits/mod.es", read("runtime/limits/mod.es")),
             ("runtime/budget/mod.es", read("runtime/budget/mod.es")),
-            ("runtime/time/mod.es", read("runtime/time/mod.es")),
+            ("runtime/time/mod.es", time.into()),
             (
                 "effects/mod.es",
                 format!("module std.effects;\n{error_effect}"),

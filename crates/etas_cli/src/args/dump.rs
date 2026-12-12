@@ -13,6 +13,9 @@ pub struct DumpArgs {
 
 #[derive(Clone, Debug, Subcommand)]
 pub enum DumpCommand {
+    /// Show typed SSA before or after optional FIR optimizations.
+    #[cfg(feature = "abc")]
+    Fir(DumpFirArgs),
     #[cfg(feature = "cli-dump-ast")]
     Ast(DumpAstArgs),
     #[cfg(feature = "cli-dump-hir")]
@@ -79,4 +82,23 @@ pub struct DumpAirArgs {
 
     #[arg(long, value_name = "PATH")]
     pub output: Option<PathBuf>,
+}
+
+#[cfg(feature = "abc")]
+#[derive(Args, Clone, Debug)]
+pub struct DumpFirArgs {
+    #[command(flatten)]
+    pub optimization: OptimizationArgs,
+    #[arg(value_name = "INPUT")]
+    pub input: Vec<PathBuf>,
+    #[arg(long)]
+    pub all: bool,
+    #[arg(long)]
+    pub flow: Option<String>,
+    /// Show optimized FIR before target expansion.
+    #[arg(long)]
+    pub optimized: bool,
+    /// Number of ABC compiler workers.
+    #[arg(long, value_name = "N")]
+    pub jobs: Option<std::num::NonZeroUsize>,
 }
