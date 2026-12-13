@@ -43,6 +43,26 @@ receipt. For cross-machine distribution, transfer the JSON compile result's
 The manifest authenticates the module and its source map. Execution checks the
 format, entry ABI, service bindings and runtime policy independently.
 
+## Console programs
+
+An ABC process can use standard input, output and error when its runtime
+policy grants the console capability. Explicitly enable it for a trusted
+program that needs a terminal. Use a separate state directory for each
+application. Treat its persisted input and output as private application data.
+
+```sh
+printf '%s\n' '{"console":true}' > console.json
+etas compile -O2 --target abc -o conversation.abc .
+etas --quiet exec --backend abc --policy console.json conversation.abc
+```
+
+The console passes UTF-8 to the process. A line includes its terminating
+newline when present. Reading at EOF returns an empty string. The host
+flushes each write. Use human output with `--quiet` to show just the
+program's output. JSON reports share stdout with program output.
+An application using terminal events or PTY operations requires additional
+host services.
+
 ## Waiting and recovery
 
 ```sh
@@ -61,7 +81,8 @@ outcome before issuing a new operation. Starting a fresh run can repeat it.
 
 The first target supports single-module bundles, scalar and statically known
 aggregate layouts, a bounded UTF-8 argv packet, statically resolved handlers,
-local agents, direct structured child tasks and registered clock operations.
+local agents, direct structured child tasks, dynamic arrays, UTF-8 strings,
+non-escaping SDK iterator chains, and registered clock and console operations.
 The packet holds 1,024 bytes including a four-byte count and four-byte
 length per argument. The guest constructs the array. Dynamic scheduling,
 external providers without a registered ABI, and residual obligations

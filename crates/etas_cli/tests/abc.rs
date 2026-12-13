@@ -106,8 +106,48 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
     assert_eq!(artifact["status"], "Quiescent");
 
     if cfg!(feature = "cli-pkg") || std::env::var_os("ETAS_STD_DELIVERY_BINARY").is_some() {
+        unicode_iterator_chain(root);
         resume_timer(root);
     }
+}
+
+fn unicode_iterator_chain(root: &Path) {
+    fs::write(
+        root.join("text.es"),
+        r#"
+        import std.text.{chars, char_count, from_char, trim};
+        flow main(args: Array<string>) -> i32 {
+            let input = trim(args[0]);
+            let selected = chars(input).skip(1).take(3)
+                .filter(ch => ch != 'x').map(ch => from_char(ch)).collect();
+            let last = match selected.iter().last() { Some(s) => s, None() => "" };
+            if char_count(input) == 5 && chars(input).all(ch => !ch.is_whitespace())
+                && selected.len() == 2 && selected[0] == "中" && last == "🙂" {
+                return 42;
+            }
+            return 0;
+        }
+        "#,
+    )
+    .unwrap();
+    let input = "\u{3000}é中x🙂b\u{00a0}";
+    let reference = invoke(root, &["run", "text.es", "--args", input]);
+    let result = invoke(
+        root,
+        &[
+            "run",
+            "--backend",
+            "abc",
+            "--engine",
+            "interp",
+            "-O2",
+            "text.es",
+            "--args",
+            input,
+        ],
+    );
+    assert_eq!(reference["value"]["value"], "42");
+    assert_eq!(result["value"], reference["value"]);
 }
 
 fn resume_timer(root: &Path) {
