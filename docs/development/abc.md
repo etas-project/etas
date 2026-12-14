@@ -45,30 +45,26 @@ format, entry ABI, service bindings and runtime policy independently.
 
 ## Console programs
 
-For a trusted Console program, set `console` to allow access to standard
-streams and `retain_console_io` to consent to storing input and output.
-Both settings default to false. The CLI connects only the streams requested
-by verified Console bindings. Protect the state directory and its backups
-as private application data. Use a separate directory for each application.
+For a trusted Console program, grant access to standard streams with
+`console`. The CLI connects only the streams requested by verified Console
+bindings. Access to Console and Terminal is disabled by default.
 
 ```sh
-printf '%s\n' '{"console":true,"retain_console_io":true}' > console.json
+printf '%s\n' '{"console":true}' > console.json
 etas compile -O2 --target abc -o conversation.abc .
-etas --quiet exec --backend abc --data-dir conversation-state --policy console.json conversation.abc
+etas --quiet exec --backend abc --abc-report-out result.json --policy console.json conversation.abc
 ```
 
 The console passes UTF-8 to the process. A line includes its terminating
 newline when present. Reading at EOF returns an empty string. The host
 flushes each write. Use human output with `--quiet` to show just the
-program's output. JSON reports share stdout with program output.
-For a terminal session, set `terminal` and `retain_terminal_io` to true
-and connect both stdin and stdout to the same terminal. This separately
-authorizes the terminal provider and the retention of its I/O.
+program's output. Add `--abc-report-out PATH` to save the final execution
+result as JSON without mixing it into the program's output. This also works
+with `run`.
 
-The CLI keeps the host alive while a Console, Terminal or task channel program waits
-for input, a channel notification or a timer. The runtime wakes the guest
-when the operation completes. A new CLI process cannot reconnect the old
-process's standard streams or in-memory channel state.
+For a terminal session, grant `terminal` and connect stdin and stdout to
+the same terminal. The runtime keeps I/O in memory. The legacy policy fields
+`retain_console_io` and `retain_terminal_io` are accepted and ignored.
 
 ## Memory stores
 
@@ -168,33 +164,24 @@ Clipboard writes require an independent `"clipboard_write_text": true`
 grant. The SDK returns `Err(ClipboardError.Denied)` when this grant is
 absent. The grant provides no access to clipboard reads.
 
-## In-memory execution
+## Execution and migration
 
-Use `etas exec --backend abc --volatile app.abc` for short-lived computation
-that can be restarted from scratch. The same flag works with `run`. The ABC
-runtime keeps procedure state in memory and waits for local tasks to finish.
-This mode supports local agents, channels, in-memory Memory and the authorized
-clock. Host policy checks still apply. Console, Terminal, persistent Memory,
-filesystem, commands, clipboard, messaging and models require the default
-durable mode. Omit `--data-dir` when using `--volatile`. Volatile procedures
-cannot be resumed.
+Starting with the combined 0.34.0 SDK, ABC keeps procedure state in memory.
+The CLI waits for the program to finish, including while it waits for a
+timer, terminal input or a channel notification. The runtime wakes the
+guest when the operation completes.
 
-## Waiting and recovery
+`--data-dir` selects the SQLite Memory directory, which defaults to
+`.etas/abc-runtime` inside the workspace. Protect the directory as private
+application data. To require in-process Memory, use `--volatile` with
+`"memory_backend":"memory"` and omit `--data-dir`. All other host services
+still require their own policy grants.
 
-```sh
-etas --format json run --backend abc --data-dir state timer.es
-etas --format json resume --backend abc --data-dir state PROCEDURE_ID
-```
-
-A waiting procedure returns code 5, `status = Waiting`, a `procedure_id`
-and an optional `deadline_ns`. Resume the same ID from the same store when
-ready. The default store is `.etas/abc-runtime` inside the workspace.
-On Unix the runtime binds a control socket at `DATA_DIR/abc.sock`. For
-deeply nested workspaces use a short relative `--data-dir` on both commands
-so the socket address fits the operating system's path limit.
-`--policy PATH` supplies the host policy for this invocation. A changed policy
-can deny a resumption. When `in_doubt` is true, reconcile the external
-outcome before issuing a new operation. Starting a fresh run can repeat it.
+Recompile older bundles for the new runtime. A new process cannot reconnect
+to a previous procedure. The CLI reports `EABC_RESUME` for
+`resume --backend abc`. Use the matching older SDK to finish any pending
+procedures before upgrading. Check the outcome of external operations
+before restarting a program that may have already performed them.
 
 ## Current target
 

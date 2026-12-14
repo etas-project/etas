@@ -18,17 +18,19 @@ pub struct Runtime {
     #[arg(long, value_enum, requires = "backend")]
     pub engine: Option<Engine>,
 
-    /// Persistent procedure store (default WORKSPACE/.etas/abc-runtime).
+    /// Directory for SQLite Memory (default WORKSPACE/.etas/abc-runtime).
     #[arg(long, value_name = "PATH", requires = "backend")]
     pub data_dir: Option<PathBuf>,
 
-    /// Execute in memory without a procedure journal or recovery.
+    /// Require in-memory Memory. All ABC procedures now run in memory.
     #[arg(long, requires = "backend", conflicts_with = "data_dir")]
     pub volatile: bool,
 
-    /// Host policy for this ABC execution or resumption.
-    /// Console access requires both "console": true and "retain_console_io": true.
-    /// Input and output may be persisted in the procedure store.
+    /// Write the final ABC execution result to a JSON file, even with --quiet.
+    #[arg(long, value_name = "PATH", requires = "backend")]
+    pub abc_report_out: Option<PathBuf>,
+
+    /// Host policy for ABC. Console and Terminal require explicit grants.
     #[arg(long, value_name = "PATH", requires = "backend")]
     pub policy: Option<PathBuf>,
 }

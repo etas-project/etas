@@ -1,8 +1,11 @@
 //! Explicit ABC target. The input must retain checked bodies and evidence.
 //! This path does not read or write interpreter application images.
-use super::{DriverOptions, LoadProjectRequest, application, compile_runnable_project_with_loaded};
+use super::{
+    DriverError, DriverOptions, LoadProjectRequest, SourceDependencyMode, StdLinkage, application,
+    compile_loaded_run, frontend_session, load_project, record_pipeline_profile,
+};
 pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product};
-use etas_frontend::{ExecutionTarget, SnapshotDetailLevel};
+use etas_frontend::{CheckedProject, ExecutionTarget, ProjectOutput, SnapshotDetailLevel};
 use etas_optimizing::{
     self as compiler, CompileRequest, TargetProfile,
     runtime::{self, RuntimeCatalog},
@@ -22,19 +25,53 @@ pub struct Settings {
     pub policy: Option<PathBuf>,
 }
 
-pub fn compile(
+fn check_entry(
+    options: &DriverOptions,
+    mut request: LoadProjectRequest,
+) -> Result<ProjectOutput, DriverError> {
+    request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
+    let loaded = load_project(options, request)?;
+    // Dependency overlays can require another revision. Preserve incremental
+    // checks for those projects and for any session with disk cache access.
+    if !matches!(
+        super::session_options(options)?.cache,
+        etas_frontend::FrontendCacheConfig::MemoryOnly
+    ) || loaded
+        .package_environment
+        .as_ref()
+        .is_some_and(|env| !env.dependencies.is_empty())
+    {
+        return Ok(compile_loaded_run(
+            options,
+            loaded,
+            SnapshotDetailLevel::None,
+            StdLinkage::Executable,
+        )?
+        .response
+        .output);
+    }
+    let session = frontend_session(options)?;
+    let _span = options.profile.span_with_attrs(
+        "frontend.check",
+        "frontend",
+        std::collections::BTreeMap::from([("phase".to_owned(), "metadata".to_owned())]),
+    );
+    let response = session
+        .check_entry_once(loaded.loaded.input, options.profile.is_enabled())
+        .map_err(|error| DriverError::FrontendSession(format!("{error:?}")))?;
+    record_pipeline_profile(options, &response);
+    options.profile.counter("runtime_overlay.iterations", 0);
+    Ok(response.output)
+}
+
+// Only the checked revision crosses into lowering. Parsed sources, body
+// artifacts and the other frontend outputs can be released immediately.
+fn checked_input(
     options: &DriverOptions,
     request: LoadProjectRequest,
-    emit: Emit,
-    jobs: NonZeroUsize,
-) -> Result<Compilation, Vec<Diagnostic>> {
-    let mut options = options.clone();
-    options.execution_target = ExecutionTarget::Abc;
-    options.residual_target = Some(Default::default());
-    options.method_layout_format = None;
-    let input = compile_runnable_project_with_loaded(&options, request, SnapshotDetailLevel::Full)
+) -> Result<CheckedProject, Vec<Diagnostic>> {
+    let output = check_entry(options, request)
         .map_err(|e| vec![Diagnostic::new("EABC_INPUT", e.to_string())])?;
-    let output = input.response.output;
     let errors: Vec<_> = output
         .diagnostics
         .iter()
@@ -55,12 +92,27 @@ pub fn compile(
     if !errors.is_empty() {
         return Err(errors);
     }
-    let checked = output
+    output
         .checked
-        .as_ref()
-        .ok_or_else(|| vec![Diagnostic::new("EABC_INPUT", "expected full checked HIR")])?;
+        .ok_or_else(|| vec![Diagnostic::new("EABC_INPUT", "expected full checked HIR")])
+}
+
+pub fn compile(
+    mut options: DriverOptions,
+    request: LoadProjectRequest,
+    emit: Emit,
+    jobs: NonZeroUsize,
+) -> Result<Compilation, Vec<Diagnostic>> {
+    options.execution_target = ExecutionTarget::Abc;
+    options.residual_target = Some(Default::default());
+    options.method_layout_format = None;
+    let checked = checked_input(&options, request)?;
     let target = TargetProfile::default();
     let _span = options.profile.span("optimizing.compile", "compiler");
+    let session = super::session_options(&options);
+    // The driver retains the SDK restoration caches. Lowering only needs
+    // the resolved project and the cache configuration.
+    drop(options);
     let req = CompileRequest {
         checked,
         target: &target,
@@ -69,7 +121,7 @@ pub fn compile(
         jobs,
         control: None,
     };
-    if let Ok(session) = super::session_options(&options)
+    if let Ok(session) = session
         && let etas_frontend::FrontendCacheConfig::Disk { root, access, .. } = session.cache
         && (access.can_write() || root.join("optimizing/v1/cache.sqlite").is_file())
         && let Some(secret) = cache_integrity_key(access.can_write())
@@ -93,11 +145,7 @@ pub struct Application {
     bindings: runtime::HostBindings,
 }
 pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
-    let program = bundle.link()?;
-    let mut bindings = runtime::HostBindings::default();
-    for effect in &bundle.manifest.bindings {
-        bindings.declare(&effect.interface, &effect.operation, &effect.binding)?;
-    }
+    let (program, bindings) = bundle.link_application()?;
     Ok(Application { program, bindings })
 }
 pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
@@ -113,18 +161,6 @@ pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Ex
         settings.engine,
     )
 }
-pub fn resume(id: &str, settings: &Settings) -> Result<Execution, String> {
-    if settings.volatile {
-        return Err("--volatile cannot resume a persisted procedure".into());
-    }
-    let id = runtime::procedure_id(id)?;
-    runtime::HostPolicy::load(settings.policy.as_deref())?.resume(
-        &settings.dir,
-        id,
-        settings.engine,
-    )
-}
-
 fn sidecar(path: &Path, extension: &str) -> PathBuf {
     let mut p = path.as_os_str().to_owned();
     p.push(extension);

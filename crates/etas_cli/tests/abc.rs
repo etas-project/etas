@@ -109,7 +109,7 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
     if cfg!(feature = "cli-pkg") || std::env::var_os("ETAS_STD_DELIVERY_BINARY").is_some() {
         unicode_iterator_chain(root);
         bounded_channel_signal(root);
-        resume_timer(root);
+        wait_for_timer(root);
         console_dialogue(root);
         memory_store(root);
         filesystem_region(root);
@@ -341,7 +341,7 @@ fn unicode_iterator_chain(root: &Path) {
     assert_eq!(result["value"], reference["value"]);
 }
 
-fn resume_timer(root: &Path) {
+fn wait_for_timer(root: &Path) {
     fs::write(
         root.join("timer.es"),
         r#"
@@ -353,7 +353,7 @@ fn resume_timer(root: &Path) {
     "#,
     )
     .unwrap();
-    let pending = expect_exit(
+    let completed = invoke(
         root,
         &[
             "run",
@@ -364,32 +364,20 @@ fn resume_timer(root: &Path) {
             "--data-dir",
             "timer",
             "--profile-out",
-            "pending.json",
+            "timer.json",
+            "--abc-report-out",
+            "execution.json",
             "timer.es",
         ],
-        5,
     );
-    assert_eq!(pending["status"], "Waiting");
     let profile: Value =
-        serde_json::from_slice(&fs::read(root.join("pending.json")).unwrap()).unwrap();
-    assert_eq!(profile["status"], "waiting");
-    assert!(pending["deadline_ns"].is_number());
-    fs::remove_file(root.join("timer.es")).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(2050));
-    let completed = invoke(
-        root,
-        &[
-            "resume",
-            "--backend",
-            "abc",
-            "--engine",
-            "interp",
-            "--data-dir",
-            "timer",
-            pending["procedure_id"].as_str().unwrap(),
-        ],
-    );
-    assert_eq!(completed["procedure_id"], pending["procedure_id"]);
+        serde_json::from_slice(&fs::read(root.join("timer.json")).unwrap()).unwrap();
+    let report: Value =
+        serde_json::from_slice(&fs::read(root.join("execution.json")).unwrap()).unwrap();
+    assert_eq!(profile["status"], "ok");
+    assert_eq!(report["procedure_id"], completed["procedure_id"]);
+    assert_eq!(report["status"], "Quiescent");
+    assert_eq!(report["model_calls"], 0);
     assert_eq!(completed["result"], 42);
 }
 

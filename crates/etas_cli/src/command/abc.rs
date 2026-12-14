@@ -1,5 +1,4 @@
-//! The ABC backend is explicit. Execution and resumption use the persisted
-//! bundle/procedure and never open a frontend session.
+//! ABC execution links the verified bundle without opening a frontend session.
 use crate::{
     args::{
         ResumeArgs,
@@ -137,7 +136,17 @@ impl Output<'_> {
         })
     }
 
-    fn execution(&mut self, execution: Execution) -> Result<CliExit, CliError> {
+    fn execution(&mut self, execution: Execution, runtime: &Runtime) -> Result<CliExit, CliError> {
+        if let Some(path) = &runtime.abc_report_out {
+            let parent = path
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .unwrap_or_else(|| std::path::Path::new("."));
+            let mut file = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+            serde_json::to_writer(&mut file, &execution)
+                .map_err(|e| CliError::RuntimeState(e.to_string()))?;
+            file.persist(path).map_err(|e| io(e.error))?;
+        }
         let exit = match execution.status.as_str() {
             "Quiescent"
                 if execution.result.is_some()
@@ -210,7 +219,7 @@ impl Output<'_> {
                     "execute",
                     abc::run(&program, &args.runtime.program_args, &runtime),
                 )?;
-                return self.execution(execution);
+                return self.execution(execution, &args.abc);
             }
             Request::Resume(args) => {
                 reject_interpreter_options!(
@@ -225,10 +234,10 @@ impl Output<'_> {
                     max_call_depth,
                     max_tool_rounds,
                 );
-                let runtime = settings(self.global, &args.abc)?;
-                let execution =
-                    self.runtime_result("resume", abc::resume(&args.checkpoint_id, &runtime))?;
-                return self.execution(execution);
+                self.phase = "resume";
+                return Err(CliError::RuntimeState(
+                    "ABC procedures now finish in the originating process. To resume a legacy procedure, use the SDK that created it and its original --data-dir.".into(),
+                ));
             }
             Request::Dump(args) => CompilerInput {
                 paths: &args.input,
@@ -279,7 +288,7 @@ impl Output<'_> {
             source_dependency_mode: SourceDependencyMode::MetadataOnly,
         };
         let compiled = match abc::compile(
-            &options,
+            options,
             project,
             input.emit,
             input.jobs.unwrap_or(NonZeroUsize::MIN),
@@ -358,7 +367,7 @@ impl Output<'_> {
                     "execute",
                     abc::run(&program, &args.runtime.program_args, &runtime),
                 )?;
-                return self.execution(execution);
+                return self.execution(execution, &args.abc);
             }
             _ => {
                 return Err(CliError::FrontendSession(
