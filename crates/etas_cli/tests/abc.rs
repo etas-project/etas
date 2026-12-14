@@ -7,7 +7,7 @@ fn invoke(root: &Path, args: &[&str]) -> Value {
     expect_exit(root, args, 0)
 }
 
-fn expect_exit(root: &Path, args: &[&str], code: i32) -> Value {
+fn command(root: &Path) -> Command {
     let (binary, provider) = if let Some(binary) = std::env::var_os("ETAS_STD_DELIVERY_BINARY") {
         (std::path::PathBuf::from(binary), "artifact")
     } else if cfg!(feature = "cli-pkg") {
@@ -32,16 +32,17 @@ fn expect_exit(root: &Path, args: &[&str], code: i32) -> Value {
     } else {
         (env!("CARGO_BIN_EXE_etas").into(), "legacy")
     };
-    let output = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .env("XDG_STATE_HOME", root.join("xdg"))
         .current_dir(root)
-        .args([
-            "--no-config",
-            "--std-provider",
-            provider,
-            "--format",
-            "json",
-        ])
+        .args(["--no-config", "--std-provider", provider]);
+    command
+}
+
+fn expect_exit(root: &Path, args: &[&str], code: i32) -> Value {
+    let output = command(root)
+        .args(["--format", "json"])
         .args(args)
         .output()
         .unwrap();
@@ -107,8 +108,198 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
 
     if cfg!(feature = "cli-pkg") || std::env::var_os("ETAS_STD_DELIVERY_BINARY").is_some() {
         unicode_iterator_chain(root);
+        bounded_channel_signal(root);
         resume_timer(root);
+        console_dialogue(root);
+        memory_store(root);
+        filesystem_region(root);
     }
+}
+
+fn filesystem_region(root: &Path) {
+    fs::create_dir(root.join("project")).unwrap();
+    fs::write(
+        root.join("sample.es"),
+        r#"
+        module sample;
+        type Project = { marker: unit };
+        impl Project ~ std.fs.Region {}
+        flow main(args: Array<string>) -> i32 {
+            let root = std.fs.root<Project>();
+            let path = std.fs.path<Project>("report.txt").unwrap();
+            std.fs.write_bytes(path, "draft".utf8);
+            std.fs.atomic_replace(path, "final".utf8);
+            let stat = std.fs.stat(path);
+            let bytes = std.fs.read_bytes(path);
+            let files = std.fs.list(root);
+            if stat.is_file && stat.len == 5 && bytes == "final".utf8 && files.len() == 1 {
+                return 42;
+            }
+            return 0;
+        }
+        "#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("files.json"),
+        r#"{
+            "dirs":{"sample.Project":"./project"},
+            "writable":["sample.Project"],
+            "namespace":["sample.Project"]
+        }"#,
+    )
+    .unwrap();
+    let result = invoke(
+        root,
+        &[
+            "run",
+            "--backend",
+            "abc",
+            "--engine",
+            "interp",
+            "--data-dir",
+            "files",
+            "--policy",
+            "files.json",
+            "sample.es",
+        ],
+    );
+    assert_eq!(result["result"], 42);
+    assert_eq!(fs::read(root.join("project/report.txt")).unwrap(), b"final");
+}
+
+fn memory_store(root: &Path) {
+    fs::write(
+        root.join("memory.es"),
+        r#"
+        type Session = { id: string, messages: Array<string>, label: string, active: bool };
+        alias Schema = MemoryRegion<{ Selected: Store<string, Session> }>;
+        let Data = std.memory.region<Schema>(stable_id = "abc-test", store = "sessions");
+        flow main(args: Array<string>) -> i32 {
+            let first = Session { id="one", messages=["a", "b"], label="first", active=true };
+            let next = Session { id="two", messages=["recent"], label="second", active=false };
+            Data.Selected.insert("workspace", first);
+            let before = Data.Selected.get("workspace");
+            Data.Selected.put("workspace", next);
+            let after = Data.Selected.get("workspace");
+            if before == Some(first) && after == Some(next) { return 42; }
+            return 0;
+        }
+        "#,
+    )
+    .unwrap();
+    fs::write(root.join("memory.json"), r#"{"memory_backend":"sqlite"}"#).unwrap();
+    let result = invoke(
+        root,
+        &[
+            "run",
+            "--backend",
+            "abc",
+            "--engine",
+            "interp",
+            "--data-dir",
+            "storage",
+            "--policy",
+            "memory.json",
+            "memory.es",
+        ],
+    );
+    assert_eq!(result["result"], 42);
+    assert!(root.join("storage/etas-memory.sqlite3").is_file());
+}
+
+fn console_dialogue(root: &Path) {
+    fs::write(
+        root.join("dialogue.es"),
+        r#"
+        import std.io.{print, read_line};
+        flow main(args: Array<string>) -> i32 {
+            print("> ");
+            let line = read_line();
+            print(line);
+            return 0;
+        }
+        "#,
+    )
+    .unwrap();
+    fs::write(root.join("input"), "你好\n").unwrap();
+    fs::write(
+        root.join("console.json"),
+        r#"{"console":true,"retain_console_io":true,"clock":false}"#,
+    )
+    .unwrap();
+    let output = command(root)
+        .args([
+            "--quiet",
+            "run",
+            "--backend",
+            "abc",
+            "--engine",
+            "interp",
+            "--data-dir",
+            "dialogue",
+            "--policy",
+            "console.json",
+            "dialogue.es",
+        ])
+        .stdin(fs::File::open(root.join("input")).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, "> 你好\n".as_bytes());
+}
+
+fn bounded_channel_signal(root: &Path) {
+    fs::write(
+        root.join("signal.es"),
+        r#"
+        import std.task.{run,start,await,Scheduler};
+        import std.task.channel.{Channel,ChannelOps,Sender,Receiver};
+        type Signal = { owner: Scheduler, tx: Sender<unit>, rx: Receiver<unit> };
+        impl Signal {
+            public flow new(owner: Scheduler) -> Signal {
+                let channels: ![ChannelOps => []] = Channel.handlers(owner);
+                let (tx,rx) = handle { Channel.bounded<unit>(1).unwrap() } with channels;
+                return Signal { owner, tx, rx };
+            }
+            public flow notify(self) -> unit {
+                let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+                let sent = handle { self.tx.try_send(()) } with channels;
+            }
+            public flow wait(self) -> unit {
+                let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+                handle { self.rx.recv().unwrap().unwrap() } with channels
+            }
+        }
+        flow main(args: Array<string>) -> i32 {
+            return run((owner: Scheduler) => {
+                let ready = Signal.new(owner);
+                let child = start(() => { ready.notify(); return 42; });
+                ready.wait();
+                return await(child);
+            });
+        }
+        "#,
+    )
+    .unwrap();
+    let result = invoke(
+        root,
+        &[
+            "run",
+            "--backend",
+            "abc",
+            "--engine",
+            "interp",
+            "-O2",
+            "signal.es",
+        ],
+    );
+    assert_eq!(result["result"], 42);
+    assert_eq!(result["status"], "Quiescent");
 }
 
 fn unicode_iterator_chain(root: &Path) {

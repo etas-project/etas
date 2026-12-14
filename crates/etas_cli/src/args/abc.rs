@@ -23,6 +23,8 @@ pub struct Runtime {
     pub data_dir: Option<PathBuf>,
 
     /// Host policy for this ABC execution or resumption.
+    /// Console access requires both "console": true and "retain_console_io": true.
+    /// Input and output may be persisted in the procedure store.
     #[arg(long, value_name = "PATH", requires = "backend")]
     pub policy: Option<PathBuf>,
 }

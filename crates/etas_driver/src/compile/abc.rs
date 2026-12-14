@@ -87,28 +87,37 @@ pub fn compile(
 fn display(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn runtime(settings: &Settings) -> Result<runtime::Runtime, String> {
-    let policy = runtime::Policy::load(settings.policy.as_deref()).map_err(display)?;
-    let config = runtime::Config {
-        policy,
-        ..Default::default()
-    };
-    runtime::Runtime::open(&settings.dir, config).map_err(display)
+pub struct Application {
+    program: runtime::Program,
+    bindings: runtime::HostBindings,
 }
-pub fn link(bundle: &AbcBundle) -> Result<runtime::Program, String> {
+pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
     bundle.validate(&TargetProfile::default(), &RuntimeCatalog)?;
-    runtime::link(&bundle.root)
+    let mut bindings = runtime::HostBindings::default();
+    for effect in &bundle.manifest.bindings {
+        bindings.declare(&effect.interface, &effect.operation, &effect.binding)?;
+    }
+    Ok(Application {
+        program: runtime::link(&bundle.root)?,
+        bindings,
+    })
 }
-pub fn run(
-    program: &runtime::Program,
-    args: &[String],
-    settings: &Settings,
-) -> Result<Execution, String> {
-    runtime::execute(&runtime(settings)?, program, args, settings.engine)
+pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
+    runtime::HostPolicy::load(settings.policy.as_deref())?.run(
+        &settings.dir,
+        &app.program,
+        &app.bindings,
+        args,
+        settings.engine,
+    )
 }
 pub fn resume(id: &str, settings: &Settings) -> Result<Execution, String> {
     let id = runtime::procedure_id(id)?;
-    runtime::resume(&runtime(settings)?, id, settings.engine)
+    runtime::HostPolicy::load(settings.policy.as_deref())?.resume(
+        &settings.dir,
+        id,
+        settings.engine,
+    )
 }
 
 fn sidecar(path: &Path, extension: &str) -> PathBuf {
@@ -153,7 +162,7 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     Ok(hash.to_hex().to_string())
 }
 
-pub fn load(path: &Path, expected: Option<&str>) -> Result<runtime::Program, String> {
+pub fn load(path: &Path, expected: Option<&str>) -> Result<Application, String> {
     let manifest = fs::read(sidecar(path, ".manifest.json")).map_err(display)?;
     let hash = digest(&manifest);
     match expected {
