@@ -106,6 +106,7 @@ pub fn compile(
     options.execution_target = ExecutionTarget::Abc;
     options.residual_target = Some(Default::default());
     options.method_layout_format = None;
+    options.std_provider.prepare_for_abc();
     let checked = checked_input(&options, request)?;
     let target = TargetProfile::default();
     let _span = options.profile.span("optimizing.compile", "compiler");

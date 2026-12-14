@@ -84,9 +84,9 @@ pub struct CompileRunnableProjectResponse {
     pub response: CheckResponse,
 }
 
-pub mod application;
 #[cfg(feature = "abc")]
 pub mod abc;
+pub mod application;
 mod entry;
 pub use entry::{RunnableEntry, load_installed_runnable_entry, load_runnable_entry};
 
@@ -697,13 +697,17 @@ fn record_pipeline_profile(options: &DriverOptions, response: &CheckResponse) {
             );
         }
     }
+    // A successful one-shot check releases the ASTs before SDK linking.
+    let parsed_count = if response.output.parsed_sources.is_empty()
+        && let Some(checked) = &response.output.checked
+    {
+        checked.sources.sources.len()
+    } else {
+        response.output.parsed_sources.len()
+    };
     options.profile.counter(
         "frontend.parsed_source_files",
-        response
-            .output
-            .parsed_sources
-            .len()
-            .saturating_sub(response.output.reused_parsed_sources) as u64,
+        parsed_count.saturating_sub(response.output.reused_parsed_sources) as u64,
     );
     options.profile.counter(
         "frontend.reused_parsed_sources",

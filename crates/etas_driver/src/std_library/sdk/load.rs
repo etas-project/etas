@@ -21,12 +21,56 @@ pub struct LoadedStdSdk {
     pub manifest: StdSdkManifest,
     public: Arc<OnceLock<Result<etas_package_metadata::PackageMetadata, String>>>,
     image: Arc<OnceLock<Result<LibraryHirImage, String>>>,
+    // Separate from image(): these inputs can only be passed to the frontend
+    // for a fresh proof, never published as installed checked facts.
+    recheck_input: Option<Arc<LibraryHirImage>>,
     pub(crate) object_index:
         Arc<OnceLock<Result<Arc<etas_frontend::library_hir::objects::LibraryObjectIndex>, String>>>,
     pub(crate) prepared_queries: Option<super::PreparedStdQueries>,
 }
 
 impl LoadedStdSdk {
+    #[cfg(feature = "abc")]
+    pub(crate) fn release_recomputed_analysis(&mut self) {
+        // A manifest with prepared queries goes through load_sdk's receipt
+        // check. Older SDKs may have an independently trusted analysis.
+        if self.prepared_queries.is_some()
+            || (self.manifest.effect_analysis_hash.is_some()
+                && self.manifest.prepared_queries_hash.is_none())
+        {
+            return;
+        }
+        // The provider already validated the complete image and built its
+        // query registry. Leave any image shared with another client intact.
+        let Some(cache) = Arc::get_mut(&mut self.image) else {
+            return;
+        };
+        if !matches!(cache.get(), Some(Ok(_))) {
+            return;
+        }
+        let mut image = cache
+            .take()
+            .and_then(Result::ok)
+            .expect("validated SDK image");
+        image.effects = Arc::default();
+        image.effect_registry = Arc::default();
+        image.concurrency = Arc::default();
+        image.cpu_parallel = Arc::default();
+        image.kernels = Arc::default();
+        image.semantic_dependencies = Arc::default();
+        self.recheck_input = Some(Arc::new(image));
+    }
+
+    pub(crate) fn image_for_restore(
+        &self,
+        installed: bool,
+    ) -> Result<LibraryHirImage, DriverError> {
+        if !installed && let Some(input) = &self.recheck_input {
+            return Ok(input.as_ref().clone());
+        }
+        self.image().cloned()
+    }
+
     pub fn image(&self) -> Result<&LibraryHirImage, DriverError> {
         self.image
             .get_or_init(|| self.read_image().map_err(|e| e.to_string()))
@@ -206,6 +250,7 @@ pub(super) fn load_sdk(
             manifest,
             public: Arc::default(),
             image: Arc::default(),
+            recheck_input: None,
             object_index: Arc::default(),
             prepared_queries: Some(queries),
         });
@@ -293,6 +338,7 @@ pub(super) fn load_sdk(
         manifest: manifest.clone(),
         public: Arc::default(),
         image: Arc::default(),
+        recheck_input: None,
         object_index: Arc::default(),
         prepared_queries: None,
     };

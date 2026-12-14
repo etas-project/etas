@@ -73,7 +73,9 @@ impl ArtifactStdProvider {
                 };
                 let image = {
                     let _decode = profile.span("std.decode_executable_image", "std");
-                    self.sdk.image().map_err(|error| error.to_string())?.clone()
+                    self.sdk
+                        .image_for_restore(analysis.is_some())
+                        .map_err(|error| error.to_string())?
                 };
                 let program = match analysis {
                     Some(payload) => image.into_checked_from_installed_analysis(
@@ -202,6 +204,16 @@ impl ArtifactStdProvider {
 }
 
 impl StdProvider {
+    #[cfg(feature = "abc")]
+    pub(crate) fn prepare_for_abc(&mut self) {
+        if let Self::Artifact(provider) = self
+            && let Some(provider) = Arc::get_mut(provider)
+            && provider.library.get().is_none()
+        {
+            provider.sdk.release_recomputed_analysis();
+        }
+    }
+
     pub(crate) fn lock_identity(&self) -> etas_package::StdLockIdentity {
         match self {
             Self::Legacy | Self::SourceBootstrap(_) => etas_package::StdLockIdentity::legacy(),
