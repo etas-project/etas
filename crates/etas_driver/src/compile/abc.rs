@@ -93,15 +93,12 @@ pub struct Application {
     bindings: runtime::HostBindings,
 }
 pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
-    bundle.validate(&TargetProfile::default(), &RuntimeCatalog)?;
+    let program = bundle.link()?;
     let mut bindings = runtime::HostBindings::default();
     for effect in &bundle.manifest.bindings {
         bindings.declare(&effect.interface, &effect.operation, &effect.binding)?;
     }
-    Ok(Application {
-        program: runtime::link(&bundle.root)?,
-        bindings,
-    })
+    Ok(Application { program, bindings })
 }
 pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
     let policy = runtime::HostPolicy::load(settings.policy.as_deref())?;
