@@ -17,6 +17,7 @@ use std::{
 
 pub struct Settings {
     pub dir: PathBuf,
+    pub volatile: bool,
     pub engine: Engine,
     pub policy: Option<PathBuf>,
 }
@@ -103,7 +104,11 @@ pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
     })
 }
 pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
-    runtime::HostPolicy::load(settings.policy.as_deref())?.run(
+    let policy = runtime::HostPolicy::load(settings.policy.as_deref())?;
+    if settings.volatile {
+        return policy.run_volatile(&app.program, &app.bindings, args, settings.engine);
+    }
+    policy.run(
         &settings.dir,
         &app.program,
         &app.bindings,
@@ -112,6 +117,9 @@ pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Ex
     )
 }
 pub fn resume(id: &str, settings: &Settings) -> Result<Execution, String> {
+    if settings.volatile {
+        return Err("--volatile cannot resume a persisted procedure".into());
+    }
     let id = runtime::procedure_id(id)?;
     runtime::HostPolicy::load(settings.policy.as_deref())?.resume(
         &settings.dir,

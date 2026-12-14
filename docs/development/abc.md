@@ -168,6 +168,17 @@ Clipboard writes require an independent `"clipboard_write_text": true`
 grant. The SDK returns `Err(ClipboardError.Denied)` when this grant is
 absent. The grant provides no access to clipboard reads.
 
+## In-memory execution
+
+Use `etas exec --backend abc --volatile app.abc` for short-lived computation
+that can be restarted from scratch. The same flag works with `run`. The ABC
+runtime keeps procedure state in memory and waits for local tasks to finish.
+This mode supports local agents, channels, in-memory Memory and the authorized
+clock. Host policy checks still apply. Console, Terminal, persistent Memory,
+filesystem, commands, clipboard, messaging and models require the default
+durable mode. Omit `--data-dir` when using `--volatile`. Volatile procedures
+cannot be resumed.
+
 ## Waiting and recovery
 
 ```sh

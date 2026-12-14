@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "etas_cli"
-version = "0.33.0"
+version = "0.33.1"
 dependencies = [
  "clap",
  "etas_core",

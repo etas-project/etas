@@ -22,6 +22,10 @@ pub struct Runtime {
     #[arg(long, value_name = "PATH", requires = "backend")]
     pub data_dir: Option<PathBuf>,
 
+    /// Execute in memory without a procedure journal or recovery.
+    #[arg(long, requires = "backend", conflicts_with = "data_dir")]
+    pub volatile: bool,
+
     /// Host policy for this ABC execution or resumption.
     /// Console access requires both "console": true and "retain_console_io": true.
     /// Input and output may be persisted in the procedure store.

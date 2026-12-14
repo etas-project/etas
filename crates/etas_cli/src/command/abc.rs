@@ -36,6 +36,7 @@ fn settings(global: &GlobalOptions, runtime: &Runtime) -> Result<Settings, CliEr
     };
     Ok(Settings {
         dir,
+        volatile: runtime.volatile,
         engine: match runtime.engine.unwrap_or(Engine::Auto) {
             Engine::Interp => abc::Engine::Interp,
             Engine::Auto => abc::Engine::Auto,
