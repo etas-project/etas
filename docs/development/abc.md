@@ -144,7 +144,7 @@ process in that session. On shutdown the host stops remaining children.
 
 ## Models and clipboard
 
-The `model` policy authorizes a single model name at an OpenAI-compatible
+The `model` policy provides the default model at an OpenAI-compatible
 Chat Completions endpoint. Each step makes one model request. The default
 controller runs declared tools in the guest and submits the results in the
 next step. Text and typed JSON outputs are supported. For a
@@ -166,6 +166,31 @@ For a server that requires a bearer token, set `model.api_key_env` to the
 name of its environment variable. The guest cannot select the endpoint
 or credential source. Without a model policy, the program can start and
 use other features, and any inference request is denied.
+
+With the ABC compiler and host 0.5.8, add `models` to authorize other
+OpenAI-compatible endpoints for the same process. Each entry uses its own
+environment variable, network policy and output limit. For example, this
+policy sends `model = "review"` to the second endpoint.
+
+```json
+{
+  "model": {
+    "name": "writer", "allowed_models": ["writer", "summary"],
+    "base_url": "https://one.example/v1", "api_key_env": "WRITER_KEY"
+  },
+  "models": [
+    { "name": "review", "base_url": "https://two.example/v1", "api_key_env": "REVIEW_KEY" }
+  ]
+}
+```
+
+Each entry grants its `name` alone or the IDs in its `allowed_models` list,
+which must include that name. IDs must be unique across the entire policy.
+An inference uses the explicit model ID, the method's `@model`, the agent's
+`@model`, or the default, in that order. Each task retains its selection
+across tool rounds. A policy with only `models` has no implicit default.
+The original single `model` configuration without `allowed_models` keeps
+its model lock. Unlisted IDs fail before any HTTP request.
 
 The top-level `max_tool_rounds` controls the default controller's tool
 rounds per inference. It defaults to 8 and accepts 1 through 4096.
