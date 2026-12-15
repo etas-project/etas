@@ -79,9 +79,14 @@ printf '%s\n' '{"memory_backend":"sqlite"}' > storage.json
 etas exec --backend abc --data-dir app-state --policy storage.json app.abc
 ```
 
-The ABC store uses string keys and a fingerprint of the checked key and value
-layouts. Its encoded values are specific to ABC. Use a fresh database when
-switching from an interpreter application.
+New ABC artifacts use the same `std.memory` methods, schema fingerprints and
+codecs as the interpreter. Both backends can read a shared SQLite store when
+the stable region, path, types and codec versions match. Pure codec calls
+do not require a storage backend.
+
+Artifacts using `etas.memory.v1.*` retain their original format. There is no
+automatic migration. Back up existing ABC databases and use a matching older
+artifact to export the data before importing it into a fresh directory.
 
 ## Filesystem regions
 
@@ -140,12 +145,14 @@ process in that session. On shutdown the host stops remaining children.
 ## Models and clipboard
 
 The `model` policy authorizes a single model name at an OpenAI-compatible
-Chat Completions endpoint. Each inference makes one attempt. Text and
-typed JSON outputs are supported. This path does not run tools. For a
+Chat Completions endpoint. Each step makes one model request. The default
+controller runs declared tools in the guest and submits the results in the
+next step. Text and typed JSON outputs are supported. For a
 local test server, the policy can explicitly permit private addresses.
 
 ```json
 {
+  "max_tool_rounds": 12,
   "model": {
     "base_url": "http://127.0.0.1:8080/v1",
     "name": "mock",
@@ -159,6 +166,20 @@ For a server that requires a bearer token, set `model.api_key_env` to the
 name of its environment variable. The guest cannot select the endpoint
 or credential source. Without a model policy, the program can start and
 use other features, and any inference request is denied.
+
+The top-level `max_tool_rounds` controls the default controller's tool
+rounds per inference. It defaults to 8 and accepts 1 through 4096.
+`etas run --backend abc` and `etas exec --backend abc` accept
+`--max-tool-rounds N` to override that policy value. A round can contain
+multiple calls. The final request after the last allowed round keeps the
+conversation history and offers no new tools. A custom `Agentic.step`
+handler controls its own loop. Tools remain subject to separate grants
+for any files, commands or other services they use.
+
+The optional top-level `current_session` string supplies the implicit
+session identifier for `Message.new` and `std.agent.session.current_session()`.
+Message construction requires the clock grant. Without an implicit session,
+new messages have `session = None`.
 
 Clipboard writes require an independent `"clipboard_write_text": true`
 grant. The SDK returns `Err(ClipboardError.Denied)` when this grant is

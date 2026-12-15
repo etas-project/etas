@@ -23,6 +23,7 @@ pub struct Settings {
     pub volatile: bool,
     pub engine: Engine,
     pub policy: Option<PathBuf>,
+    pub max_tool_rounds: Option<u32>,
 }
 
 fn check_entry(
@@ -150,7 +151,10 @@ pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
     Ok(Application { program, bindings })
 }
 pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
-    let policy = runtime::HostPolicy::load(settings.policy.as_deref())?;
+    let mut policy = runtime::HostPolicy::load(settings.policy.as_deref())?;
+    if let Some(rounds) = settings.max_tool_rounds {
+        policy = policy.with_max_tool_rounds(rounds);
+    }
     if settings.volatile {
         return policy.run_volatile(&app.program, &app.bindings, args, settings.engine);
     }

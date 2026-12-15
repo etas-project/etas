@@ -28,7 +28,11 @@ pub(super) enum Request<'a> {
     Resume(&'a ResumeArgs),
 }
 
-fn settings(global: &GlobalOptions, runtime: &Runtime) -> Result<Settings, CliError> {
+fn settings(
+    global: &GlobalOptions,
+    runtime: &Runtime,
+    max_tool_rounds: Option<u32>,
+) -> Result<Settings, CliError> {
     let dir = match &runtime.data_dir {
         Some(path) => path.clone(),
         None => crate::workspace::resolve_workspace(global)?.join(".etas/abc-runtime"),
@@ -42,6 +46,7 @@ fn settings(global: &GlobalOptions, runtime: &Runtime) -> Result<Settings, CliEr
             Engine::Jit => abc::Engine::Jit,
         },
         policy: runtime.policy.clone(),
+        max_tool_rounds,
     })
 }
 
@@ -86,7 +91,6 @@ fn validate(runtime: &ExecutionArgs) -> Result<(), CliError> {
         checkpoint_dir,
         checkpoint_key_dir,
         max_call_depth,
-        max_tool_rounds,
         cpu_threads,
         budget_tokens,
         max_output_tokens,
@@ -212,7 +216,7 @@ impl Output<'_> {
         let input = match request {
             Request::Exec(args) => {
                 validate(&args.runtime)?;
-                let runtime = settings(self.global, &args.abc)?;
+                let runtime = settings(self.global, &args.abc, args.runtime.max_tool_rounds)?;
                 let program =
                     self.runtime_result("load", abc::load(&args.artifact, args.digest.as_deref()))?;
                 let execution = self.runtime_result(
@@ -361,7 +365,7 @@ impl Output<'_> {
                 }
             }
             (Request::Run(args), Product::Abc(bundle)) => {
-                let runtime = settings(self.global, &args.abc)?;
+                let runtime = settings(self.global, &args.abc, args.runtime.max_tool_rounds)?;
                 let program = self.runtime_result("link", abc::link(&bundle))?;
                 let execution = self.runtime_result(
                     "execute",
