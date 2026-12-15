@@ -26,11 +26,11 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 tracing.workspace = true
-tokio = { version = "1", features = ["rt", "time", "signal", "macros", "net", "io-util", "sync"], optional = true }
-tempfile = { version = "3", optional = true }
+tokio = { version = ">=1", features = ["rt", "time", "signal", "macros", "net", "io-util", "sync"], optional = true }
+tempfile = { version = ">=3", optional = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = { version = "0.2", optional = true }
+libc = { version = ">=0.2", optional = true }
 
 [features]
 artifact-std-default = []
@@ -81,7 +81,7 @@ etas_package = { workspace = true, features = ["test-support"] }
 etas_package_metadata.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
-libc = "0.2"
+libc = ">=0.2"
 
 # The separately locked optimizing-compiler build supplies this feature.
 [lints.rust]
