@@ -17,19 +17,19 @@ repository = "https://github.com/etas-project/etas"
 etas_cli = { path = "crates/etas_cli" }
 etas_driver = { path = "crates/etas_driver" }
 etas_package = { path = "crates/etas_package" }
-etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_package_metadata" }
-etas_core = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_core" }
-etas_code = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_code" }
-etas_cache = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_cache" }
-etas_host = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_host" }
-etas_std = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_std" }
-etas_effects = { git = "https://github.com/etas-project/etas-frontend.git", rev = "26ccb1afc1bb9835ccd7fb79dc84085462c52b34", package = "etas_effects" }
-etas_frontend = { git = "https://github.com/etas-project/etas-frontend.git", rev = "26ccb1afc1bb9835ccd7fb79dc84085462c52b34", package = "etas_frontend" }
-etas_hir = { git = "https://github.com/etas-project/etas-frontend.git", rev = "26ccb1afc1bb9835ccd7fb79dc84085462c52b34", package = "etas_hir" }
-etas_types = { git = "https://github.com/etas-project/etas-frontend.git", rev = "26ccb1afc1bb9835ccd7fb79dc84085462c52b34", package = "etas_types" }
-etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", rev = "ff8d8be2d24c4d1d0ac0132ce6797a931f36ca7b", package = "etas_interpreter" }
-etas_syntax = { git = "https://github.com/etas-project/etas-frontend.git", rev = "26ccb1afc1bb9835ccd7fb79dc84085462c52b34", package = "etas_syntax" }
-etas_utils = { git = "https://github.com/etas-project/etas-core.git", rev = "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d", package = "etas_utils" }
+etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_package_metadata" }
+etas_core = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_core" }
+etas_code = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_code" }
+etas_cache = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_cache" }
+etas_host = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_host" }
+etas_std = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_std" }
+etas_effects = { git = "https://github.com/etas-project/etas-frontend.git", rev = "72e3209c36922352e215ace535dcb54c10cee4f2", package = "etas_effects" }
+etas_frontend = { git = "https://github.com/etas-project/etas-frontend.git", rev = "72e3209c36922352e215ace535dcb54c10cee4f2", package = "etas_frontend" }
+etas_hir = { git = "https://github.com/etas-project/etas-frontend.git", rev = "72e3209c36922352e215ace535dcb54c10cee4f2", package = "etas_hir" }
+etas_types = { git = "https://github.com/etas-project/etas-frontend.git", rev = "72e3209c36922352e215ace535dcb54c10cee4f2", package = "etas_types" }
+etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", rev = "7f851e7120e94b8a2a39f73ca0e86ef8ed459b0d", package = "etas_interpreter" }
+etas_syntax = { git = "https://github.com/etas-project/etas-frontend.git", rev = "72e3209c36922352e215ace535dcb54c10cee4f2", package = "etas_syntax" }
+etas_utils = { git = "https://github.com/etas-project/etas-core.git", rev = "e937becd7c4c3558ecc87d57f2d90c681bce1fa7", package = "etas_utils" }
 
 ariadne = "0.5"
 blake3 = "1.8.5"
