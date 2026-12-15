@@ -534,7 +534,7 @@ effect Choice {
 | `effect E;` | Tag without operations; a tag itself cannot be performed. |
 | `effect E { action ...; }` | Tag plus owned action signatures. |
 | `impl E { action ...; }` | Add action signatures to that effect, not executable bodies. |
-| `perform E.action(args)` | Typed request; record the concrete action, not every action under E. |
+| `perform Choice.choose(a, b)` or `perform choose(a, b)` | Typed request for the resolved action of `Choice`. |
 | `tool` | Explicit model-callable source boundary, separate from effect declarations. |
 | Handler/default implementation | Supplies action behavior; any actions it performs remain checked. |
 
@@ -542,6 +542,61 @@ effect Choice {
 contain member tools, effects contain action signatures. Tools may delegate to
 agents while preserving transitive restrictions; only agent methods directly
 use agent-scoped `infer`. See [Tool Rules](03-agents-tools-prompts-memory.md#2-tool).
+
+#### Action Name Resolution
+
+In a `perform` expression or an action arm of `handler { ... }` or `with { ... }`,
+the effect qualifier is optional when exactly one visible action declaration
+matches the name.
+
+```etas
+effect Review {
+    action check(draft: string) -> bool;
+}
+
+effect Logging {
+    action log(message: string) -> unit;
+}
+
+flow publish(draft: string) -> unit ![Review.check, Logging.log] {
+    perform log("Reviewing draft");
+    if perform check(draft) {
+        perform log("Approved");
+    }
+}
+
+flow preview(draft: string) -> unit {
+    publish(draft) with {
+        check(text) => std.text.len(text) > 20;
+        log(message) => std.io.println(message);
+    };
+}
+```
+
+Here `check` resolves to `Review.check` and `log` to `Logging.log` in both
+positions. Resolve each occurrence in its own lexical scope, using the
+[ordinary visibility rules](02-general-programming-constructs.md#103-import-forms)
+for effects. Search actions on effects declared in the current module or
+imported into the current file together. A local declaration or explicit import
+hides a wildcard import of the same effect name. As with ordinary names, consult
+the implicit prelude only when this search has no matches. For example,
+`Review.check` above takes precedence over the implicit `Code.check`.
+An explicit import of `Code` makes the short form ambiguous.
+Count distinct action declarations once across import paths,
+aliases and re-exports. Ordinary flows of the same name do not participate.
+
+An absent action is an error. If a second visible effect `Security` also
+declares `check`, require `Review.check` or `Security.check` even when their
+signatures differ. Argument types, selectors, effect rows and installed
+handlers never break ties.
+
+Resolve the full declaration identity before checking the request or arm.
+Both spellings preserve selectors, effect inference, traces and dispatch.
+For compatibility, `perform infer(...)` remains the [standard inference request](#12-agentic-runtime-actions)
+even if a local effect shadows the name `Agentic`. It supplies the agent method
+identity and output schema. Qualify a custom action named `infer` when
+performing it. Action references in effect rows, trace specs and explicit
+injection annotations retain their qualifiers.
 
 ### 2.2 Handler Scope
 
@@ -762,7 +817,7 @@ Effect inference computes an upper bound over effects that may occur during exec
 | `x ~> Stage` | Stage summary; agent stages include requested actions from their method bodies, usually `Agentic.infer<Agent.method, O>` |
 | <code>x ~&gt; (A &#124; B)</code> | Effect set of the composed flow |
 | `@limits(bounds)` on a declaration, loop, retry, or block | Preserve the computation's effects and requested actions; add `Error<BudgetExceeded>` when the budget may be exhausted. Local bound expressions must be deterministic, non-suspending and action-free. Bounded-prefix `for` completion alone does not add this error. |
-| `perform E.action_name(...)` | Action reference `E.action_name` or `E.action_name<_>` unless a static selector is known, plus its root coverage |
+| `perform E.action_name(...)` or its [short form](#action-name-resolution) | Action reference `E.action_name` or `E.action_name<_>` unless a static selector is known, plus its root coverage |
 | `e?` | Effects of `e` minus the captured `Error<E>`, result type becomes `Result<T, E>` |
 | Handler `h1 ~> h2` / `h1 + h2` | Operand evaluation effects now; preserve ordered/merged latent summaries under section 2.4. |
 | `expr with h` / `handle expr with h` | Evaluate h, then apply its layered transfer to expr's effects; see section 2.4. |

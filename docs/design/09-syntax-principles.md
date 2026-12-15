@@ -142,7 +142,7 @@ RecordType    ::= "{" FieldDecl* "}"
 FieldDecl     ::= Visibility? Ident ":" TypeExpr ("=" Expr)? ","?
                 | InjectAnnotation Visibility? Ident ":" TypeExpr ","?
 InjectAnnotation
-              ::= "@" "inject" ("(" EffectRef ")")?
+              ::= "@" "inject" ("(" QualifiedActionRef ")")?
 Visibility    ::= "private" | "public"
 
 TupleType     ::= "(" TypeList ")"
@@ -168,6 +168,9 @@ EffectSuffix  ::= "!" EffectRow
 EffectRow     ::= "[" EffectList? "]"
 EffectList    ::= EffectRef ("," EffectRef)* ","?
 EffectRef     ::= Path StaticEffectArgs?
+Effect        ::= Path StaticEffectArgs?
+QualifiedActionRef
+              ::= Effect "." Ident StaticEffectArgs?
 StaticEffectArgs
               ::= "<" StaticEffectArgList? ">"
 StaticEffectArgList
@@ -341,8 +344,8 @@ CallExpr      ::= Expr TypeArgs? "(" ArgList? ")"
 MethodCallExpr::= Expr "." Ident TypeArgs? "(" ArgList? ")"
 SpecMethodCallExpr
               ::= Expr "::" SpecRef "." Ident "(" ArgList? ")"
-PerformExpr   ::= "perform" Effect "." Ident StaticEffectArgs? "(" ArgList? ")"
-                | "perform" "infer" TypeArgs? "(" ArgList? ")"
+ActionRef     ::= QualifiedActionRef | Ident StaticEffectArgs?
+PerformExpr   ::= "perform" ActionRef "(" ArgList? ")"
 HandleExpr    ::= "handle" Expr "with" HandlerArg
                 | Expr "with" HandlerArg
 HandlerArg    ::= HandlerBlock | HandlerValueExpr
@@ -350,7 +353,7 @@ HandlerValueExpr
               ::= Expr  // must type-check as a handler value; a bare block is invalid
 HandlerExpr   ::= "handler" HandlerBlock
 HandlerBlock  ::= "{" HandlerArm* Ident? "}"  // optional final dependency shorthand
-HandlerArm    ::= Effect "." Ident StaticEffectArgs? "(" PatternList? ")" ContinuationBinder? "=>" HandlerArmBody
+HandlerArm    ::= ActionRef "(" PatternList? ")" ContinuationBinder? "=>" HandlerArmBody
                 | InjectionHead "=>" Expr (";" | ",")
                 | Ident (";" | ",")
 InjectionHead ::= TypeExpr | Ident ":" TypeExpr  // bare Ident: type name or field label
@@ -399,6 +402,13 @@ BinaryOp      ::= "==" | "!=" | "<" | "<=" | ">" | ">="
                 | "+" | "-" | "*" | "/" | "%" | "^"
                 | "&&" | "||"
 ```
+
+Only `perform` and action arms allow the effect qualifier to be omitted.
+For example, `perform check(draft)` and `check(text) => true;` both require
+one visible action named `check`. See [Action name resolution](06-effect-system-and-inference.md#action-name-resolution).
+Effect rows, trace specs and explicit `@inject(Auth.current_user)` requests
+keep the effect qualifier on action names. Bare effect tags remain valid
+where a contract permits them.
 
 Infix `^` computes the bitwise exclusive OR of two integers of the same type.
 It preserves their width and signedness and accepts type parameters bounded by
