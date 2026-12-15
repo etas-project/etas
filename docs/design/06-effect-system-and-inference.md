@@ -86,16 +86,7 @@ For example:
 `Memory.read<ProjectMemory.Papers>` is covered by `Memory`. Trace specs may
 target either broad roots or narrow action instances.
 
-A tag name is the only source-level shorthand for "all actions under this tag".
-For example, `![Http]` allows every current and future action under the imported
-`Http` effect tag, while `![Http.request<_>]` allows only the `request` action
-for any argument. Etas does not support `Http.*` or other action namespace
-wildcard syntax in effect rows, trace specs, or runtime policies; write the tag
-for the whole effect, or write an action/action-instance pattern for a narrower
-boundary.
-
-Effect rows are positive summaries and upper bounds only. They do not contain
-denial entries:
+`![Http]` covers all current and future actions under `Http`; `![Http.request<_>]` covers only `request` for any argument. Rows, trace specs and runtime policies use tags or qualified actions, never `Http.*`. Rows are positive upper bounds, not deny lists:
 
 ```etas
 ![Http, ProjectWorkspace.read<"docs/**">]      // valid
@@ -534,14 +525,13 @@ effect Choice {
 | `effect E;` | Tag without operations; a tag itself cannot be performed. |
 | `effect E { action ...; }` | Tag plus owned action signatures. |
 | `impl E { action ...; }` | Add action signatures to that effect, not executable bodies. |
-| `perform E.action(args)` | Typed request; record the concrete action, not every action under E. |
+| `perform Choice.choose(a, b)` | Request and record only `Choice.choose`. |
 | `tool` | Explicit model-callable source boundary, separate from effect declarations. |
 | Handler/default implementation | Supplies action behavior; any actions it performs remain checked. |
 
-`impl` is kind-checked: passive types contain flow methods, agents may also
-contain member tools, effects contain action signatures. Tools may delegate to
-agents while preserving transitive restrictions; only agent methods directly
-use agent-scoped `infer`. See [Tool Rules](03-agents-tools-prompts-memory.md#2-tool).
+Only `perform` and handler arms may omit the effect name (`perform choose(a, b)`, `choose(a, b) => a;`) when exactly one distinct action declaration with that name is visible. Ambiguity requires qualification; argument types, effect rows and installed handlers never break ties.
+
+`impl` is kind-checked: passive types contain flow methods, agents may add member tools, effects add action signatures. [Tool delegation](03-agents-tools-prompts-memory.md#2-tool) preserves transitive restrictions; only agent methods may directly use `perform infer`.
 
 ### 2.2 Handler Scope
 

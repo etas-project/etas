@@ -167,7 +167,8 @@ DeclarationConformanceRef
 EffectSuffix  ::= "!" EffectRow
 EffectRow     ::= "[" EffectList? "]"
 EffectList    ::= EffectRef ("," EffectRef)* ","?
-EffectRef     ::= Path StaticEffectArgs?
+Effect        ::= Path StaticEffectArgs?
+EffectRef     ::= Effect ("." Ident StaticEffectArgs?)?
 StaticEffectArgs
               ::= "<" StaticEffectArgList? ">"
 StaticEffectArgList
@@ -341,8 +342,8 @@ CallExpr      ::= Expr TypeArgs? "(" ArgList? ")"
 MethodCallExpr::= Expr "." Ident TypeArgs? "(" ArgList? ")"
 SpecMethodCallExpr
               ::= Expr "::" SpecRef "." Ident "(" ArgList? ")"
-PerformExpr   ::= "perform" Effect "." Ident StaticEffectArgs? "(" ArgList? ")"
-                | "perform" "infer" TypeArgs? "(" ArgList? ")"
+ActionUse     ::= (Effect ".")? Ident StaticEffectArgs?
+PerformExpr   ::= "perform" ActionUse "(" ArgList? ")"
 HandleExpr    ::= "handle" Expr "with" HandlerArg
                 | Expr "with" HandlerArg
 HandlerArg    ::= HandlerBlock | HandlerValueExpr
@@ -350,7 +351,7 @@ HandlerValueExpr
               ::= Expr  // must type-check as a handler value; a bare block is invalid
 HandlerExpr   ::= "handler" HandlerBlock
 HandlerBlock  ::= "{" HandlerArm* Ident? "}"  // optional final dependency shorthand
-HandlerArm    ::= Effect "." Ident StaticEffectArgs? "(" PatternList? ")" ContinuationBinder? "=>" HandlerArmBody
+HandlerArm    ::= ActionUse "(" PatternList? ")" ContinuationBinder? "=>" HandlerArmBody
                 | InjectionHead "=>" Expr (";" | ",")
                 | Ident (";" | ",")
 InjectionHead ::= TypeExpr | Ident ":" TypeExpr  // bare Ident: type name or field label
