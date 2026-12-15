@@ -83,7 +83,9 @@ The demo tests rejection and acceptance. Rejection discards pending coder state,
 
 ### 2. [Reflection And A Reviewer Panel](examples/review_panel.es)
 
-One review request, interchangeable implementations: a peer, a panel or a mock.
+A peer, a panel or a mock can handle the same review request. Here
+[`check` is shorthand for `Review.check`](docs/design/06-effect-system-and-inference.md#action-name-resolution)
+in the request and the handler arm.
 
 ```etas
 effect Review {
@@ -98,7 +100,7 @@ impl Writer {
         var draft = "";
         for _ in [0, 1, 2] {
             draft = perform infer([topic, draft], system = Trusted("Write or revise the draft for review."));
-            if perform Review.check(draft) { return Some(draft); }
+            if perform check(draft) { return Some(draft); }
         }
         return None;
     }
@@ -110,7 +112,7 @@ spec Reviewer ~ std.agent.Active {
 
 flow Panel(writer: Writer, reviewers: Array<RuleReviewer>, topic: string) -> Option<string> {
     return writer.write(topic) with {
-        Review.check(draft) => {
+        check(draft) => {
             let votes = std.task.map_concurrent(reviewers, r => r.review(draft));
             !votes.is_empty() && votes.iter().all(vote => vote)
         }

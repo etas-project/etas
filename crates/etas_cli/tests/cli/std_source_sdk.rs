@@ -2382,7 +2382,7 @@ flow main(args: Array<string>) -> i32 ![] {
             return await(child);
         })
     } with {
-        Console.stdout_write(text) => {
+        stdout_write(text) => {
             captured = captured + text;
             checkpoint("console-handler");
             resume ();

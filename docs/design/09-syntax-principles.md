@@ -142,7 +142,7 @@ RecordType    ::= "{" FieldDecl* "}"
 FieldDecl     ::= Visibility? Ident ":" TypeExpr ("=" Expr)? ","?
                 | InjectAnnotation Visibility? Ident ":" TypeExpr ","?
 InjectAnnotation
-              ::= "@" "inject" ("(" EffectRef ")")?
+              ::= "@" "inject" ("(" QualifiedActionRef ")")?
 Visibility    ::= "private" | "public"
 
 TupleType     ::= "(" TypeList ")"
@@ -169,6 +169,8 @@ EffectRow     ::= "[" EffectList? "]"
 EffectList    ::= EffectRef ("," EffectRef)* ","?
 Effect        ::= Path StaticEffectArgs?
 EffectRef     ::= Effect ("." Ident StaticEffectArgs?)?
+QualifiedActionRef
+              ::= Effect "." Ident StaticEffectArgs?
 StaticEffectArgs
               ::= "<" StaticEffectArgList? ">"
 StaticEffectArgList
@@ -400,6 +402,13 @@ BinaryOp      ::= "==" | "!=" | "<" | "<=" | ">" | ">="
                 | "+" | "-" | "*" | "/" | "%" | "^"
                 | "&&" | "||"
 ```
+
+Only `perform` and action arms allow the effect qualifier to be omitted.
+For example, `perform check(draft)` and `check(text) => true;` both require
+one visible action named `check`. See [Action name resolution](06-effect-system-and-inference.md#action-name-resolution).
+Effect rows, trace specs and explicit `@inject(Auth.current_user)` requests
+keep the effect qualifier on action names. Bare effect tags remain valid
+where a contract permits them.
 
 Infix `^` computes the bitwise exclusive OR of two integers of the same type.
 It preserves their width and signedness and accepts type parameters bounded by

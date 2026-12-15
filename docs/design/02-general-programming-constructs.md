@@ -833,8 +833,10 @@ value semantics; lazy adapters defer callbacks/effects until consumption.
 ### 7.2 Scoped Injection
 
 For an omitted field or parameter `name: T`, `@inject` requests `Inject<T>.get("name")`.
-`@inject(Action)` instead uses a declaration-site-resolved, zero-argument action
-returning an assignable value. Neither executes at declaration time. Infer T
+`@inject(Auth.current_user)` uses a qualified, zero-argument action resolved
+at the declaration site and returning an assignable value. The [short action
+form](06-effect-system-and-inference.md#action-name-resolution) is unavailable
+in this annotation. Neither executes at declaration time. Infer T
 from ordinary type arguments/context, never by searching installed providers.
 
 | Consumer | Timing |
