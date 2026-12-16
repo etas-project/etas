@@ -305,6 +305,14 @@ fn dispatch_dump(
         #[cfg(feature = "cli-dump-hir")]
         DumpCommand::Hir(command) => dump_hir::run(global, command, stdout, stderr),
         #[cfg(feature = "abc")]
+        DumpCommand::AbcMap { file } => abc::dispatch(
+            global,
+            abc::Request::DumpMap(&file),
+            profile,
+            stdout,
+            stderr,
+        ),
+        #[cfg(feature = "abc")]
         DumpCommand::Fir(command) => abc::dispatch(
             global,
             abc::Request::Dump(&command),

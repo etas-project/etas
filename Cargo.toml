@@ -14,7 +14,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/etas-project/etas"
 
 [workspace.dependencies]
-etas_cli = { version = ">=0.36.3", path = "crates/etas_cli" }
+etas_cli = { version = ">=0.36.4", path = "crates/etas_cli" }
 etas_driver = { version = ">=0.10.0", path = "crates/etas_driver" }
 etas_package = { version = ">=0.3.10", path = "crates/etas_package" }
 etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.1", package = "etas_package_metadata" }

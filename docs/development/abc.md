@@ -43,6 +43,28 @@ receipt. For cross-machine distribution, transfer the JSON compile result's
 The manifest authenticates the module and its source map. Execution checks the
 format, entry ABI, service bindings and runtime policy independently.
 
+## Inspect an ABC source map
+
+ABC CLI 0.36.4 reads bundles with either legacy JSON maps (schema 1) or
+compact binary maps (schema 2). Upgrade the consuming CLI before deploying
+schema 2 bundles. `exec` validates compact maps without expanding call chains.
+To measure startup, run `etas --profile-out profile.json exec --backend abc app.abc`.
+The `abc.load` span includes file reads, map authentication, Runtime verification
+and linking, host declarations, and map validation. The separate `abc.run`
+span includes host setup and the entire application lifetime.
+
+Use `dump abc-map` to read either format.
+The command reads only the map and writes one JSON object to standard output.
+
+```sh
+etas dump abc-map app.abc.map > app.source-map.json
+```
+
+`module` holds the module SHA-256. Each entry in `locations` maps a function
+and program counter to an `origin` index in `origins`, which records source
+spans and call chains. Keep the original map with the application because
+the manifest authenticates the published representation.
+
 ## Console programs
 
 For a trusted Console program, grant access to standard streams with

@@ -13,6 +13,12 @@ pub struct DumpArgs {
 
 #[derive(Clone, Debug, Subcommand)]
 pub enum DumpCommand {
+    /// Print an ABC source map as JSON without executing its program.
+    #[cfg(feature = "abc")]
+    AbcMap {
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+    },
     /// Show typed SSA before or after optional FIR optimizations.
     #[cfg(feature = "abc")]
     Fir(DumpFirArgs),

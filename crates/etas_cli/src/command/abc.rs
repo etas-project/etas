@@ -17,11 +17,16 @@ use etas_driver::{
 };
 use etas_utils::ProfileHandle;
 use serde_json::json;
-use std::{io::Write, num::NonZeroUsize, path::PathBuf};
+use std::{
+    io::{BufWriter, Write},
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Request<'a> {
     Dump(&'a DumpFirArgs),
+    DumpMap(&'a Path),
     Compile(&'a CompileArgs),
     Run(&'a RunArgs),
     Exec(&'a ExecArgs),
@@ -214,15 +219,35 @@ impl Output<'_> {
             ));
         }
         let input = match request {
+            Request::DumpMap(path) => {
+                let bytes = std::fs::read(path).map_err(|source| CliError::Io {
+                    path: path.to_owned(),
+                    source,
+                })?;
+                let map = self.runtime_result("load", abc::SourceMap::inspect(&bytes))?;
+                let mut output = BufWriter::new(&mut *self.stdout);
+                serde_json::to_writer(&mut output, &map).map_err(|error| io(error.into()))?;
+                writeln!(output).map_err(io)?;
+                output.flush().map_err(io)?;
+                return Ok(CliExit::Success);
+            }
             Request::Exec(args) => {
                 validate(&args.runtime)?;
                 let runtime = settings(self.global, &args.abc, args.runtime.max_tool_rounds)?;
-                let program =
-                    self.runtime_result("load", abc::load(&args.artifact, args.digest.as_deref()))?;
-                let execution = self.runtime_result(
-                    "execute",
-                    abc::run(&program, &args.runtime.program_args, &runtime),
-                )?;
+                let program = {
+                    let _span = profile.span("abc.load", "abc");
+                    self.runtime_result(
+                        "load",
+                        abc::load_profiled(&args.artifact, args.digest.as_deref(), profile),
+                    )?
+                };
+                let execution = {
+                    let _span = profile.span("abc.run", "abc");
+                    self.runtime_result(
+                        "execute",
+                        abc::run(&program, &args.runtime.program_args, &runtime),
+                    )?
+                };
                 return self.execution(execution, &args.abc);
             }
             Request::Resume(args) => {

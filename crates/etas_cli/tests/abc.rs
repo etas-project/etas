@@ -81,6 +81,16 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
     );
     assert_eq!(compiled["target"], "abc");
     assert!(root.join("app.abc").is_file());
+    let map = invoke(root, &["dump", "abc-map", "app.abc.map"]);
+    assert_eq!(map["module"], compiled["sha256"]);
+    let origin = map["locations"][0]["origin"].as_u64().unwrap() as usize;
+    assert!(map["origins"][origin]["chain"].is_array());
+    fs::write(
+        root.join("legacy.abc.map"),
+        serde_json::to_vec(&map).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(invoke(root, &["dump", "abc-map", "legacy.abc.map"]), map);
     let source = invoke(
         root,
         &["run", "--backend", "abc", "--engine", "interp", "main.es"],

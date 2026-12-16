@@ -4,7 +4,7 @@ use super::{
     DriverError, DriverOptions, LoadProjectRequest, SourceDependencyMode, StdLinkage, application,
     compile_loaded_run, frontend_session, load_project, record_pipeline_profile,
 };
-pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product};
+pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product, SourceMap};
 use etas_frontend::{CheckedProject, ExecutionTarget, ProjectOutput, SnapshotDetailLevel};
 use etas_optimizing::{
     self as compiler, CompileRequest, TargetProfile,
@@ -178,14 +178,13 @@ fn digest(manifest: &[u8]) -> blake3::Hash {
 }
 
 pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
-    link(bundle)?;
+    let map = bundle.verified_map_bytes()?;
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(display)?;
     let manifest = serde_json::to_vec(&bundle.manifest).map_err(display)?;
-    let map = serde_json::to_vec(&bundle.source_map).map_err(display)?;
     let mut files = Vec::new();
     for (dest, bytes) in [
         (path.to_owned(), bundle.root.as_slice()),
@@ -209,6 +208,15 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
 }
 
 pub fn load(path: &Path, expected: Option<&str>) -> Result<Application, String> {
+    load_profiled(path, expected, &etas_utils::ProfileHandle::disabled())
+}
+
+pub fn load_profiled(
+    path: &Path,
+    expected: Option<&str>,
+    profile: &etas_utils::ProfileHandle,
+) -> Result<Application, String> {
+    let read = profile.span("abc.read_bundle", "abc");
     let manifest = fs::read(sidecar(path, ".manifest.json")).map_err(display)?;
     let hash = digest(&manifest);
     match expected {
@@ -223,14 +231,12 @@ pub fn load(path: &Path, expected: Option<&str>) -> Result<Application, String> 
         }
         _ => {}
     }
-    let bundle = AbcBundle {
-        manifest: serde_json::from_slice(&manifest).map_err(display)?,
-        root: fs::read(path).map_err(display)?,
-        source_map: serde_json::from_slice(&fs::read(sidecar(path, ".map")).map_err(display)?)
-            .map_err(display)?,
-        dependencies: Default::default(),
-    };
-    link(&bundle)
+    let manifest: compiler::Manifest = serde_json::from_slice(&manifest).map_err(display)?;
+    let root = fs::read(path).map_err(display)?;
+    let map = fs::read(sidecar(path, ".map")).map_err(display)?;
+    drop(read);
+    let (program, bindings) = manifest.link_bytes(&root, &map, profile)?;
+    Ok(Application { program, bindings })
 }
 
 // The build tree may be shared or restored from an external cache. A writer
