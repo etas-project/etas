@@ -64,7 +64,11 @@ impl LoadedStdSdk {
     pub(crate) fn image_for_restore(
         &self,
         installed: bool,
+        single_use: bool,
     ) -> Result<LibraryHirImage, DriverError> {
+        if installed && single_use && self.image.get().is_none() {
+            return self.read_image();
+        }
         if !installed && let Some(input) = &self.recheck_input {
             return Ok(input.as_ref().clone());
         }

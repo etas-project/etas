@@ -4,7 +4,7 @@ use crate::{
         ResumeArgs,
         abc::{Engine, Runtime},
         dump::DumpFirArgs,
-        global::{GlobalOptions, OutputFormat},
+        global::{CacheMode, GlobalOptions, OutputFormat},
         optimization::OptimizationArgs,
         run::{CompileArgs, ExecArgs, ExecutionArgs, RunArgs},
     },
@@ -42,7 +42,29 @@ fn settings(
         Some(path) => path.clone(),
         None => crate::workspace::resolve_workspace(global)?.join(".etas/abc-runtime"),
     };
+    let native_cache = if matches!(global.cache, CacheMode::Off) {
+        None
+    } else {
+        global
+            .cache_root
+            .clone()
+            .or_else(|| {
+                std::env::var_os("XDG_CACHE_HOME")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
+                    .map(|root| root.join("etas"))
+            })
+            .map(|root| {
+                (
+                    root,
+                    !matches!(global.cache, CacheMode::WriteOnly),
+                    !matches!(global.cache, CacheMode::ReadOnly),
+                )
+            })
+    };
     Ok(Settings {
+        native_cache,
         dir,
         volatile: runtime.volatile,
         engine: match runtime.engine.unwrap_or(Engine::Auto) {
@@ -316,11 +338,34 @@ impl Output<'_> {
             bin: None,
             source_dependency_mode: SourceDependencyMode::MetadataOnly,
         };
+        let training = match request {
+            Request::Compile(args) if args.profile_generate || args.profile_use.is_some() => {
+                if level != 3 {
+                    return Err(CliError::InvalidUsage(
+                        "ABC profile generation and use require -O3".into(),
+                    ));
+                }
+                if let Some(path) = &args.profile_use {
+                    let file = std::fs::read(path).map_err(io)?;
+                    let profile = serde_json::from_slice(&file).map_err(|e| {
+                        CliError::InvalidUsage(format!(
+                            "invalid training profile {} ({e})",
+                            path.display()
+                        ))
+                    })?;
+                    abc::Training::Use(profile)
+                } else {
+                    abc::Training::Generate
+                }
+            }
+            _ => abc::Training::Off,
+        };
         let compiled = match abc::compile(
             options,
             project,
             input.emit,
             input.jobs.unwrap_or(NonZeroUsize::MIN),
+            training,
         ) {
             Ok(compiled) => compiled,
             Err(diagnostics) => {

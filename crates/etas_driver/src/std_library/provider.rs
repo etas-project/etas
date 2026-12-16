@@ -59,43 +59,47 @@ impl ArtifactStdProvider {
         profile: &etas_utils::ProfileHandle,
     ) -> Result<Arc<etas_frontend::StandardLibrary>, DriverError> {
         self.library
-            .get_or_init(|| {
-                let _restore = profile.span("std.load_executable_library", "std");
-                let analysis = self
-                    .installed_effect_analysis(profile)
-                    .map_err(|error| error.to_string())?;
-                let installed_layouts = if analysis.is_some() {
-                    self.sdk
-                        .load_runtime_layouts()
-                        .map_err(|error| error.to_string())?
-                } else {
-                    None
-                };
-                let image = {
-                    let _decode = profile.span("std.decode_executable_image", "std");
-                    self.sdk
-                        .image_for_restore(analysis.is_some())
-                        .map_err(|error| error.to_string())?
-                };
-                let program = match analysis {
-                    Some(payload) => image.into_checked_from_installed_analysis(
-                        &self.sdk.root,
-                        &payload,
-                        profile,
-                    ),
-                    None => image.into_checked_from_image_profiled(&self.sdk.root, profile),
-                }
-                .map_err(|error| error.to_string())?;
-                Ok(Arc::new(etas_frontend::StandardLibrary {
-                    run_cache: None,
-                    profile: profile.clone(),
-                    installed_layouts,
-                    program,
-                    interface: self.interface.clone(),
-                }))
-            })
+            .get_or_init(|| self.restore_library(profile, false))
             .clone()
             .map_err(invalid)
+    }
+
+    fn restore_library(
+        &self,
+        profile: &etas_utils::ProfileHandle,
+        single_use: bool,
+    ) -> Result<Arc<etas_frontend::StandardLibrary>, String> {
+        let _restore = profile.span("std.load_executable_library", "std");
+        let analysis = self
+            .installed_effect_analysis(profile)
+            .map_err(|error| error.to_string())?;
+        let installed_layouts = if analysis.is_some() {
+            self.sdk
+                .load_runtime_layouts()
+                .map_err(|error| error.to_string())?
+        } else {
+            None
+        };
+        let image = {
+            let _decode = profile.span("std.decode_executable_image", "std");
+            self.sdk
+                .image_for_restore(analysis.is_some(), single_use)
+                .map_err(|error| error.to_string())?
+        };
+        let program = match analysis {
+            Some(payload) => {
+                image.into_checked_from_installed_analysis(&self.sdk.root, &payload, profile)
+            }
+            None => image.into_checked_from_image_profiled(&self.sdk.root, profile),
+        }
+        .map_err(|error| error.to_string())?;
+        Ok(Arc::new(etas_frontend::StandardLibrary {
+            run_cache: None,
+            profile: profile.clone(),
+            installed_layouts,
+            program,
+            interface: self.interface.clone(),
+        }))
     }
 
     pub fn executable_library_for(
@@ -109,8 +113,20 @@ impl ArtifactStdProvider {
         if consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc {
             etas_optimizing::release_unused_pages();
         }
+        // An uncached ABC compilation consumes the SDK. Keep the restored
+        // program uniquely owned so inference workspaces can be retired before
+        // foreign bindings start sharing its checked revision.
+        let full = || {
+            if consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc
+                && self.library.get().is_none()
+            {
+                self.restore_library(profile, true).map_err(invalid)
+            } else {
+                self.executable_library(profile)
+            }
+        };
         let Some(_) = &self.sdk.prepared_queries else {
-            return self.executable_library(profile);
+            return full();
         };
         // Reflection and caller-performed actions can introduce execution roots
         // beyond ordinary imported callables. They retain the complete SDK.
@@ -118,7 +134,7 @@ impl ArtifactStdProvider {
             || !consumer.types.definition_operations.is_empty()
             || !consumer.types.action_calls.is_empty()
         {
-            return self.executable_library(profile);
+            return full();
         }
         let mut required = std::collections::BTreeSet::new();
         required.extend(
@@ -134,7 +150,7 @@ impl ArtifactStdProvider {
                 .symbol(symbol)
                 .is_some_and(|symbol| matches!(symbol.decl, etas_std::StdDecl::Value(_)))
             {
-                return self.executable_library(profile);
+                return full();
             }
             if let Some(binding) = consumer.std_registry.body_binding(symbol) {
                 required.insert(binding.callable.clone());
@@ -167,7 +183,7 @@ impl ArtifactStdProvider {
             .map(|callable| index.callable(callable))
             .collect::<Option<Vec<_>>>()
         else {
-            return self.executable_library(profile);
+            return full();
         };
         let roots = roots.into_iter().collect::<std::collections::BTreeSet<_>>();
         let definitions = index.closure(roots.iter().copied());

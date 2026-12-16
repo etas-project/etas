@@ -52,6 +52,14 @@ pub struct CompileArgs {
     #[cfg(feature = "abc")]
     #[arg(long, value_parser = ["abc"])]
     pub target: Option<String>,
+    /// Emit a training ABC artifact. A successful exec writes ARTIFACT.prof.
+    #[cfg(feature = "abc")]
+    #[arg(long, conflicts_with = "profile_use")]
+    pub profile_generate: bool,
+    /// Guide ABC optimization with a matching training run.
+    #[cfg(feature = "abc")]
+    #[arg(long, value_name = "PROFILE")]
+    pub profile_use: Option<PathBuf>,
     /// Number of ABC compiler workers.
     #[cfg(feature = "abc")]
     #[arg(long, value_name = "N", requires = "target")]

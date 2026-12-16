@@ -139,13 +139,19 @@ pub(crate) fn dispatch_with_lifecycle(
         #[cfg(feature = "cli-pkg")]
         Command::Std(command) => std_library::run(&args.global, command, &profile, stdout),
         #[cfg(feature = "abc")]
-        Command::Compile(command) if command.target.is_some() => abc::dispatch(
-            &args.global,
-            abc::Request::Compile(&command),
-            &profile,
-            stdout,
-            stderr,
-        ),
+        Command::Compile(command)
+            if command.target.is_some()
+                || command.profile_generate
+                || command.profile_use.is_some() =>
+        {
+            abc::dispatch(
+                &args.global,
+                abc::Request::Compile(&command),
+                &profile,
+                stdout,
+                stderr,
+            )
+        }
         #[cfg(feature = "cli-run")]
         Command::Compile(command) => run::compile(&args.global, command, &profile, stdout, stderr),
         #[cfg(feature = "abc")]

@@ -4,7 +4,7 @@ use super::{
     DriverError, DriverOptions, LoadProjectRequest, SourceDependencyMode, StdLinkage, application,
     compile_loaded_run, frontend_session, load_project, record_pipeline_profile,
 };
-pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product, SourceMap};
+pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product, SourceMap, Training};
 use etas_frontend::{CheckedProject, ExecutionTarget, ProjectOutput, SnapshotDetailLevel};
 use etas_optimizing::{
     self as compiler, CompileRequest, TargetProfile,
@@ -18,26 +18,25 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod cache;
+
 pub struct Settings {
     pub dir: PathBuf,
     pub volatile: bool,
     pub engine: Engine,
     pub policy: Option<PathBuf>,
+    pub native_cache: Option<(PathBuf, bool, bool)>,
     pub max_tool_rounds: Option<u32>,
 }
 
 fn check_entry(
     options: &DriverOptions,
-    mut request: LoadProjectRequest,
+    loaded: crate::LoadedDriverProject,
 ) -> Result<ProjectOutput, DriverError> {
-    request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
-    let loaded = load_project(options, request)?;
-    // Dependency overlays can require another revision. Preserve incremental
-    // checks for those projects and for any session with disk cache access.
-    if !matches!(
-        super::session_options(options)?.cache,
-        etas_frontend::FrontendCacheConfig::MemoryOnly
-    ) || loaded
+    // Dependency overlays can require a second checked revision. An
+    // independent entry can retire its inference state before linking the
+    // SDK even when the driver caches the resulting ABC bundle.
+    if loaded
         .package_environment
         .as_ref()
         .is_some_and(|env| !env.dependencies.is_empty())
@@ -58,7 +57,7 @@ fn check_entry(
         std::collections::BTreeMap::from([("phase".to_owned(), "metadata".to_owned())]),
     );
     let response = session
-        .check_entry_once(loaded.loaded.input, options.profile.is_enabled())
+        .check_entry_for_fir(loaded.loaded.input, options.profile.is_enabled())
         .map_err(|error| DriverError::FrontendSession(format!("{error:?}")))?;
     record_pipeline_profile(options, &response);
     options.profile.counter("runtime_overlay.iterations", 0);
@@ -69,10 +68,40 @@ fn check_entry(
 // artifacts and the other frontend outputs can be released immediately.
 fn checked_input(
     options: &DriverOptions,
-    request: LoadProjectRequest,
+    loaded: crate::LoadedDriverProject,
 ) -> Result<CheckedProject, Vec<Diagnostic>> {
-    let output = check_entry(options, request)
+    let output = check_entry(options, loaded)
         .map_err(|e| vec![Diagnostic::new("EABC_INPUT", e.to_string())])?;
+    if options.profile.is_enabled()
+        && let Some(artifacts) = &output.effect_pipeline_artifacts
+    {
+        for round in &artifacts.rounds {
+            let prefix = format!("effects.round.{}", round.number);
+            for (key, value) in [
+                ("elapsed_ns", round.elapsed_ns),
+                ("run_once_ns", round.run_once_ns),
+                ("refine_ns", round.refine_ns),
+                ("types_before", round.types_before as u64),
+                ("types_after", round.types_after as u64),
+                ("changed_expressions", round.changed_expressions as u64),
+                ("changed_locals", round.changed_locals as u64),
+                ("changed_bindings", round.changed_bindings as u64),
+                ("changed_signatures", round.changed_signatures as u64),
+                ("affected_units", round.affected_units as u64),
+                ("sweeps", round.sweeps as u64),
+                ("solved_components", round.solved_components as u64),
+                ("reused_components", round.reused_components as u64),
+                (
+                    "reused_from_previous_round",
+                    round.reused_from_previous_round as u64,
+                ),
+                ("parallel_components", round.parallel_components as u64),
+                ("reused_provenance", u64::from(round.reused_provenance)),
+            ] {
+                options.profile.counter(format!("{prefix}.{key}"), value);
+            }
+        }
+    }
     let errors: Vec<_> = output
         .diagnostics
         .iter()
@@ -103,15 +132,40 @@ pub fn compile(
     request: LoadProjectRequest,
     emit: Emit,
     jobs: NonZeroUsize,
+    training: Training,
 ) -> Result<Compilation, Vec<Diagnostic>> {
     options.execution_target = ExecutionTarget::Abc;
     options.residual_target = Some(Default::default());
     options.method_layout_format = None;
     options.std_provider.prepare_for_abc();
-    let checked = checked_input(&options, request)?;
+    let mut request = request;
+    request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
+    let loaded = load_project(&options, request)
+        .map_err(|e| vec![Diagnostic::new("EABC_INPUT", e.to_string())])?;
     let target = TargetProfile::default();
+    let mut cache = if matches!(training, Training::Off) {
+        cache::open(&options)
+    } else {
+        None
+    };
+    let source = if emit == Emit::Abc && cache.is_some() {
+        cache::fingerprint(&options, &loaded)
+    } else {
+        None
+    };
+    if let (Some(cache), Some(key)) = (&mut cache, source) {
+        let _span = options.profile.span("abc.lookup_bundle", "compiler");
+        if let Some(hit) =
+            cache.lookup_abc(key, &loaded.loaded.input.options, &target, &RuntimeCatalog)
+        {
+            options.profile.counter("abc.source_cache_hits", 1);
+            return Ok(hit);
+        }
+    }
+    let checked = etas_effects::pipeline::with_effect_workers(jobs.get(), || {
+        checked_input(&options, loaded)
+    })?;
     let _span = options.profile.span("optimizing.compile", "compiler");
-    let session = super::session_options(&options);
     // The driver retains the SDK restoration caches. Lowering only needs
     // the resolved project and the cache configuration.
     drop(options);
@@ -123,20 +177,10 @@ pub fn compile(
         jobs,
         control: None,
     };
-    if let Ok(session) = session
-        && let etas_frontend::FrontendCacheConfig::Disk { root, access, .. } = session.cache
-        && (access.can_write() || root.join("optimizing/v1/cache.sqlite").is_file())
-        && let Some(secret) = cache_integrity_key(access.can_write())
-        && let Ok(mut cache) = compiler::cache::DiskCache::open(
-            &root.join("optimizing"),
-            secret,
-            access.can_read(),
-            access.can_write(),
-        )
-    {
-        return cache.compile(req);
+    if let Some(mut cache) = cache {
+        return cache.compile_indexed(req, source);
     }
-    compiler::compile(req)
+    compiler::compile_training(req, training)
 }
 
 fn display(e: impl std::fmt::Display) -> String {
@@ -145,26 +189,63 @@ fn display(e: impl std::fmt::Display) -> String {
 pub struct Application {
     program: runtime::Program,
     bindings: runtime::HostBindings,
+    training: Option<(compiler::TrainingRun, PathBuf)>,
 }
 pub fn link(bundle: &AbcBundle) -> Result<Application, String> {
     let (program, bindings) = bundle.link_application()?;
-    Ok(Application { program, bindings })
+    Ok(Application {
+        program,
+        bindings,
+        training: None,
+    })
 }
 pub fn run(app: &Application, args: &[String], settings: &Settings) -> Result<Execution, String> {
     let mut policy = runtime::HostPolicy::load(settings.policy.as_deref())?;
+    if settings.engine != Engine::Interp
+        && let Some((root, read, write)) = &settings.native_cache
+        && let Some(secret) = cache_integrity_key(*write)
+    {
+        // SAFETY: the application receipt directory is user-private. It holds
+        // the local integrity key independently of the untrusted object cache.
+        let cache =
+            unsafe { runtime::ObjectCache::new(root.join("native/v1"), secret, *read, *write) };
+        policy = policy.with_native_cache(cache);
+    }
     if let Some(rounds) = settings.max_tool_rounds {
         policy = policy.with_max_tool_rounds(rounds);
     }
-    if settings.volatile {
-        return policy.run_volatile(&app.program, &app.bindings, args, settings.engine);
+    let counts = app.training.as_ref().map(|_| app.program.profile());
+    if let Some(counts) = &counts {
+        policy = policy.with_profile(counts.clone());
     }
-    policy.run(
-        &settings.dir,
-        &app.program,
-        &app.bindings,
-        args,
-        settings.engine,
-    )
+    let result = if settings.volatile {
+        policy.run_volatile(&app.program, &app.bindings, args, settings.engine)
+    } else {
+        policy.run(
+            &settings.dir,
+            &app.program,
+            &app.bindings,
+            args,
+            settings.engine,
+        )
+    }?;
+    if result.result.is_some()
+        && let (Some((run, path)), Some(counts)) = (&app.training, counts)
+    {
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut file = tempfile::NamedTempFile::new_in(dir).map_err(display)?;
+        let summary = run.summarize(counts.snapshot());
+        {
+            let mut out = std::io::BufWriter::new(&mut file);
+            serde_json::to_writer(&mut out, &summary).map_err(display)?;
+            out.flush().map_err(display)?;
+        }
+        file.persist(path).map_err(display)?;
+    }
+    Ok(result)
 }
 fn sidecar(path: &Path, extension: &str) -> PathBuf {
     let mut p = path.as_os_str().to_owned();
@@ -185,12 +266,21 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
         .unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(display)?;
     let manifest = serde_json::to_vec(&bundle.manifest).map_err(display)?;
+    let hash = digest(&manifest);
     let mut files = Vec::new();
-    for (dest, bytes) in [
+    let parts = [
         (path.to_owned(), bundle.root.as_slice()),
         (sidecar(path, ".map"), map.as_slice()),
         (sidecar(path, ".manifest.json"), manifest.as_slice()),
-    ] {
+    ];
+    // Preserve the existing publication only when *all* bytes still match.
+    // Otherwise republish the three files with the manifest last.
+    let unchanged = parts.iter().rev().all(|(dest, bytes)| {
+        dest.symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
+            && fs::read(dest).is_ok_and(|existing| existing == *bytes)
+    });
+    for (dest, bytes) in parts.into_iter().filter(|_| !unchanged) {
         let mut f = tempfile::NamedTempFile::new_in(dir).map_err(display)?;
         f.write_all(bytes).map_err(display)?;
         f.as_file().sync_all().map_err(display)?;
@@ -198,9 +288,10 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     }
     // The receipt authenticates both the root and the map via the canonical
     // manifest. The manifest is the commit point and is always published last.
-    let hash = digest(&manifest);
     let receipt = application::receipt(hash, true).map_err(display)?;
-    fs::write(receipt, []).map_err(display)?;
+    if !receipt.is_file() {
+        fs::write(receipt, []).map_err(display)?;
+    }
     for (dest, file) in files {
         file.persist(dest).map_err(display)?;
     }
@@ -236,7 +327,22 @@ pub fn load_profiled(
     let map = fs::read(sidecar(path, ".map")).map_err(display)?;
     drop(read);
     let (program, bindings) = manifest.link_bytes(&root, &map, profile)?;
-    Ok(Application { program, bindings })
+    let training = compiler::TrainingRun::load(&manifest, &root, &map)?.map(|run| {
+        let output = path.with_extension("prof");
+        (
+            run,
+            if output == path {
+                sidecar(path, ".prof")
+            } else {
+                output
+            },
+        )
+    });
+    Ok(Application {
+        program,
+        bindings,
+        training,
+    })
 }
 
 // The build tree may be shared or restored from an external cache. A writer

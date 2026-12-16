@@ -10,6 +10,11 @@ pub fn register_toolchain_build(build: &'static str) {
     RUNNING_BUILD.get_or_init(|| build);
 }
 
+#[cfg(feature = "abc")]
+pub(crate) fn toolchain_build() -> Option<&'static str> {
+    RUNNING_BUILD.get().copied()
+}
+
 // Release packaging builds the final executable with the identity emitted
 // by its own bootstrap compiler. Archives need not preserve file attributes.
 // A selected sysroot or a runtime environment variable cannot set this pin.
