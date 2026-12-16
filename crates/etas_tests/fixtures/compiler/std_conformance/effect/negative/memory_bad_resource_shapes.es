@@ -19,7 +19,7 @@ let BadMemory =
         store = "bad-main"
     );
 
-flow bad_upsert(id: PaperId, paper: Paper) -> unit ![Memory.write<BadMemory.Papers>] {
+flow bad_upsert(id: PaperId, paper: Paper) -> unit ![Memory::write<BadMemory.Papers>] {
     BadMemory.Papers.upsert(id, paper);
 }
 

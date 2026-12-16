@@ -104,8 +104,8 @@ pub(super) fn execute_result(
 fn published_trace_alternatives_survive_binary_metadata_and_driver_replay() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-public spec Safe: trace = (+Console.stdout_write & -Console.stdin_read_line) |
-    (+Console.stdin_read_line & -Console.stdout_write);
+public spec Safe: trace = (+Console::stdout_write & -Console::stdin_read_line) |
+    (+Console::stdin_read_line & -Console::stdout_write);
 public flow lookup() -> i32 { return 7; }
 "#,
     );
@@ -118,7 +118,7 @@ public flow lookup() -> i32 { return 7; }
             format!(
                 r#"module app.main;
 import first.library.api.Safe;
-flow main() -> unit ![Console.stdin_read_line, Console.stdout_write] ~ Safe {{ {body} }}
+flow main() -> unit ![Console::stdin_read_line, Console::stdout_write] ~ Safe {{ {body} }}
 "#
             ),
         )
@@ -143,8 +143,8 @@ flow main() -> unit ![Console.stdin_read_line, Console.stdout_write] ~ Safe {{ {
         Frontend.check_project(loaded.loaded.input).diagnostics
     };
     for body in [
-        "perform Console.stdout_write(\"x\");",
-        "perform Console.stdin_read_line();",
+        "perform Console::stdout_write(\"x\");",
+        "perform Console::stdin_read_line();",
     ] {
         let diagnostics = check(body);
         assert!(
@@ -153,7 +153,7 @@ flow main() -> unit ![Console.stdin_read_line, Console.stdout_write] ~ Safe {{ {
         );
     }
     let diagnostics =
-        check("perform Console.stdin_read_line(); perform Console.stdout_write(\"x\");");
+        check("perform Console::stdin_read_line(); perform Console::stdout_write(\"x\");");
     assert!(
         diagnostics
             .iter()
@@ -192,13 +192,13 @@ fn published_action_trace_order_survives_binary_driver_and_consumer_analysis() {
     ] {
         let call = |name| {
             if name == "stdout_write" {
-                "perform Console.stdout_write(\"message\");"
+                "perform Console::stdout_write(\"message\");"
             } else {
-                "perform Console.stdin_read_line();"
+                "perform Console::stdin_read_line();"
             }
         };
         let source = format!(
-            "module library.api; public flow lookup() -> i32 ![Console.stdin_read_line, Console.stdout_write] {{ {} {} return 7; }}",
+            "module library.api; public flow lookup() -> i32 ![Console::stdin_read_line, Console::stdout_write] {{ {} {} return 7; }}",
             call(first),
             call(second),
         );
@@ -232,8 +232,8 @@ fn published_action_trace_order_survives_binary_driver_and_consumer_analysis() {
         loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import first.library.api.lookup;
-spec Safe: trace = Console.stdin_read_line >> Console.stdout_write;
-flow main() -> i32 ![Console.stdin_read_line, Console.stdout_write] ~ Safe { return lookup(); }
+spec Safe: trace = Console::stdin_read_line >> Console::stdout_write;
+flow main() -> i32 ![Console::stdin_read_line, Console::stdout_write] ~ Safe { return lookup(); }
 "#
         .into();
         let mut supported = loaded.loaded.input.clone();
@@ -284,9 +284,9 @@ fn same_package_trace_spec_replays_through_two_import_aliases() {
 public type Root;
 public type Other;
 public effect Gate { action read<R>() -> unit; }
-public spec Safe: trace = +Gate.read<Array<Root>>;
-public flow lookup() -> i32 ![Gate.read<Array<Root>>] ~ Safe {
-    perform Gate.read<Array<Root>>();
+public spec Safe: trace = +Gate::read<Array<Root>>;
+public flow lookup() -> i32 ![Gate::read<Array<Root>>] ~ Safe {
+    perform Gate::read<Array<Root>>();
     return 7;
 }
 "#,
@@ -316,7 +316,7 @@ import first.library.api.lookup as one;
 import second.library.api.lookup as two;
 import first.library.api.Root as FirstRoot;
 import second.library.api.Root as SecondRoot;
-flow main() -> i32 ![first.library.api.Gate.read<Array<FirstRoot>>, second.library.api.Gate.read<Array<SecondRoot>>] {
+flow main() -> i32 ![first.library.api.Gate::read<Array<FirstRoot>>, second.library.api.Gate::read<Array<SecondRoot>>] {
     return one() + two();
 }
 "#,
@@ -413,7 +413,7 @@ flow main() -> i32 ![first.library.api.Gate.read<Array<FirstRoot>>, second.libra
 fn published_external_trace_spec_identity_survives_transitive_metadata_replay() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-public spec Safe: trace = +Console.stdout_write;
+public spec Safe: trace = +Console::stdout_write;
 public flow lookup() -> i32 { return 7; }
 "#,
     );
@@ -507,7 +507,7 @@ flow main() -> i32 { return exported(); }
 fn external_trace_spec_replay_rejects_forged_definition_identity() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-public spec Safe: trace = +Console.stdout_write;
+public spec Safe: trace = +Console::stdout_write;
 public flow lookup() -> i32 ~ Safe { return 7; }
 "#,
     );
@@ -572,10 +572,10 @@ public flow lookup() -> i32 ~ Safe { return 7; }
 fn external_conformance_validation_uses_binary_trace_not_requested_set_order() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-public spec Safe: trace = +Console.stdin_read_line & +Console.stdout_write;
-public flow lookup() -> i32 ![Console.stdin_read_line, Console.stdout_write] ~ Safe {
-    perform Console.stdout_write("message");
-    perform Console.stdin_read_line();
+public spec Safe: trace = +Console::stdin_read_line & +Console::stdout_write;
+public flow lookup() -> i32 ![Console::stdin_read_line, Console::stdout_write] ~ Safe {
+    perform Console::stdout_write("message");
+    perform Console::stdin_read_line();
     return 7;
 }
 "#,
@@ -631,7 +631,7 @@ public flow lookup() -> i32 ![Console.stdin_read_line, Console.stdout_write] ~ S
         etas_driver::package_env::frontend_environment(environment).unwrap();
     loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.lookup;
-flow main() -> i32 ![Console.stdin_read_line, Console.stdout_write] { return lookup(); }
+flow main() -> i32 ![Console::stdin_read_line, Console::stdout_write] { return lookup(); }
 "#
     .into();
     assert_eq!(
@@ -657,7 +657,7 @@ fn trace_selector_bounds_survive_binary_to_frontend_and_fail_closed() {
 public spec Within<T>;
 public type ReportsRoot;
 public effect Gate { action read<R>() -> unit; }
-public spec Safe: trace = +Gate.read<_>;
+public spec Safe: trace = +Gate::read<_>;
 public flow lookup() -> i32 { return 7; }
 "#,
     );
@@ -831,7 +831,7 @@ flow main() -> i32 ![Error<CompileError>] {{
 fn runtime_overlay_preserves_the_publishers_trace_clause_source_identity() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-public spec Safe: trace = -Console.stdout_write;
+public spec Safe: trace = -Console::stdout_write;
 public flow lookup() -> i32 ![] ~ Safe { return 7; }
 "#,
     );

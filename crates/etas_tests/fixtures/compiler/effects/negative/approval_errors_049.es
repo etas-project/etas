@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_049;
 
 import std.io.{println};
 
-flow approval_errors_engine_cascade_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_engine_cascade_entry(seed: i32) -> i32 ![Approval::request]
 {
     var cascade_total = approval_errors_engine_cascade_prepare(seed);
     cascade_total = cascade_total + approval_errors_engine_cascade_route(seed + 9);
@@ -108,7 +108,7 @@ flow approval_errors_engine_cascade_finish(seed: i32) -> i32 ![]
     return umbra_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var cascade_seed = 10;
     if args.len() > 0 {

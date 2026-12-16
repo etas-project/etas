@@ -9,7 +9,7 @@ flow first_label() -> string ![Error<IndexError>]
 flow main(args: Array<string>) -> i32 ![]
 {
     let value = first_label() with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             resume "fallback";
         }
     };

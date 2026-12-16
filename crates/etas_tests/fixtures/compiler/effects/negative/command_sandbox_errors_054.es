@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_054;
 
 import std.io.{println};
 
-flow command_sandbox_errors_jigsaw_haven_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_jigsaw_haven_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var haven_total = command_sandbox_errors_jigsaw_haven_prepare(seed);
     haven_total = haven_total + command_sandbox_errors_jigsaw_haven_route(seed + 5);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_jigsaw_haven_finish(seed: i32) -> i32 ![]
     return garden_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var haven_seed = 4;
     if args.len() > 0 {

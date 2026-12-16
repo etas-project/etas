@@ -5,7 +5,7 @@ effect Gate {
 }
 
 let AutoGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 };
@@ -15,9 +15,9 @@ flow choose_handler(auto: bool) -> ![Gate => []]
     return AutoGate;
 }
 
-flow ask_once() -> bool ![Gate.request]
+flow ask_once() -> bool ![Gate::request]
 {
-    return perform Gate.request("ship");
+    return perform Gate::request("ship");
 }
 
 flow main(args: Array<string>) -> i32 ![]

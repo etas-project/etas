@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_047;
 
 import std.io.{println};
 
-flow approval_errors_cascade_anchor_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_cascade_anchor_entry(seed: i32) -> i32 ![Approval::request]
 {
     var anchor_total = approval_errors_cascade_anchor_prepare(seed);
     anchor_total = anchor_total + approval_errors_cascade_anchor_route(seed + 7);
@@ -108,7 +108,7 @@ flow approval_errors_cascade_anchor_finish(seed: i32) -> i32 ![]
     return glacier_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var anchor_seed = 8;
     if args.len() > 0 {

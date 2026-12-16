@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_051;
 
 
-flow command_sandbox_atlas_atlas_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_atlas_atlas_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var atlas_total = command_sandbox_atlas_atlas_prepare(seed);
     atlas_total = atlas_total + command_sandbox_atlas_atlas_route(seed + 7);
@@ -107,7 +107,7 @@ flow command_sandbox_atlas_atlas_finish(seed: i32) -> i32 ![]
     return monsoon_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var atlas_seed = 8;
     if args.len() > 0 {

@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_049;
 
-flow approval_yonder_yonder_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_yonder_yonder_entry(seed: i32) -> i32 ![Approval::request]
 {
     var yonder_total = approval_yonder_yonder_prepare(seed);
     yonder_total = yonder_total + approval_yonder_yonder_route(seed + 5);
@@ -106,7 +106,7 @@ flow approval_yonder_yonder_finish(seed: i32) -> i32 ![]
     return yard_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var yonder_seed = 6;
     if args.len() > 0 {

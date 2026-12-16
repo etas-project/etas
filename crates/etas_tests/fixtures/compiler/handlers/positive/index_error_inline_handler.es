@@ -6,7 +6,7 @@ flow first_or_default() -> string ![]
     return handle {
         labels[0]
     } with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             finish "default";
         }
     };

@@ -8,7 +8,7 @@ flow first_or_fallback(values: Array<i32>, index: i32) -> i32 ![] {
     return handle {
         values[index]
     } with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             finish 0;
         }
     };

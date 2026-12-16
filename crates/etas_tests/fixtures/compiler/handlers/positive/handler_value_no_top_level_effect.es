@@ -5,7 +5,7 @@ effect Gate {
 }
 
 let AutoGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 };

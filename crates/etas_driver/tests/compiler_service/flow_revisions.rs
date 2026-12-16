@@ -37,7 +37,7 @@ module app.main;
 import first.library.api.relay;
 import std.io.println;
 import std.compiler.{check, compile, parse_body, CompileError};
-spec Safe: trace = -Console.stdout_write;
+spec Safe: trace = -Console::stdout_write;
 flow quiet() -> unit ![] { return; }
 flow noisy() -> unit ![] { println("forbidden")?; return; }
 flow normalize() -> i32 ![] ~ Safe { relay(quiet); return 7; }
@@ -104,7 +104,7 @@ public flow relay(callback: () -> unit ![]) -> unit ![] { callback(); }
 module app.main;
 import first.library.api.relay;
 import std.io.println;
-spec Safe: trace = -Console.stdout_write;
+spec Safe: trace = -Console::stdout_write;
 flow quiet() -> unit ![] {{ return; }}
 flow noisy() -> unit ![] {{ println("called")?; return; }}
 flow normalize() -> unit ![] ~ Safe {{ relay({callback}); }}
@@ -205,11 +205,11 @@ module library.api;
 import std.io.println;
 public effect Choice { action decide() -> unit; }
 public effect Other { action decide() -> unit; }
-public flow each(f: () -> unit ![Choice.decide], values: Array<bool>) -> unit ![] {
-    handle { for value in values { f(); } } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow each(f: () -> unit ![Choice::decide], values: Array<bool>) -> unit ![] {
+    handle { for value in values { f(); } } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
-public flow extra(f: () -> unit ![Choice.decide], values: Array<bool>) -> unit ![] {
-    handle { perform Other.decide(); } with { Other.decide() => { resume; } }; return;
+public flow extra(f: () -> unit ![Choice::decide], values: Array<bool>) -> unit ![] {
+    handle { perform Other::decide(); } with { Other::decide() => { resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -246,7 +246,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{each, extra, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide], values: Array<bool>) -> unit ![] { each(f, values); return; }
+flow normalize(f: () -> unit ![Choice::decide], values: Array<bool>) -> unit ![] { each(f, values); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body(" each(f, values); return; ") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -297,8 +297,8 @@ fn compiled_dependency_callback_respects_branch_choice() {
 module library.api;
 import std.io.println;
 public effect Choice { action decide() -> unit; }
-public flow choose(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide], enabled: bool) -> unit ![] {
-    handle { if enabled { f(); } else { g(); } } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow choose(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide], enabled: bool) -> unit ![] {
+    handle { if enabled { f(); } else { g(); } } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -308,9 +308,9 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{choose, Choice};
 import std.compiler.{compile, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide], enabled: bool) -> unit ![] { choose(f, g, enabled); return; }
-flow f() -> unit ![Choice.decide] { perform Choice.decide(); return; }
-flow g() -> unit ![Choice.decide] { return; }
+flow normalize(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide], enabled: bool) -> unit ![] { choose(f, g, enabled); return; }
+flow f() -> unit ![Choice::decide] { perform Choice::decide(); return; }
+flow g() -> unit ![Choice::decide] { return; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("choose(f, g, enabled); return;") { Ok(body) => body, Err(_) => { return false; }, };
     let candidate = compile((^normalize).with_body(body));
@@ -375,11 +375,11 @@ fn metadata_only_reflection_preserves_callback_branch_choices() {
 module library.api;
 import std.io.println;
 public effect Choice { action decide() -> unit; }
-public flow choose(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide], enabled: bool) -> unit ![] {
-    handle { if enabled { f(); } else { g(); } } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow choose(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide], enabled: bool) -> unit ![] {
+    handle { if enabled { f(); } else { g(); } } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
-public flow both(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide], enabled: bool) -> unit ![] {
-    handle { f(); g(); } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow both(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide], enabled: bool) -> unit ![] {
+    handle { f(); g(); } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -389,7 +389,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{choose, both, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide], enabled: bool) -> unit ![] { choose(f, g, enabled); return; }
+flow normalize(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide], enabled: bool) -> unit ![] { choose(f, g, enabled); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("choose(f, g, enabled); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -480,8 +480,8 @@ module library.api;
 import std.io.println;
 public type Region<T> = { value: T };
 public effect Choice { action decide<T>() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide<Region<i32>>]) -> unit ![] {
-    handle { f(); } with { Choice.decide<Region<i32>>() => { println("handled")?; resume; } }; return;
+public flow wrapped(f: () -> unit ![Choice::decide<Region<i32>>]) -> unit ![] {
+    handle { f(); } with { Choice::decide<Region<i32>>() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -491,7 +491,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice, Region};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide<Region<i32>>]) -> unit ![] { wrapped(f); return; }
+flow normalize(f: () -> unit ![Choice::decide<Region<i32>>]) -> unit ![] { wrapped(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -581,8 +581,8 @@ import std.io.println;
 public type Region = string;
 public type Other = string;
 public effect Choice { action decide<T>() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide<Region>]) -> unit ![] {
-    handle { f(); } with { Choice.decide<Region>() => { println("handled")?; resume; } }; return;
+public flow wrapped(f: () -> unit ![Choice::decide<Region>]) -> unit ![] {
+    handle { f(); } with { Choice::decide<Region>() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -592,7 +592,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice, Region};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide<Region>]) -> unit ![] { wrapped(f); return; }
+flow normalize(f: () -> unit ![Choice::decide<Region>]) -> unit ![] { wrapped(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -660,8 +660,8 @@ fn metadata_only_callback_preserves_nested_type_selector() {
 module library.api;
 import std.io.println;
 public effect Choice { action decide<T>() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide<Array<i32>>]) -> unit ![] {
-    handle { f(); } with { Choice.decide<Array<i32>>() => { println("handled")?; resume; } }; return;
+public flow wrapped(f: () -> unit ![Choice::decide<Array<i32>>]) -> unit ![] {
+    handle { f(); } with { Choice::decide<Array<i32>>() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -671,7 +671,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide<Array<i32>>]) -> unit ![] { wrapped(f); return; }
+flow normalize(f: () -> unit ![Choice::decide<Array<i32>>]) -> unit ![] { wrapped(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -710,8 +710,8 @@ fn metadata_only_callback_preserves_type_selector() {
 module library.api;
 import std.io.println;
 public effect Choice { action decide<T>() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide<i32>]) -> unit ![] {
-    handle { f(); } with { Choice.decide<i32>() => { println("handled")?; resume; } }; return;
+public flow wrapped(f: () -> unit ![Choice::decide<i32>]) -> unit ![] {
+    handle { f(); } with { Choice::decide<i32>() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -721,7 +721,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide<i32>]) -> unit ![] { wrapped(f); return; }
+flow normalize(f: () -> unit ![Choice::decide<i32>]) -> unit ![] { wrapped(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -792,11 +792,11 @@ fn metadata_only_rejects_reordered_distinct_callbacks() {
 module library.api;
 import std.io.println;
 public effect Choice { action decide() -> unit; }
-public flow pair(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); g(); } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow pair(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); g(); } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
-public flow reversed(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { g(); f(); } with { Choice.decide() => { println("handled")?; resume; } }; return;
+public flow reversed(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { g(); f(); } with { Choice::decide() => { println("handled")?; resume; } }; return;
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -806,7 +806,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{pair, reversed, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide], g: () -> unit ![Choice.decide]) -> unit ![] { pair(f, g); return; }
+flow normalize(f: () -> unit ![Choice::decide], g: () -> unit ![Choice::decide]) -> unit ![] { pair(f, g); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("pair(f, g); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -846,12 +846,12 @@ fn metadata_only_replays_each_callback_call_in_order() {
         r#"module library.api;
 import std.io.println;
 public effect Choice { action decide() -> unit; }
-public flow twice(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); f(); } with { Choice.decide() => { println("handled")?; resume; } };
+public flow twice(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); f(); } with { Choice::decide() => { println("handled")?; resume; } };
     return;
 }
-public flow once(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("handled")?; resume; } };
+public flow once(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("handled")?; resume; } };
     return;
 }
 public flow lookup() -> i32 { return 7; }
@@ -862,7 +862,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{twice, once, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] { twice(f); return; }
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] { twice(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("twice(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -953,8 +953,8 @@ fn metadata_only_effectful_handler_callback_with_argument_replays() {
         r#"module library.api;
 import std.io.{println, eprintln};
 public effect Choice { action decide() -> unit; }
-public flow wrapped(f: (bool) -> unit ![Choice.decide], enabled: bool) -> unit ![] {
-    handle { f(enabled); } with { Choice.decide() => { println("first")?; eprintln("second")?; resume; } };
+public flow wrapped(f: (bool) -> unit ![Choice::decide], enabled: bool) -> unit ![] {
+    handle { f(enabled); } with { Choice::decide() => { println("first")?; eprintln("second")?; resume; } };
     return;
 }
 
@@ -966,7 +966,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: (bool) -> unit ![Choice.decide], enabled: bool) -> unit ![] { wrapped(f, enabled); return; }
+flow normalize(f: (bool) -> unit ![Choice::decide], enabled: bool) -> unit ![] { wrapped(f, enabled); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f, enabled); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -1007,12 +1007,12 @@ fn metadata_only_callback_literal_arguments_are_preserved() {
             r#"module library.api;
 import std.io.println;
 public effect Choice {{ action decide() -> unit; }}
-public flow wrapped(f: ({ty}) -> unit ![Choice.decide]) -> unit ![] {{
-    handle {{ f({value}); }} with {{ Choice.decide() => {{ println("handled")?; resume; }} }};
+public flow wrapped(f: ({ty}) -> unit ![Choice::decide]) -> unit ![] {{
+    handle {{ f({value}); }} with {{ Choice::decide() => {{ println("handled")?; resume; }} }};
     return;
 }}
-public flow wrapped_other(f: ({ty}) -> unit ![Choice.decide]) -> unit ![] {{
-    handle {{ f({changed}); }} with {{ Choice.decide() => {{ println("handled")?; resume; }} }};
+public flow wrapped_other(f: ({ty}) -> unit ![Choice::decide]) -> unit ![] {{
+    handle {{ f({changed}); }} with {{ Choice::decide() => {{ println("handled")?; resume; }} }};
     return;
 }}
 public flow lookup() -> i32 {{ return 7; }}
@@ -1025,7 +1025,7 @@ public flow lookup() -> i32 {{ return 7; }}
 module app.main;
 import first.library.api.{{wrapped, wrapped_other, Choice}};
 import std.compiler.{{check, parse_body, CompileError}};
-flow normalize(f: ({ty}) -> unit ![Choice.decide]) -> unit ![] {{ wrapped(f); return; }}
+flow normalize(f: ({ty}) -> unit ![Choice::decide]) -> unit ![] {{ wrapped(f); return; }}
 flow main() -> string ![Error<CompileError>] {{
     let body = match parse_body("wrapped(f); return;") {{ Ok(body) => body, Err(_) => {{ return "parse"; }}, }};
     let report = check((^normalize).with_body(body));
@@ -1081,8 +1081,8 @@ fn compiled_dependency_callback_preserves_argument_and_handler() {
 import std.io.println;
 public type Region<T> = { value: T };
 public effect Choice { action decide<T>() -> unit; }
-public flow wrapped(f: (bool) -> unit ![Choice.decide<Region<i32>>], enabled: bool) -> unit ![] {
-    handle { f(enabled); f(enabled); } with { Choice.decide<Region<i32>>() => { println("handled")?; resume; } };
+public flow wrapped(f: (bool) -> unit ![Choice::decide<Region<i32>>], enabled: bool) -> unit ![] {
+    handle { f(enabled); f(enabled); } with { Choice::decide<Region<i32>>() => { println("handled")?; resume; } };
     return;
 }
 public flow lookup() -> i32 { return 7; }
@@ -1093,8 +1093,8 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice, Region};
 import std.compiler.{compile, parse_body, CompileError};
-flow normalize(f: (bool) -> unit ![Choice.decide<Region<i32>>], enabled: bool) -> unit ![] { wrapped(f, enabled); return; }
-flow callback(enabled: bool) -> unit ![Choice.decide<Region<i32>>] { if enabled { perform Choice.decide<Region<i32>>(); } return; }
+flow normalize(f: (bool) -> unit ![Choice::decide<Region<i32>>], enabled: bool) -> unit ![] { wrapped(f, enabled); return; }
+flow callback(enabled: bool) -> unit ![Choice::decide<Region<i32>>] { if enabled { perform Choice::decide<Region<i32>>(); } return; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("wrapped(f, enabled); return;") { Ok(body) => body, Err(_) => { return false; }, };
     let candidate = compile((^normalize).with_body(body));
@@ -1166,8 +1166,8 @@ fn compile_reuses_checked_dependency_effect_identity_with_source_overlay() {
         r#"module library.api;
 import std.io.{println, eprintln};
 public effect Choice { action decide() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("first")?; eprintln("second")?; resume; } };
+public flow wrapped(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("first")?; eprintln("second")?; resume; } };
     return;
 }
 public flow lookup() -> i32 { return 7; }
@@ -1178,8 +1178,8 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice};
 import std.compiler.{compile, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] { wrapped(f); return; }
-flow callback() -> unit ![Choice.decide] { perform Choice.decide(); return; }
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] { wrapped(f); return; }
+flow callback() -> unit ![Choice::decide] { perform Choice::decide(); return; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return false; }, };
     let candidate = compile((^normalize).with_body(body));
@@ -1254,8 +1254,8 @@ fn metadata_only_effectful_handler_callback_contract_replays() {
 module library.api;
 import std.io.{println, eprintln};
 public effect Choice { action decide() -> unit; }
-public flow wrapped(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("first")?; eprintln("second")?; resume; } };
+public flow wrapped(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("first")?; eprintln("second")?; resume; } };
     return;
 }
 public flow lookup() -> i32 { return 7; }
@@ -1266,7 +1266,7 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{wrapped, Choice};
 import std.compiler.{check, parse_body, CompileError};
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] { wrapped(f); return; }
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] { wrapped(f); return; }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("wrapped(f); return;") { Ok(body) => body, Err(_) => { return "parse"; }, };
     let report = check((^normalize).with_body(body));
@@ -1373,11 +1373,11 @@ module app;
 import std.compiler.{compile, check, parse_body, CompileError};
 import std.io.{println, eprintln};
 effect Choice { action decide() -> unit; }
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("first")?; eprintln("second")?; resume; } };
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("first")?; eprintln("second")?; resume; } };
     return;
 }
-flow callback() -> unit ![Choice.decide] { perform Choice.decide(); return; }
+flow callback() -> unit ![Choice::decide] { perform Choice::decide(); return; }
 flow main() -> bool ![Error<CompileError>] {
     let wrong = match parse_body("handle { f(); } with { Choice.decide() => { eprintln(\"second\")?; println(\"first\")?; resume; } }; return;") {
         Ok(body) => body, Err(_) => { return false; },
@@ -1455,11 +1455,11 @@ public flow revise<F>(draft: CallableDef<F>) -> F ![Error<CompileError>] { let c
 public flow choose<F>(draft: CallableDef<F>, replacement: CallableDef<F>, replace: bool) -> F ![Error<CompileError>] {
     let other = compile(replacement);
     return handle { compile(draft) } with {
-        Code.compile(_) => { if replace { finish other; } resume compile(draft); }
+        Code::compile(_) => { if replace { finish other; } resume compile(draft); }
     };
 }
 public flow choose_value<F>(draft: CallableDef<F>, replacement: F) -> F {
-    return handle { compile(draft) } with { Code.compile(_) => { finish replacement; } };
+    return handle { compile(draft) } with { Code::compile(_) => { finish replacement; } };
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -1518,12 +1518,12 @@ public flow lookup() -> i32 { return 7; }
         ("choose_value(^pure, local)", false, true),
         ("choose_value(^local, pure)", false, false),
         (
-            "handle { revise(^local) } with { Code.compile(_) => { resume local; } }",
+            "handle { revise(^local) } with { Code::compile(_) => { resume local; } }",
             false,
             true,
         ),
         (
-            "handle { revise(^pure) } with { Code.compile(_) => { resume pure; } }",
+            "handle { revise(^pure) } with { Code::compile(_) => { resume pure; } }",
             false,
             false,
         ),
@@ -1544,7 +1544,7 @@ public flow lookup() -> i32 { return 7; }
             r#"module app.main;
 import first.library.api.{{make, revise, choose, choose_value}};
 import std.io.println;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow local(value: i32) -> i32 ![] {{ println("local frozen request")?; return value; }}
 flow pure(value: i32) -> i32 ![] {{ return value; }}
 flow main() -> i32 {} {{
@@ -1596,7 +1596,7 @@ public flow invoke(draft: CallableDef<(i32) -> i32 ![]>, value: i32) -> i32 ![Er
             r#"module app.main;
 import first.library.api.invoke;
 import std.io.println;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow local(value: i32) -> i32 ![] {{ println("frozen")?; return value; }}
 flow main() -> i32 {} {{
     let result = invoke(^local, 4)?;
@@ -1645,8 +1645,8 @@ public flow invoke<effect E>(draft: CallableDef<(i32) -> i32 ![E]>, value: i32) 
     let mut loaded = origin_metadata::consumer(&workspace, "first");
     loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.invoke;
-flow local(value: i32) -> i32 ![Console.stdout_write] { perform Console.stdout_write("value"); return value; }
-flow main() -> i32 ![Console.stdout_write] { let result = invoke(^local, 4)?; return match result { Ok(value) => value, Err(_) => 0, }; }
+flow local(value: i32) -> i32 ![Console::stdout_write] { perform Console::stdout_write("value"); return value; }
+flow main() -> i32 ![Console::stdout_write] { let result = invoke(^local, 4)?; return match result { Ok(value) => value, Err(_) => 0, }; }
 "#.into();
     let output = Frontend.check_project(loaded.loaded.input);
     assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
@@ -2488,7 +2488,7 @@ fn imported_effect_summary_resolves_checked_applied_alias() {
         r#"module library.api;
 public alias Selection<T> = Array<T>;
 public effect Mark { action record<T>() -> unit; }
-public flow run_mark() -> unit ![Mark.record<Array<i32>>] { perform Mark.record<Array<i32>>(); return; }
+public flow run_mark() -> unit ![Mark::record<Array<i32>>] { perform Mark::record<Array<i32>>(); return; }
 "#,
     );
     let mut loaded = origin_metadata::consumer(&workspace, "first");
@@ -3224,10 +3224,10 @@ fn reflected_bounded_loop_rejects_unproven_action_outcomes() {
         r#"
 module app;
 import std.compiler.{check, parse_body};
-flow target(values: Array<bool>) -> unit ![Console.stdout_write, Console.stderr_write] {
+flow target(values: Array<bool>) -> unit ![Console::stdout_write, Console::stderr_write] {
     for value in values {
-        perform Console.stdout_write("a");
-        perform Console.stderr_write("b");
+        perform Console::stdout_write("a");
+        perform Console::stderr_write("b");
     }
     return;
 }
@@ -3260,7 +3260,7 @@ import std.io.println;
 flow identity<effect E>(value: bool) -> bool ![E] { return value; }
 flow main() -> bool ![Error<CompileError>] {
     let original: (bool) -> bool ![] = identity;
-    let effectful: (bool) -> bool ![Console.stdout_write] = identity;
+    let effectful: (bool) -> bool ![Console::stdout_write] = identity;
     if check(^effectful).status != "accepted" { return false; }
     let body = match parse_body("return !value;") {
         Ok(body) => body, Err(_) => { return false; },
@@ -3453,8 +3453,8 @@ flow inspect<effect E>(selected: (bool) -> string ![E]) -> string ![] {
     let definition = ^selected;
     return match definition.body { Some(body) => body.text, None => "missing", };
 }
-flow noisy(value: bool) -> string ![Console.stdout_write] {
-    perform Console.stdout_write("not called");
+flow noisy(value: bool) -> string ![Console::stdout_write] {
+    perform Console::stdout_write("not called");
     return "other";
 }
 flow describe(value: bool) -> string ![] { return "original"; }
@@ -3643,7 +3643,7 @@ import std.io.println;
 flow identity<T>(value: T) -> T { return value; }
 flow main() -> bool ![Error<CompileError>] {
     let pure: (bool) -> bool ![] = identity;
-    let permissive: (bool) -> bool ![Console.stdout_write] = identity;
+    let permissive: (bool) -> bool ![Console::stdout_write] = identity;
     let body = match parse_body("return !value;") {
         Ok(body) => body, Err(_) => { return false; },
     };
@@ -3790,11 +3790,11 @@ import std.compiler.{parse_body, CompileError};
 flow normalize(text: string) -> string ![] { return text; }
 flow main() -> bool ![Error<CompileError>] {
     let original = ^normalize;
-    let accepted = perform Code.check(original);
+    let accepted = perform Code::check(original);
     let syntax = match parse_body("return 42;") { Ok(body) => body, Err(_) => { return false; }, };
     let draft = original.with_body(syntax);
-    let rejected = perform Code.check(draft);
-    let result = (perform Code.compile(draft))?;
+    let rejected = perform Code::check(draft);
+    let result = (perform Code::compile(draft))?;
     return accepted.status == "accepted" && rejected.status == "rejected"
         && match result { Err(error) => error.kind == "rejected", Ok(_) => false, };
 }
@@ -3808,7 +3808,7 @@ flow main() -> bool ![Error<CompileError>] {
 
 #[test]
 fn ordinary_flow_compile_publishes_without_invoking_the_candidate() {
-    for expression in ["compile(^target)", "perform Code.compile(^target)"] {
+    for expression in ["compile(^target)", "perform Code::compile(^target)"] {
         let prepared = source::prepared_with_bodies(
             &format!(
                 r#"
@@ -3903,7 +3903,7 @@ flow target(flag: bool) -> bool ![] { return flag; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("return false;") { Ok(body) => body, Err(_) => { return false; }, };
     let pinned = compile((^target).with_body(body));
-    let current = handle { compile(^target) } with { Code.compile(_) => { resume pinned; } };
+    let current = handle { compile(^target) } with { Code::compile(_) => { resume pinned; } };
     return !current(true) && target(true);
 }
 "#,

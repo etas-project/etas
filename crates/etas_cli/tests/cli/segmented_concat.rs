@@ -26,8 +26,8 @@ flow main(args: Array<string>) -> i32 {
     let right_alias = right;
     var rows = [Row { text = left }];
     let rows_alias = rows;
-    handle { left = left + perform Append.suffix(); } with {
-        Append.suffix() => {
+    handle { left = left + perform Append::suffix(); } with {
+        Append::suffix() => {
             println("right operand");
             checkpoint("pending-binary-text");
             if left != left_alias || right != right_alias { abort("operand changed before commit"); }

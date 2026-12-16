@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_063;
 
 import std.memory.{region};
 
-flow memory_effects_matrix_matrix_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_matrix_matrix_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var matrix_total = memory_effects_matrix_matrix_prepare(seed);
     matrix_total = matrix_total + memory_effects_matrix_matrix_route(seed + 1);
@@ -108,7 +108,7 @@ flow memory_effects_matrix_matrix_finish(seed: i32) -> i32 ![]
     return wander_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var matrix_seed = 9;
     if args.len() > 0 {

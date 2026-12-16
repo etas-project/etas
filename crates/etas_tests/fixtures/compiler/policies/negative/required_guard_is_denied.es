@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Email.send & -Approval.request & (Approval.request >> Email.send);
+spec FixturePolicy: trace = +Email::send & -Approval::request & (Approval::request >> Email::send);
 
 flow policies_negative_required_guard_is_denied_exercise_43(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,8 +135,8 @@ flow policies_negative_required_guard_is_denied_exercise_43(seed: i32) -> i32
     }
     let policies_negative_required_guard_is_denied_adjust_43: i32 -> i32 = (value: i32) => value + 43;
     total = policies_negative_required_guard_is_denied_adjust_43(total);
-    perform Approval.request("send");
-    perform Email.send("WorkAccount", "body");
+    perform Approval::request("send");
+    perform Email::send("WorkAccount", "body");
     total = total + 8;
     total = total + policies_negative_required_guard_is_denied_score_43(2);
     total = total + policies_negative_required_guard_is_denied_finish_43(1);

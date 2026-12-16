@@ -4,20 +4,20 @@ import std.io.println;
 
 flow Worker<effect E>(f: () -> unit ![E]) -> unit ![E] {
     handle { f(); } with {
-        Error<i32>.raise(_) => { finish (); }
+        Error<i32>::raise(_) => { finish (); }
     };
     return;
 }
 
 flow WorkerImplicit<effect E>(f: () -> unit ![E]) -> unit ![E] {
     handle { f(); } with {
-        Error<i32>.raise(_) => { finish (); }
+        Error<i32>::raise(_) => { finish (); }
     };
 }
 
 flow helper<effect E>(f: () -> unit ![E]) -> unit ![E] {
     handle { f(); } with {
-        Error<i32>.raise(_) => { finish (); }
+        Error<i32>::raise(_) => { finish (); }
     };
 }
 
@@ -33,18 +33,18 @@ flow WorkerArgument<effect E>(f: (bool) -> unit ![E]) -> unit ![E] {
     helper_argument<![E]>(f, true);
 }
 
-flow emit() -> unit ![Console.stdout_write] {
+flow emit() -> unit ![Console::stdout_write] {
     println("disjoint handler")?;
     return;
 }
 
-flow emit_bool(value: bool) -> unit ![Console.stdout_write] {
+flow emit_bool(value: bool) -> unit ![Console::stdout_write] {
     if value { println("forwarded true")?; }
     return;
 }
 
-flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console.stdout_write] {
-    let original: (() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write] = Worker;
+flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console::stdout_write] {
+    let original: (() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write] = Worker;
     let body = match parse_body("handle { f(); } with { Error<i32>.raise(_) => { finish (); } }; return;") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },
@@ -66,7 +66,7 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console.stdout_writ
     if !blocked { return 3; }
     let current = compile((^original).with_body(body));
     current(emit);
-    let implicit: (() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write] = WorkerImplicit;
+    let implicit: (() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write] = WorkerImplicit;
     let implicit_body = match parse_body("handle { f(); } with { Error<i32>.raise(_) => { finish (); } };") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },
@@ -74,7 +74,7 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console.stdout_writ
     if check((^implicit).with_body(implicit_body)).status != "accepted" { return 4; }
     let implicit_current = compile((^implicit).with_body(implicit_body));
     implicit_current(emit);
-    let forward: (() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write] = WorkerForward;
+    let forward: (() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write] = WorkerForward;
     let forward_body = match parse_body("helper<![E]>(f);") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },
@@ -83,7 +83,7 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console.stdout_writ
     if forward_report.status != "accepted" { return 5; }
     let forward_current = compile((^forward).with_body(forward_body));
     forward_current(emit);
-    let argument: ((bool) -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write] = WorkerArgument;
+    let argument: ((bool) -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write] = WorkerArgument;
     let argument_body = match parse_body("helper_argument<![E]>(f, true);") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },

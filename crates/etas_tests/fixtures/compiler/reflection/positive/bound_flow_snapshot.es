@@ -10,7 +10,7 @@ flow Worker<T, effect E>(value: T, callback: () -> unit ![E]) -> T ![E] {
 flow Boolean(value: bool) -> bool ![] { return value; }
 
 flow main(args: Array<string>) -> i32 {
-    let selected: (bool, () -> unit ![Console.stdout_write]) -> bool ![Console.stdout_write] = Worker;
+    let selected: (bool, () -> unit ![Console::stdout_write]) -> bool ![Console::stdout_write] = Worker;
     let original = ^selected;
     let body = match parse_body("return true;") {
         Ok(body) => body,

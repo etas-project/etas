@@ -309,7 +309,7 @@ module app;
 import std.compiler.{compile, parse_body, CompileError};
 agent Namespace;
 impl agent Namespace { flow echo() -> string { return "original"; } }
-agent Worker() -> string { return Namespace.echo(); }
+agent Worker() -> string { return Namespace::echo(); }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("let namespace = Namespace; return namespace.echo();") { Ok(body) => body, Err(_) => { return "invalid body"; }, };
     let revised = compile((^Worker).with_body(body));
@@ -332,11 +332,11 @@ fn frozen_calls_preserve_enum_constructor_identity_across_both_boundaries() {
 module app;
 import std.compiler.{compile, parse_body, CompileError};
 enum Status { Ready, Rejected }
-agent Worker() -> Status { return Status.Ready; }
+agent Worker() -> Status { return Status::Ready; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("return Worker();") { Ok(body) => body, Err(_) => { return false; }, };
     let revised = compile((^Worker).with_body(body));
-    return revised() == Status.Ready;
+    return revised() == Status::Ready;
 }
 "#,
         Some(300),
@@ -786,7 +786,7 @@ flow main() -> bool ![Error<CompileError>] {
 
 #[test]
 fn an_active_revision_can_compile_and_call_another_revision_in_the_same_machine() {
-    let worker_body = "let edited = definition.with_body(syntax); let next = handle { compile(edited) } with { Error<CompileError>.raise(_) => { finish Helper; } }; return next();";
+    let worker_body = "let edited = definition.with_body(syntax); let next = handle { compile(edited) } with { Error<CompileError>::raise(_) => { finish Helper; } }; return next();";
     let source = format!(
         r#"
 module app;
@@ -853,7 +853,7 @@ flow main() -> bool ![Error<CompileError>] {{
 
 #[test]
 fn nested_revisions_relocate_nominal_arguments_and_returned_record_members() {
-    let worker_body = "let edited = definition.with_body(syntax); let next = handle { compile(edited) } with { Error<CompileError>.raise(_) => { finish Helper; } }; return next(id);";
+    let worker_body = "let edited = definition.with_body(syntax); let next = handle { compile(edited) } with { Error<CompileError>::raise(_) => { finish Helper; } }; return next(id);";
     let helper_body = "return Profile { id = value, marker = \"successor\" };";
     let source = format!(
         r#"
@@ -889,7 +889,7 @@ flow main() -> bool ![Error<CompileError>] {{
 #[test]
 fn nested_revision_compilation_and_calls_keep_the_original_step_budget() {
     let worker_body = format!(
-        "let edited = definition.with_body(syntax); let next = handle {{ compile(edited) }} with {{ Error<CompileError>.raise(_) => {{ finish Helper; }} }}; {} return next();",
+        "let edited = definition.with_body(syntax); let next = handle {{ compile(edited) }} with {{ Error<CompileError>::raise(_) => {{ finish Helper; }} }}; {} return next();",
         "next();".repeat(80)
     );
     let source = format!(

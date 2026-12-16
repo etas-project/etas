@@ -135,7 +135,7 @@ flow policies_negative_deny_web_search_exercise_36(seed: i32) -> i32
     }
     let policies_negative_deny_web_search_adjust_36: i32 -> i32 = (value: i32) => value + 36;
     total = policies_negative_deny_web_search_adjust_36(total);
-    total = total + perform Web.search("blocked");
+    total = total + perform Web::search("blocked");
     total = total + policies_negative_deny_web_search_score_36(2);
     total = total + policies_negative_deny_web_search_finish_36(1);
     if total > 4000 {

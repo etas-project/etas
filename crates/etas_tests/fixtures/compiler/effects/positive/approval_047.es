@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_047;
 
-flow approval_velvet_velvet_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_velvet_velvet_entry(seed: i32) -> i32 ![Approval::request]
 {
     var velvet_total = approval_velvet_velvet_prepare(seed);
     velvet_total = velvet_total + approval_velvet_velvet_route(seed + 3);
@@ -106,7 +106,7 @@ flow approval_velvet_velvet_finish(seed: i32) -> i32 ![]
     return jigsaw_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var velvet_seed = 4;
     if args.len() > 0 {

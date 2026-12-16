@@ -5,7 +5,7 @@ effect Gate {
 }
 
 let BadGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         return true;
     }
 };

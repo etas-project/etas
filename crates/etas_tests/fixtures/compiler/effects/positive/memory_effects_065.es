@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_065;
 
 import std.memory.{region};
 
-flow memory_effects_orbit_orbit_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_orbit_orbit_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var orbit_total = memory_effects_orbit_orbit_prepare(seed);
     orbit_total = orbit_total + memory_effects_orbit_orbit_route(seed + 3);
@@ -108,7 +108,7 @@ flow memory_effects_orbit_orbit_finish(seed: i32) -> i32 ![]
     return lantern_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var orbit_seed = 11;
     if args.len() > 0 {

@@ -125,13 +125,13 @@ agent Worker() -> i32 ![Error<i32>] {
     return handle {
         checkpoint("candidate handler");
         return 19;
-    } with { Error<i32>.raise(_) => { finish 7; } };
+    } with { Error<i32>::raise(_) => { finish 7; } };
 }
 flow main() -> i32 ![Error<CompileError>] {
     let selected = compile(^Worker);
     return handle {
         return selected() + 1;
-    } with { Error<i32>.raise(_) => { finish 8; } };
+    } with { Error<i32>::raise(_) => { finish 8; } };
 }
 "#;
 

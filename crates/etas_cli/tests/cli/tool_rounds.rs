@@ -90,11 +90,11 @@ public tool tick(value: i32) -> i32 ![] { return value + 1; }
 @tools([tick])
 @limits([Tokens(131072), ContextTokens(1048576)])
 agent Worker(input: string) -> Answer {
-    return perform infer<Answer>(Prompt.new().system(Trusted(input)));
+    return perform infer<Answer>(Prompt::new().system(Trusted(input)));
 }
 
 flow main(args: Array<string>) -> i32 ![Agentic, Console, Error<IOError>] {
-    let answer = Worker.run("Call tick nine times, then answer.");
+    let answer = Worker::run("Call tick nine times, then answer.");
     println(answer.text);
     return 0;
 }
@@ -186,11 +186,11 @@ public tool ping(value: i32) -> i32 ![] { return value + 1; }
 
 @tools([ping])
 agent Worker(input: string) -> ModelResponse {
-    return perform infer<ModelResponse>(Prompt.new().system(Trusted(input)));
+    return perform infer<ModelResponse>(Prompt::new().system(Trusted(input)));
 }
 
 flow main(args: Array<string>) -> i32 ![Agentic] {
-    let response = Worker.run("Call ping with value 7.");
+    let response = Worker::run("Call ping with value 7.");
     return 0;
 }
 "#,

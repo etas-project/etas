@@ -15,7 +15,7 @@ flow collection_methods(xs: Array<i32>, scores: Map<string, i32>) -> Array<i32> 
     let window: Slice<i32> = next[0, 2);
     let copy: Array<i32> = window.to_array();
     let score = scores.get("alice");
-    let range = Range.open(0, 3);
+    let range = Range::open(0, 3);
     return copy;
 }
 

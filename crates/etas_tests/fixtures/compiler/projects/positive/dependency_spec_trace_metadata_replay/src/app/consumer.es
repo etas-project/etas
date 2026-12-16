@@ -5,7 +5,7 @@ import trace_contract.contract.{ExternalPacket, ExternalStringBox, ExternalEncod
 
 public flow consume_external(packet: ExternalPacket) -> string
 {
-    return packet::ExternalEncoder.encode();
+    return packet::ExternalEncoder::encode();
 }
 
 public flow consume_external_alias(boxed: ExternalStringBox) -> ExternalStringBox

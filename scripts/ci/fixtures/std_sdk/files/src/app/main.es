@@ -14,6 +14,6 @@ flow main(args: Array<string>) -> i32 ![] {
     return handle {
         if read_bytes(target) == utf8_encode("source sdk") { 42 } else { 0 }
     } with {
-        Error<IOError>.raise(error) => { finish 0; }
+        Error<IOError>::raise(error) => { finish 0; }
     };
 }

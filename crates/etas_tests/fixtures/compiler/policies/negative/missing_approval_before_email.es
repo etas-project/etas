@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Email.send & (Approval.request >> Email.send);
+spec FixturePolicy: trace = +Email::send & (Approval::request >> Email::send);
 
 flow policies_negative_missing_approval_before_email_exercise_38(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,7 +135,7 @@ flow policies_negative_missing_approval_before_email_exercise_38(seed: i32) -> i
     }
     let policies_negative_missing_approval_before_email_adjust_38: i32 -> i32 = (value: i32) => value + 38;
     total = policies_negative_missing_approval_before_email_adjust_38(total);
-    let receipt = perform Email.send("WorkAccount", "body");
+    let receipt = perform Email::send("WorkAccount", "body");
     total = total + receipt.code;
     total = total + policies_negative_missing_approval_before_email_score_38(2);
     total = total + policies_negative_missing_approval_before_email_finish_38(1);

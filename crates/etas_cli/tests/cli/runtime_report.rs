@@ -9,17 +9,17 @@ module tests.cli.deep_runtime_report;
 import std.runtime.checkpoint;
 enum Link { End, Next(Link) }
 flow main(args: Array<string>) -> i32 {
-    var chain = Link.End;
+    var chain = Link::End;
     var count: i32 = 0;
     while count < 4000 {
-        chain = Link.Next(chain);
+        chain = Link::Next(chain);
         count = count + 1;
     }
     checkpoint("deep-result");
     checkpoint("after-resume");
-    let first = Message.new(chain);
-    let second = Message.new(chain);
-    return match chain { Link.Next(_) => 0, Link.End => 1 };
+    let first = Message::new(chain);
+    let second = Message::new(chain);
+    return match chain { Link::Next(_) => 0, Link::End => 1 };
 }
 "#,
     );
@@ -109,7 +109,7 @@ import std.runtime.checkpoint;
 flow consume(value: Secret<string>) -> i32 { return 0; }
 flow main(args: Array<string>) -> i32 {
     let value = Secret("AUDIT_ONLY_CLI_REPORT_SECRET");
-    let message = Message.new(value);
+    let message = Message::new(value);
     checkpoint("secret-live");
     return consume(value);
 }

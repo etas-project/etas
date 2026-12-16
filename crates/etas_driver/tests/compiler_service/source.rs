@@ -188,7 +188,7 @@ agent Worker() -> i32 {{ return 1; }}
 
 #[test]
 fn source_code_check_uses_the_managed_compiler_and_returns_a_structured_accepted_report() {
-    for expression in ["check(^Worker)", "perform Code.check(^Worker)"] {
+    for expression in ["check(^Worker)", "perform Code::check(^Worker)"] {
         let result = execute_source(
             &format!(
                 r#"
@@ -385,7 +385,7 @@ impl CompilerClient for UnavailableCompiler {
 
 #[test]
 fn source_code_check_service_failure_is_captured_by_its_checked_error_contract() {
-    for expression in ["check(^Worker)", "perform Code.check(^Worker)"] {
+    for expression in ["check(^Worker)", "perform Code::check(^Worker)"] {
         let result = execute_source_with(
             &format!(
                 r#"

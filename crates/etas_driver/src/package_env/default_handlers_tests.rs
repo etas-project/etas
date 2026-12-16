@@ -147,7 +147,7 @@ public effect Output {
     action write(text: string) -> unit ![Error<CompileError>];
 }
 public flow inspect() -> CheckReport ![Error<CompileError>] {
-    perform Output.write("checking");
+    perform Output::write("checking");
     return check(^Worker);
 }
 "#,
@@ -172,7 +172,7 @@ public flow inspect() -> CheckReport ![Error<CompileError>] {
     );
     let output = replay(
         dependency,
-        "import compiler_api.Output; flow main(report: CheckReport) -> CheckReport { return handle { return inspect(); } with { Code.check(_) => { resume report; } Output.write(_) => { resume; } }; }",
+        "import compiler_api.Output; flow main(report: CheckReport) -> CheckReport { return handle { return inspect(); } with { Code::check(_) => { resume report; } Output::write(_) => { resume; } }; }",
     );
     let summary = summary(&output);
     assert!(summary.escaping_effects.is_empty(), "{summary:#?}");
@@ -187,10 +187,10 @@ public flow inspect() -> CheckReport ![Error<CompileError>] {
 #[test]
 fn binary_replay_does_not_erase_independent_source_error() {
     let fixture = PackageFixture::new();
-    let dependency = fixture.dependency("public flow inspect(error: CompileError, fail: bool) -> CheckReport ![Error<CompileError>] { if fail { perform Error<CompileError>.raise(error); } return check(^Worker); }");
+    let dependency = fixture.dependency("public flow inspect(error: CompileError, fail: bool) -> CheckReport ![Error<CompileError>] { if fail { perform Error<CompileError>::raise(error); } return check(^Worker); }");
     let output = replay(
         dependency,
-        "flow main(report: CheckReport, error: CompileError) -> CheckReport ![Error<CompileError>] { return handle { return inspect(error, true); } with { Code.check(_) => { resume report; } }; }",
+        "flow main(report: CheckReport, error: CompileError) -> CheckReport ![Error<CompileError>] { return handle { return inspect(error, true); } with { Code::check(_) => { resume report; } }; }",
     );
     let summary = summary(&output);
     assert_eq!(summary.escaping_effects.effects.iter().count(), 1);
@@ -232,7 +232,7 @@ fn missing_default_handler_metadata_is_not_replayed_as_a_pure_call() {
 #[test]
 fn binary_replay_keeps_custom_handling_distinct_from_default_handling() {
     let fixture = PackageFixture::new();
-    let dependency = fixture.dependency("public flow inspect(report: CheckReport) -> CheckReport { return handle { return check(^Worker); } with { Code.check(_) => { resume report; } }; }");
+    let dependency = fixture.dependency("public flow inspect(report: CheckReport) -> CheckReport { return handle { return check(^Worker); } with { Code::check(_) => { resume report; } }; }");
     let output = replay(
         dependency,
         "flow main(report: CheckReport) -> CheckReport { return inspect(report); }",

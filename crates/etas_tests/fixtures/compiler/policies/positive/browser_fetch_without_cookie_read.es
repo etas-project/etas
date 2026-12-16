@@ -124,7 +124,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-flow effects_positive_flow_value_latent_effect_exercise_21(seed: i32) -> i32 ![Web.fetch] {
+flow effects_positive_flow_value_latent_effect_exercise_21(seed: i32) -> i32 ![Web::fetch] {
     var total = effects_positive_flow_value_latent_effect_prepare_21(seed);
     total = total + effects_positive_flow_value_latent_effect_route_21(seed + 1);
     if total < 0 {
@@ -132,7 +132,7 @@ flow effects_positive_flow_value_latent_effect_exercise_21(seed: i32) -> i32 ![W
     }
     let effects_positive_flow_value_latent_effect_adjust_21: i32 -> i32 = (value: i32) => value + 21;
     total = effects_positive_flow_value_latent_effect_adjust_21(total);
-    total = total + perform Web.fetch("docs.example.com", "/latent");
+    total = total + perform Web::fetch("docs.example.com", "/latent");
     total = total + effects_positive_flow_value_latent_effect_score_21(2);
     total = total + effects_positive_flow_value_latent_effect_finish_21(1);
     if total > 2000 {

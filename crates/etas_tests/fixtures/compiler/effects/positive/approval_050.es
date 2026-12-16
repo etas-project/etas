@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_050;
 
-flow approval_zenith_zenith_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_zenith_zenith_entry(seed: i32) -> i32 ![Approval::request]
 {
     var zenith_total = approval_zenith_zenith_prepare(seed);
     zenith_total = zenith_total + approval_zenith_zenith_route(seed + 6);
@@ -106,7 +106,7 @@ flow approval_zenith_zenith_finish(seed: i32) -> i32 ![]
     return forest_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var zenith_seed = 7;
     if args.len() > 0 {

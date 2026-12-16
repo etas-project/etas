@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_043;
 
-flow approval_ripple_ripple_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_ripple_ripple_entry(seed: i32) -> i32 ![Approval::request]
 {
     var ripple_total = approval_ripple_ripple_prepare(seed);
     ripple_total = ripple_total + approval_ripple_ripple_route(seed + 8);
@@ -106,7 +106,7 @@ flow approval_ripple_ripple_finish(seed: i32) -> i32 ![]
     return forge_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var ripple_seed = 11;
     if args.len() > 0 {

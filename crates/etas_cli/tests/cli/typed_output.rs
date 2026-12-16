@@ -50,7 +50,7 @@ import std.collections.Array;
 import std.io.{println};
 type Reply = { text: string };
 agent Writer() -> Reply {
-    return perform infer<Reply>(Prompt.new().user(Public("Return the requested record.")));
+    return perform infer<Reply>(Prompt::new().user(Public("Return the requested record.")));
 }
 flow main(args: Array<string>) -> i32 { println(Writer().text); return 0; }
 "#,

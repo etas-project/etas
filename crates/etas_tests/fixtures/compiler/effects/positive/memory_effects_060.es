@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_060;
 
 import std.memory.{region};
 
-flow memory_effects_jade_jade_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_jade_jade_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var jade_total = memory_effects_jade_jade_prepare(seed);
     jade_total = jade_total + memory_effects_jade_jade_route(seed + 7);
@@ -108,7 +108,7 @@ flow memory_effects_jade_jade_finish(seed: i32) -> i32 ![]
     return atlas_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var jade_seed = 6;
     if args.len() > 0 {

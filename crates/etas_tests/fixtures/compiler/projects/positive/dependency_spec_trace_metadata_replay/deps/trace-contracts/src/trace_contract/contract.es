@@ -4,7 +4,7 @@ public type ExternalPacket = { body: string };
 public type ExternalBox<T> = { value: T };
 public alias ExternalStringBox = ExternalBox<string>;
 
-public spec ExternalReadOnly: trace = -Console.stdout_write;
+public spec ExternalReadOnly: trace = -Console::stdout_write;
 
 public spec ExternalEncoder {
     flow encode(self) -> string;

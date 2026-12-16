@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_055;
 
 
-flow command_sandbox_equinox_equinox_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_equinox_equinox_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var equinox_total = command_sandbox_equinox_equinox_prepare(seed);
     equinox_total = equinox_total + command_sandbox_equinox_equinox_route(seed + 2);
@@ -107,7 +107,7 @@ flow command_sandbox_equinox_equinox_finish(seed: i32) -> i32 ![]
     return quartz_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var equinox_seed = 1;
     if args.len() > 0 {

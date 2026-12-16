@@ -7,6 +7,6 @@ agent Other() -> i32 { return 9; }
 
 flow main() -> Worker ![Error<CompileError>] {
     return handle { build(^Worker) } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
 }

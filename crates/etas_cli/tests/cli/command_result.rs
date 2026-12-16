@@ -181,12 +181,12 @@ flow main(args: Array<string>) -> i32 {
     write(attached, utf8_encode("ping"));
     close_stdin(process);
     let output_ok = match read(attached, 1024) {
-        CommandEvent.Output(stdout, stderr) => stdout == utf8_encode("ping") && stderr == utf8_encode(""),
-        CommandEvent.Exited(code, stdout, stderr) => code == 0 && stdout == utf8_encode("ping") && stderr == utf8_encode(""),
-        CommandEvent.Stopped(_, _) => false,
+        CommandEvent::Output(stdout, stderr) => stdout == utf8_encode("ping") && stderr == utf8_encode(""),
+        CommandEvent::Exited(code, stdout, stderr) => code == 0 && stdout == utf8_encode("ping") && stderr == utf8_encode(""),
+        CommandEvent::Stopped(_, _) => false,
     };
     let sleeper = start(command("/bin/sh", ["-c", "sleep 30"]), DefaultCommandSandbox);
-    let stopped = match stop(sleeper) { CommandEvent.Stopped(_, _) => true, _ => false };
+    let stopped = match stop(sleeper) { CommandEvent::Stopped(_, _) => true, _ => false };
     if output_ok && stopped { return 0; }
     return 1;
 }

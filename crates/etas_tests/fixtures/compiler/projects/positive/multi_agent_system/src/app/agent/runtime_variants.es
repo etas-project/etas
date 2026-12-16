@@ -50,11 +50,11 @@ public agent Planner = {};
 
 impl Planner {
     public flow run(self, input: RuntimeTask) -> string {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Return a concise plan for the task."))
-            .data(JsonValue.Object({
-                "topic" => JsonValue.String(input.topic),
-                "draft" => JsonValue.String(input.draft),
+            .data(JsonValue::Object({
+                "topic" => JsonValue::String(input.topic),
+                "draft" => JsonValue::String(input.draft),
             })));
     }
 }
@@ -65,11 +65,11 @@ public agent Researcher = {};
 
 impl Researcher {
     public flow run(self, input: RuntimeTask) -> RuntimeEvidence {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Your first assistant response must be an EvidenceLookup tool call, not text. EvidenceLookup arguments must be a JSON object with topic:string and draft:string copied from input. After the tool result is returned, answer with JSON containing evidence:string."))
-            .data(JsonValue.Object({
-                "topic" => JsonValue.String(input.topic),
-                "draft" => JsonValue.String(input.draft),
+            .data(JsonValue::Object({
+                "topic" => JsonValue::String(input.topic),
+                "draft" => JsonValue::String(input.draft),
             })));
     }
 }
@@ -79,12 +79,12 @@ public agent Reviewer = {};
 
 impl Reviewer {
     public flow run(self, input: RuntimeReviewInput) -> RuntimeReview {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Return JSON with summary:string and score:i32."))
-            .data(JsonValue.Object({
-                "topic" => JsonValue.String(input.topic),
-                "plan" => JsonValue.String(input.plan),
-                "evidence" => JsonValue.String(input.evidence),
+            .data(JsonValue::Object({
+                "topic" => JsonValue::String(input.topic),
+                "plan" => JsonValue::String(input.plan),
+                "evidence" => JsonValue::String(input.evidence),
             })));
     }
 }
@@ -155,11 +155,11 @@ public flow run_memory_conflict_version(task: RuntimeTask) -> RuntimeReview
         RuntimeMemory.Reviews.put_versioned(task.topic, review, stale);
         review
     } with {
-        Error<StorageError>.raise(error) => {
+        Error<StorageError>::raise(error) => {
             if error.code == "condition_conflict" {
                 finish fallback_review(task.topic);
             }
-            perform Error.raise<StorageError>(error);
+            perform Error::raise<StorageError>(error);
         }
     };
     RuntimeMemory.Reviews.upsert(task.topic, handled);

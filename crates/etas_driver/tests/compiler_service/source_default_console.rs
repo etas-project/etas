@@ -32,10 +32,10 @@ module app;
 import std.effects.Console;
 import std.io.IOError;
 flow main() -> i32 ![Error<IOError>] {
-    handle { perform Console.stdout_write("intercepted"); } with {
-        Console.stdout_write(_) => { resume; }
+    handle { perform Console::stdout_write("intercepted"); } with {
+        Console::stdout_write(_) => { resume; }
     };
-    perform Console.stdout_write("delivered");
+    perform Console::stdout_write("delivered");
     return 42;
 }
 "#,

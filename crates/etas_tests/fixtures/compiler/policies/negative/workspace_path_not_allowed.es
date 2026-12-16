@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Log.write;
+spec FixturePolicy: trace = +Log::write;
 
 flow policies_negative_workspace_path_not_allowed_exercise_45(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,7 +135,7 @@ flow policies_negative_workspace_path_not_allowed_exercise_45(seed: i32) -> i32
     }
     let policies_negative_workspace_path_not_allowed_adjust_45: i32 -> i32 = (value: i32) => value + 45;
     total = policies_negative_workspace_path_not_allowed_adjust_45(total);
-    perform Workspace.write("tmp/**", "tmp/out.md", "body");
+    perform Workspace::write("tmp/**", "tmp/out.md", "body");
     total = total + 9;
     total = total + policies_negative_workspace_path_not_allowed_score_45(2);
     total = total + policies_negative_workspace_path_not_allowed_finish_45(1);

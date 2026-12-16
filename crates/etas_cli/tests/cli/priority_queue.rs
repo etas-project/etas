@@ -14,7 +14,7 @@ fn priority_queue_comparison_replays_a_generic_metadata_factory_then_runs() {
                 r#"
 module repro.priority;
 public flow make<T, P>(compare: (P, P) -> i32 ![]) -> PriorityQueue<T, P> {
-    return PriorityQueue.new<T, P>(compare);
+    return PriorityQueue::new<T, P>(compare);
 }
 "#,
             ),

@@ -5,20 +5,20 @@ effect Gate {
 }
 
 let IndexFallback: ![Error<IndexError> => [] for string] = handler {
-    Error<IndexError>.raise(err) => {
+    Error<IndexError>::raise(err) => {
         finish "missing";
     }
 };
 
 let AutoGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 };
 
-flow guarded_label() -> string ![Gate.request, Error<IndexError>]
+flow guarded_label() -> string ![Gate::request, Error<IndexError>]
 {
-    let ok = perform Gate.request("read label");
+    let ok = perform Gate::request("read label");
     let labels = ["left", "right"];
     if ok {
         return labels[0];

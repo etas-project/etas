@@ -44,7 +44,7 @@ fn an_instantiated_reference_can_return_another_generic_closure() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
 private flow original<T>() -> ((T) -> T ![Error<T>]) ![] {
-    return (value: T) => { return perform Error<T>.raise(value); };
+    return (value: T) => { return perform Error<T>::raise(value); };
 }
 public flow make<U>() -> (() -> ((U) -> U ![Error<U>]) ![]) ![] { return original; }
 public flow lookup() -> i32 { return 7; }
@@ -115,9 +115,9 @@ public flow lookup() -> i32 { return 7; }
     let mut loaded = origin_metadata::consumer(&workspace, "first");
     loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.make;
-flow main() -> unit ![Console.stdout_write] {
-    let callback = make<![Console.stdout_write]>();
-    callback(() => { perform Console.stdout_write("test"); });
+flow main() -> unit ![Console::stdout_write] {
+    let callback = make<![Console::stdout_write]>();
+    callback(() => { perform Console::stdout_write("test"); });
 }
 
 "#
@@ -183,9 +183,9 @@ public flow lookup() -> i32 { return 7; }
     let mut loaded = origin_metadata::consumer(&workspace, "first");
     loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.relay;
-flow main() -> unit ![Console.stdout_write] {
+flow main() -> unit ![Console::stdout_write] {
     let definition = ^relay;
-    relay<![Console.stdout_write]>(() => { perform Console.stdout_write("test"); });
+    relay<![Console::stdout_write]>(() => { perform Console::stdout_write("test"); });
 }
 "#
     .into();

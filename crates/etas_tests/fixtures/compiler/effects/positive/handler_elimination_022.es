@@ -9,7 +9,7 @@ flow handler_elimination_willow_willow_entry(seed: i32) -> i32 ![Error<IndexErro
     let handled = handle {
         local_values[0]
     } with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             finish "fallback";
         }
     };

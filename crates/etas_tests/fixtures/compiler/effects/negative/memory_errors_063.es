@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_063;
 
 import std.io.{println};
 
-flow memory_errors_saffron_quantum_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_saffron_quantum_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var quantum_total = memory_errors_saffron_quantum_prepare(seed);
     quantum_total = quantum_total + memory_errors_saffron_quantum_route(seed + 5);
@@ -108,7 +108,7 @@ flow memory_errors_saffron_quantum_finish(seed: i32) -> i32 ![]
     return umber_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var quantum_seed = 2;
     if args.len() > 0 {

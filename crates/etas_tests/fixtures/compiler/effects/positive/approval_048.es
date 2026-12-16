@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_048;
 
-flow approval_winter_winter_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_winter_winter_entry(seed: i32) -> i32 ![Approval::request]
 {
     var winter_total = approval_winter_winter_prepare(seed);
     winter_total = winter_total + approval_winter_winter_route(seed + 4);
@@ -106,7 +106,7 @@ flow approval_winter_winter_finish(seed: i32) -> i32 ![]
     return quantum_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var winter_seed = 5;
     if args.len() > 0 {

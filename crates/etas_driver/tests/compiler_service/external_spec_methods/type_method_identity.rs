@@ -25,7 +25,7 @@ fn generic_spec_owner_witness_replays_through_binary_metadata_and_runtime_overla
             action.action,
             checked
                 .effect_registry
-                .action_by_name(&format!("{alias}.library.api.Probe.hit"))
+                .action_by_name(&format!("{alias}.library.api.Probe::hit"))
                 .unwrap()
         );
         let [etas_types::EffectArgRef::Type(ty)] = action.args.as_slice() else {
@@ -37,7 +37,7 @@ fn generic_spec_owner_witness_replays_through_binary_metadata_and_runtime_overla
         );
 
         let root = loaded.package_root.unwrap();
-        std::fs::write(root.join("src/app/main.es"), format!("module app.main; import {alias}.library.api.{{Container, Read, Probe, load}}; flow main(args: Array<string>) -> i32 {{ return handle {{ let value = Container<i32> {{ value = 7 }}; return {operation}; }} with {{ Probe.hit<i32>() => {{ resume (); }} }}; }}")).unwrap();
+        std::fs::write(root.join("src/app/main.es"), format!("module app.main; import {alias}.library.api.{{Container, Read, Probe, load}}; flow main(args: Array<string>) -> i32 {{ return handle {{ let value = Container<i32> {{ value = 7 }}; return {operation}; }} with {{ Probe::hit<i32>() => {{ resume (); }} }}; }}")).unwrap();
         let compiled = etas_driver::compile_runnable_project_with_loaded(
             &origin_metadata::options(&root),
             etas_driver::LoadProjectRequest {
@@ -100,7 +100,7 @@ fn binary_generic_method_closures_replay_owner_and_shadowing_effect_binders() {
         let summary = &checked.effects.item_effects[&checked.entry.unwrap()];
         let expected_action = checked
             .effect_registry
-            .action_by_name(&format!("{alias}.library.api.Probe.hit"))
+            .action_by_name(&format!("{alias}.library.api.Probe::hit"))
             .unwrap();
         let expected_types = [
             etas_types::PrimitiveType::I32,
@@ -154,8 +154,8 @@ public type First = { value: i32 };
 public type Second = { value: i32 };
 impl First ~ Encoder { flow encode(self) -> i32 ![] { return self.value; } }
 impl Second ~ Encoder { flow encode(self) -> i32 ![] { return self.value + 1; } }
-public flow first(value: First) -> i32 ![] { return value::Encoder.encode(); }
-public flow second(value: Second) -> i32 ![] { return value::Encoder.encode(); }
+public flow first(value: First) -> i32 ![] { return value::Encoder::encode(); }
+public flow second(value: Second) -> i32 ![] { return value::Encoder::encode(); }
 public flow lookup() -> i32 ![] { return 7; }
 "#;
 
@@ -179,8 +179,8 @@ flow main(args: Array<string>) -> i32 {{
         callback();
         return 7;
     }} with {{
-        Probe.hit<i32>() => {{ resume (); }}
-        Probe.hit<string>() => {{ resume (); }}
+        Probe::hit<i32>() => {{ resume (); }}
+        Probe::hit<string>() => {{ resume (); }}
     }};
 }}
 "#
@@ -506,7 +506,7 @@ fn behavioral_self_direct_imported_impl_materializes_its_selected_module() {
 module app.main;
 import dep.library.api.{First, Second, Encoder};
 flow main() -> i32 ![] {
-    return First { value = 7 }::Encoder.encode() + Second { value = 9 }::Encoder.encode();
+    return First { value = 7 }::Encoder::encode() + Second { value = 9 }::Encoder::encode();
 }
 "#,
     );

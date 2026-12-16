@@ -4,7 +4,7 @@ alias Draft = string;
 
 @model(model = "test-model")
 agent Writer(input: Draft) -> Draft ![] {
-    return Prompt.new().data(input);
+    return Prompt::new().data(input);
 }
 
 flow main(args: Array<string>) -> i32 {

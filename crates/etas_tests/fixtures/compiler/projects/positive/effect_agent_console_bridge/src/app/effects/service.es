@@ -10,9 +10,9 @@ agent ProjectEffectAgent = {};
 
 impl ProjectEffectAgent {
     public flow run(self, input: AgentRequest) -> AgentResult {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Summarize the project effect boundary."))
-            .data(JsonValue.Object({ "body" => JsonValue.String(input.body) })));
+            .data(JsonValue::Object({ "body" => JsonValue::String(input.body) })));
     }
 }
 

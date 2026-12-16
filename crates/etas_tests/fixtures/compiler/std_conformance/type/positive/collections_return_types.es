@@ -21,7 +21,7 @@ flow check_map(scores: Map<string, i32>) -> Option<i32> {
 }
 
 flow check_ranges() -> Range<i32> {
-    return Range.closed(0, 10);
+    return Range::closed(0, 10);
 }
 
 flow main(args: Array<string>) -> i32 {

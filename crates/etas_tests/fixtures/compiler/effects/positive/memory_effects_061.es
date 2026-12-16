@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_061;
 
 import std.memory.{region};
 
-flow memory_effects_kernel_kernel_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_kernel_kernel_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var kernel_total = memory_effects_kernel_kernel_prepare(seed);
     kernel_total = kernel_total + memory_effects_kernel_kernel_route(seed + 8);
@@ -108,7 +108,7 @@ flow memory_effects_kernel_kernel_finish(seed: i32) -> i32 ![]
     return helios_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var kernel_seed = 7;
     if args.len() > 0 {

@@ -11,12 +11,12 @@ effect Fs {
     action write<R>(content: bytes) -> unit;
 }
 
-spec ReadBeforeWrite: trace = +Fs.read<_> & +Fs.write<_> & (Fs.read<_> >> Fs.write<_>);
+spec ReadBeforeWrite: trace = +Fs::read<_> & +Fs::write<_> & (Fs::read<_> >> Fs::write<_>);
 
-flow write_then_read(content: bytes) -> bytes ![Fs.write<string>, Fs.read<string>] ~ ReadBeforeWrite
+flow write_then_read(content: bytes) -> bytes ![Fs::write<string>, Fs::read<string>] ~ ReadBeforeWrite
 {
-    perform Fs.write<string>(content);
-    return perform Fs.read<string>();
+    perform Fs::write<string>(content);
+    return perform Fs::read<string>();
 }
 
 flow main(args: Array<string>) -> i32

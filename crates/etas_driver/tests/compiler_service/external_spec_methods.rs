@@ -53,7 +53,7 @@ import dep.library.api.{Identity, Token, lookup};
 flow main(args: Array<string>) -> i32 {
     if lookup() != 7 { return 2; }
     let value = Token(7);
-    let result = value::Identity<Token>.id();
+    let result = value::Identity<Token>::id();
     if result == value { return 0; }
     return 1;
 }
@@ -178,15 +178,15 @@ impl Token ~ Identity<Token> {
 module app.main;
 import dep.library.api.{Identity, Token};
 import std.compiler.{check, compile, parse_body, CompileError};
-flow apply(input: Token) -> Token { return input::Identity<Token>.id(); }
+flow apply(input: Token) -> Token { return input::Identity<Token>::id(); }
 flow main() -> string ![Error<CompileError>] {
-    let good = match parse_body("return input::Identity<Token>.id();") {
+    let good = match parse_body("return input::Identity<Token>::id();") {
         Ok(body) => body, Err(_) => { return "good parse"; },
     };
     if check((^apply).with_body(good)).status != "accepted" { return "good rejected"; }
     let candidate = compile((^apply).with_body(good));
     if candidate(Token(7)) != Token(7) { return "candidate result"; }
-    let bad = match parse_body("return input::Identity<i32>.id();") {
+    let bad = match parse_body("return input::Identity<i32>::id();") {
         Ok(body) => body, Err(_) => { return "bad parse"; },
     };
     if check((^apply).with_body(bad)).status != "rejected" { return "bad accepted"; }
@@ -252,7 +252,7 @@ impl Token ~ Identity<Token> { flow id(self) -> Token { return self; } }
         ],
         "",
     );
-    for method_call in ["input.id()", "input::Identity<T>.id()"] {
+    for method_call in ["input.id()", "input::Identity<T>::id()"] {
         let mut loaded = origin_metadata::consumer(&workspace, "dep");
         loaded.loaded.input.sources[0].text = r#"
 module app.main;
@@ -316,7 +316,7 @@ fn external_spec_method_reflection_retains_trace_spec_selection() {
     let workspace = origin_metadata::workspace_with_source(
         r#"
 module library.api;
-public spec Quiet: trace = -Console.stdout_write;
+public spec Quiet: trace = -Console::stdout_write;
 public agent Worker;
 impl agent Worker ~ Quiet { public flow run() -> bool { return true; } }
 public flow lookup() -> i32 { return 7; }
@@ -326,7 +326,7 @@ public flow lookup() -> i32 { return 7; }
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import dep.library.api.{Worker as Remote, Quiet as Silent};
-flow main() -> unit { let method = ^Remote::Silent.run; return; }
+flow main() -> unit { let method = ^Remote::Silent::run; return; }
 "#
     .into();
     let checked = origin_metadata::check(&loaded);
@@ -434,8 +434,8 @@ module app.main;
 import dep.library.api.Worker as Remote;
 import dep.library.api.Convert as Contract;
 flow main() -> bool {
-    let first = ^Remote::Contract<bool, bool>.run;
-    let second = ^Remote::Contract<string, string>.run;
+    let first = ^Remote::Contract<bool, bool>::run;
+    let second = ^Remote::Contract<string, string>::run;
     return first.id != second.id;
 }
 "#
@@ -534,14 +534,14 @@ module app.main;
 import dep.library.api.{Worker as Remote, Convert as Contract, First as Primary, Second as Other, FirstAlias, Wrapped, Maybe};
 alias LocalAlias = Primary;
 flow main() -> bool {
-    let first = ^Remote::Contract<Primary, Primary>.run;
-    let aliased = ^Remote::Contract<LocalAlias, FirstAlias>.run;
-    let other = ^Remote::Contract<Other, Other>.run;
-    let option = ^Remote::Contract<Option<bool>, Option<bool>>.run;
+    let first = ^Remote::Contract<Primary, Primary>::run;
+    let aliased = ^Remote::Contract<LocalAlias, FirstAlias>::run;
+    let other = ^Remote::Contract<Other, Other>::run;
+    let option = ^Remote::Contract<Option<bool>, Option<bool>>::run;
     let record = ^Remote::Contract<{ value: bool }, { value: bool }>.run;
-    let wrapped = ^Remote::Contract<Wrapped<bool, string>, Wrapped<bool, string>>.run;
-    let maybe = ^Remote::Contract<Maybe<string>, Option<string>>.run;
-    let deque = ^Remote::Contract<Deque<bool>, Deque<bool>>.run;
+    let wrapped = ^Remote::Contract<Wrapped<bool, string>, Wrapped<bool, string>>::run;
+    let maybe = ^Remote::Contract<Maybe<string>, Option<string>>::run;
+    let deque = ^Remote::Contract<Deque<bool>, Deque<bool>>::run;
     return first.id == aliased.id && first.id != other.id
         && option.id != record.id && wrapped.id != maybe.id && deque.id != option.id;
 }
@@ -623,7 +623,7 @@ fn external_spec_method_function_arguments_compare_checked_effect_identities() {
         r#"
 module library.api;
 public spec Convert<T> { flow adapt(value: T) -> T; }
-public alias Writer = () -> unit ![Console.stdout_write, Error<i32>];
+public alias Writer = () -> unit ![Console::stdout_write, Error<i32>];
 public agent Worker;
 impl agent Worker ~ Convert<Writer> {
     public flow adapt(value: Writer) -> Writer { return value; }
@@ -636,10 +636,10 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import dep.library.api.{Worker as Remote, Convert as Contract, Writer};
 import std.effects.Console as Logging;
-alias LocalWriter = () -> unit ![Error<i32>, Logging.stdout_write];
+alias LocalWriter = () -> unit ![Error<i32>, Logging::stdout_write];
 flow main() -> bool {
-    let first = ^Remote::Contract<Writer>.adapt;
-    let second = ^Remote::Contract<LocalWriter>.adapt;
+    let first = ^Remote::Contract<Writer>::adapt;
+    let second = ^Remote::Contract<LocalWriter>::adapt;
     return first.id == second.id;
 }
 "#
@@ -683,8 +683,8 @@ fn external_spec_selected_view_keeps_the_canonical_inherent_body() {
 module app.main;
 import dep.library.api.{Worker as Remote, Convert as Contract};
 flow main() -> bool {
-    let canonical = ^Remote.run;
-    let selected = ^Remote::Contract<bool>.run;
+    let canonical = ^Remote::run;
+    let selected = ^Remote::Contract<bool>::run;
     let same_body = match canonical.body {
         Some(body) => match selected.body { Some(other) => body.text == other.text, None => false, },
         None => false,
@@ -753,7 +753,7 @@ import dep.library.api.{Worker as Remote, Convert as Contract};
 import std.compiler.{compile, parse_body, CompileError};
 agent Target(value: bool) -> bool ![] { return value && true; }
 flow main() -> bool ![Error<CompileError>] {
-    let syntax = match parse_body("let method = ^Remote::Contract<bool>.run; match method.body { Some(body) => { return !value; }, None => { return value; }, }") {
+    let syntax = match parse_body("let method = ^Remote::Contract<bool>::run; match method.body { Some(body) => { return !value; }, None => { return value; }, }") {
         Ok(syntax) => syntax, Err(_) => { return false; },
     };
     let next = compile((^Target).with_body(syntax));

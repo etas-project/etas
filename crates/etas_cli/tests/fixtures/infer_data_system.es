@@ -6,22 +6,22 @@ effect Observe { action mark(label: string) -> unit; }
 type Draft = { text: string };
 impl Draft ~ PromptEncode {
     public flow encode(self) -> PromptPart {
-        perform Observe.mark("encode");
+        perform Observe::mark("encode");
         return PromptPart { text = self.text };
     }
 }
 flow input() -> Draft {
-    perform Observe.mark("data");
+    perform Observe::mark("data");
     return Draft { text = "review me" };
 }
 flow instructions() -> Trusted<string> {
-    perform Observe.mark("system");
+    perform Observe::mark("system");
     return Trusted("Review the draft.");
 }
 type RejectedDraft;
 impl RejectedDraft ~ PromptEncode {
     public flow encode(self) -> PromptPart {
-        return perform Error<string>.raise("encoder stopped");
+        return perform Error<string>::raise("encoder stopped");
     }
 }
 
@@ -41,8 +41,8 @@ impl Reviewer {
 flow inspect(prompt: Prompt) -> string {
     if prompt.parts.length != 2 { return "wrong count"; }
     return match prompt.parts[0] {
-        PromptChannel.System(_) => match prompt.parts[1] {
-            PromptChannel.Data(part) => part.text,
+        PromptChannel::System(_) => match prompt.parts[1] {
+            PromptChannel::Data(part) => part.text,
             _ => "wrong data channel",
         },
         _ => "wrong system channel",
@@ -51,15 +51,15 @@ flow inspect(prompt: Prompt) -> string {
 public flow main(args: Array<string>) -> i32 {
     let reviewer = Reviewer {};
     let mock = handler {
-        Agentic.infer<_, string>(prompt, _) => { println("infer"); resume inspect(prompt); }
-        Observe.mark(label) => { println(label); resume (); }
+        Agentic::infer<_, string>(prompt, _) => { println("infer"); resume inspect(prompt); }
+        Observe::mark(label) => { println(label); resume (); }
     };
     let a = reviewer.review() with mock;
     let b = reviewer.reversed() with mock;
     println(a);
     println(b);
     let stopped = (reviewer.rejected() with {
-        Agentic.infer<_, string>(_, _) => std.core.abort("inference ran after encoding failed");
+        Agentic::infer<_, string>(_, _) => std.core.abort("inference ran after encoding failed");
     })?;
     match stopped {
         Err(reason) => println(reason),

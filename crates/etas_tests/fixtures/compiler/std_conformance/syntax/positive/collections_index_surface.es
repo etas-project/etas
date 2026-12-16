@@ -17,7 +17,7 @@ flow main(args: Array<string>) -> i32 {
     let copy = prefix.to_array();
     let scores = { "alice" => 10, "bob" => 8 };
     let alice = scores.get("alice");
-    let closed = Range.closed(0, 3);
-    let open = Range.open(0, 3);
+    let closed = Range::closed(0, 3);
+    let open = Range::open(0, 3);
     return 0;
 }

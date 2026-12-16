@@ -146,12 +146,12 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import middle.relay.api.{Tree as T, Response, Remote};
 flow main() -> bool {
-    let tree: T<i32> = T.Branch<i32> { children = [T.Leaf(7)] };
-    let response: Response = Response.Failure { code = 503, message = "unavailable" };
+    let tree: T<i32> = T::Branch<i32> { children = [T::Leaf(7)] };
+    let response: Response = Response::Failure { code = 503, message = "unavailable" };
     let definition = ^Remote;
     if definition.signature == None || definition.body != None { return false; }
-    if !match tree { T.Leaf(_) => false, T.Branch { children } => children.len() == 1 } { return false; }
-    return match response { Response.Empty => false, Response.Success(_) => false, Response.Failure { code, message } => code == 503 && message == "unavailable" };
+    if !match tree { T::Leaf(_) => false, T::Branch { children } => children.len() == 1 } { return false; }
+    return match response { Response::Empty => false, Response::Success(_) => false, Response::Failure { code, message } => code == 503 && message == "unavailable" };
 }
 "#,
     ));
@@ -178,13 +178,13 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import middle.relay.api.{Envelope, PublicValue, PublicBox as Public, Remote};
 flow main() -> bool {
-    let value: Envelope<PublicValue> = Envelope.Item { value = PublicValue(42) };
+    let value: Envelope<PublicValue> = Envelope::Item { value = PublicValue(42) };
     let boxed: Public<PublicValue> = Public<PublicValue>({ value = PublicValue(42) });
     let inferred: Public<PublicValue> = Public { value = PublicValue(42) };
     let definition = ^Remote;
     if definition.signature == None || definition.body != None { return false; }
     if boxed.value != inferred.value { return false; }
-    return match value { Envelope.Empty => false, Envelope.Item { value } => value == PublicValue(42) };
+    return match value { Envelope::Empty => false, Envelope::Item { value } => value == PublicValue(42) };
 }
 "#,
     ));
@@ -401,7 +401,7 @@ fn transitive_reexport_preserves_callable_method_effect_selector() {
         r#"module library.api;
 import std.compiler.CallableDef;
 public agent Worker(value: bool) -> bool ![] { return value; }
-public flow invoke(draft: CallableDef<() -> unit ![Agentic.infer<Worker.run, bool>]>) -> unit ![] { return; }
+public flow invoke(draft: CallableDef<() -> unit ![Agentic::infer<Worker::run, bool>]>) -> unit ![] { return; }
 "#,
     );
     relay(

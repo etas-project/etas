@@ -42,7 +42,7 @@ flow main(args: Array<string>) -> i32 {
         println("UNEXPECTED");
         1
     } with {
-        Error<FileError>.raise(_) => {
+        Error<FileError>::raise(_) => {
             println("CAUGHT direct IOError");
             finish 0;
         }
@@ -59,7 +59,7 @@ flow denied(args: Array<string>) -> i32 {
         println("UNEXPECTED");
         1
     } with {
-        Error<FileError>.raise(_) => {
+        Error<FileError>::raise(_) => {
             println("CAUGHT direct IOError");
             finish 0;
         }

@@ -6,8 +6,8 @@ effect Consult {
     action ask(question: string) -> string;
 }
 
-tool consult(question: string) -> string ![Consult.ask, Agentic] {
-    return perform Consult.ask(question);
+tool consult(question: string) -> string ![Consult::ask, Agentic] {
+    return perform Consult::ask(question);
 }
 
 @model("configured-model")
@@ -33,7 +33,7 @@ flow Ask(question: string) -> string {
     let assistant = Assistant {};
     let expert = Expert {};
     return assistant.answer(question) with {
-        Consult.ask(question) => expert.answer(question);
+        Consult::ask(question) => expert.answer(question);
     };
 }
 
@@ -47,9 +47,9 @@ flow main(args: Array<string>) -> i32 {
     // Exercise the same tool and routing offline; no model chooses the tool here.
     let expert = Expert {};
     let advice = (consult(question) with {
-        Consult.ask(question) => expert.answer(question);
+        Consult::ask(question) => expert.answer(question);
     }) with {
-        Agentic.infer<Expert.answer, string>(_, _) => "Start with a modular monolith.";
+        Agentic::infer<Expert::answer, string>(_, _) => "Start with a modular monolith.";
     };
     println(advice);
     if advice != "Start with a modular monolith." { return 1; }

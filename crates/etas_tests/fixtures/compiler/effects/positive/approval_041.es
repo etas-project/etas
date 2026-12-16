@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_041;
 
-flow approval_prairie_prairie_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_prairie_prairie_entry(seed: i32) -> i32 ![Approval::request]
 {
     var prairie_total = approval_prairie_prairie_prepare(seed);
     prairie_total = prairie_total + approval_prairie_prairie_route(seed + 6);
@@ -106,7 +106,7 @@ flow approval_prairie_prairie_finish(seed: i32) -> i32 ![]
     return quasar_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var prairie_seed = 9;
     if args.len() > 0 {

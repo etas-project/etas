@@ -4,16 +4,16 @@ effect Gate {
     action request(message: string) -> bool;
 }
 
-flow ask_once() -> bool ![Gate.request]
+flow ask_once() -> bool ![Gate::request]
 {
-    return perform Gate.request("deploy");
+    return perform Gate::request("deploy");
 }
 
 flow approved() -> bool
 {
     return ask_once();
 } with {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 }

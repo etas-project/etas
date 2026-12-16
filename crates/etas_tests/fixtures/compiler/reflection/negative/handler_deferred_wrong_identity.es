@@ -10,7 +10,7 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
         let first = compile(^Worker);
         deferred()
     } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
     return candidate();
 }

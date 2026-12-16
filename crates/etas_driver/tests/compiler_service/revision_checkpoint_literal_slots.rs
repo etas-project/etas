@@ -41,7 +41,7 @@ fn partially_evaluated_records_and_named_variants_keep_typed_agent_fields() {
         let (declaration, result) = if construction.starts_with("Envelope") {
             (
                 "enum Envelope { Full { worker: Worker, number: i32 }, Empty, }",
-                "match holder { Envelope.Full { worker, number } => worker() + number, Envelope.Empty => 0 }",
+                "match holder { Envelope::Full { worker, number } => worker() + number, Envelope::Empty => 0 }",
             )
         } else if construction.contains("worker =") {
             (

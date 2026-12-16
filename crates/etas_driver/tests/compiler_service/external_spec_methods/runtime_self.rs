@@ -4,8 +4,8 @@ const LIBRARY: &str = r#"
 module library.api;
 public spec Encoder { flow encode(self) -> i32 ![]; }
 public flow twice<T ~ Encoder>(value: T) -> i32 ![] {
-    value::Encoder.encode();
-    return value::Encoder.encode();
+    value::Encoder::encode();
+    return value::Encoder::encode();
 }
 public flow lookup() -> i32 ![] { return 7; }
 "#;

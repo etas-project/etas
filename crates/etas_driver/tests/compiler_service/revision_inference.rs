@@ -14,12 +14,12 @@ fn compiled_inference_resumes_a_nominal_output_from_its_callers_handler() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-agent Worker() -> UserId { return perform infer<UserId>(Prompt.new()); }
+agent Worker() -> UserId { return perform infer<UserId>(Prompt::new()); }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("handled inference");
     let selected = handle { revised() } with {
-        Agentic.infer<_, UserId>(_, _) => { resume id; }
+        Agentic::infer<_, UserId>(_, _) => { resume id; }
     };
     return selected == id;
 }
@@ -37,14 +37,14 @@ fn repeated_inference_resumes_each_native_continuation_without_a_model_request()
 module app;
 import std.compiler.{compile, CompileError};
 agent Worker() -> i32 {
-    let first = perform infer<i32>(Prompt.new());
-    let second = perform infer<i32>(Prompt.new());
+    let first = perform infer<i32>(Prompt::new());
+    let second = perform infer<i32>(Prompt::new());
     return first + second;
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Agentic.infer<_, i32>(_, _) => { resume 7; }
+        Agentic::infer<_, i32>(_, _) => { resume 7; }
     };
 }
 "#,
@@ -59,13 +59,13 @@ fn inference_finish_discards_the_native_program_suffix() {
 module app;
 import std.compiler.{compile, CompileError};
 agent Worker() -> i32 {
-    let selected = perform infer<i32>(Prompt.new());
+    let selected = perform infer<i32>(Prompt::new());
     return abort("a finished inference must not resume the candidate");
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Agentic.infer<_, i32>(_, _) => { finish 23; }
+        Agentic::infer<_, i32>(_, _) => { finish 23; }
     };
 }
 "#,
@@ -79,13 +79,13 @@ fn inference_handler_matches_the_selected_callable_not_a_similar_agent() {
         r#"
 module app;
 import std.compiler.{compile, CompileError};
-agent Worker() -> string { return perform infer<string>(Prompt.new()); }
-agent Other() -> string { return perform infer<string>(Prompt.new()); }
+agent Worker() -> string { return perform infer<string>(Prompt::new()); }
+agent Other() -> string { return perform infer<string>(Prompt::new()); }
 flow main() -> string ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Agentic.infer<Other.run, string>(_, _) => { finish "wrong owner"; },
-        Agentic.infer<Worker.run, string>(_, _) => { resume "selected method"; }
+        Agentic::infer<Other::run, string>(_, _) => { finish "wrong owner"; },
+        Agentic::infer<Worker::run, string>(_, _) => { resume "selected method"; }
     };
 }
 "#,
@@ -100,14 +100,14 @@ fn inference_crosses_two_independently_compiled_agents() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-agent Worker() -> UserId { return perform infer<UserId>(Prompt.new()); }
+agent Worker() -> UserId { return perform infer<UserId>(Prompt::new()); }
 agent Forwarder(worker: Worker) -> UserId { return worker(); }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let forwarder = compile(^Forwarder);
     let expected = UserId("nested native programs");
     let selected = handle { forwarder(revised) } with {
-        Agentic.infer<_, UserId>(_, _) => { resume expected; }
+        Agentic::infer<_, UserId>(_, _) => { resume expected; }
     };
     return selected == expected;
 }
@@ -163,10 +163,10 @@ fn source_callback(annotation: &str) -> String {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-agent Source() -> UserId { return perform infer<UserId>(Prompt.new()); }
+agent Source() -> UserId { return perform infer<UserId>(Prompt::new()); }
 agent Worker(callback: () -> UserId@ROW@, expected: UserId) -> UserId {
     return handle { callback() } with {
-        Agentic.infer<_, UserId>(_, _) => { resume expected; }
+        Agentic::infer<_, UserId>(_, _) => { resume expected; }
     };
 }
 flow main() -> bool ![Error<CompileError>] {
@@ -185,19 +185,19 @@ fn a_custom_inference_handler_does_not_require_a_provider_schema_for_a_recursive
 module app;
 import std.compiler.{compile, CompileError};
 enum Tree<T> { Leaf(T), Branch(Tree<T>, Tree<T>), }
-agent Worker() -> Tree<string> { return perform infer<Tree<string>>(Prompt.new()); }
+agent Worker() -> Tree<string> { return perform infer<Tree<string>>(Prompt::new()); }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let selected = handle { revised() } with {
-        Agentic.infer<_, Tree<string>>(_, _) => {
-            resume Tree.Branch(Tree.Leaf("left"), Tree.Leaf("right"));
+        Agentic::infer<_, Tree<string>>(_, _) => {
+            resume Tree::Branch(Tree::Leaf("left"), Tree::Leaf("right"));
         }
     };
     return match selected {
-        Tree.Leaf(_) => false,
-        Tree.Branch(left, _) => match left {
-            Tree.Leaf(value) => value == "left",
-            Tree.Branch(_, _) => false,
+        Tree::Leaf(_) => false,
+        Tree::Branch(left, _) => match left {
+            Tree::Leaf(value) => value == "left",
+            Tree::Branch(_, _) => false,
         },
     };
 }
@@ -212,7 +212,7 @@ fn an_unhandled_compiled_inference_still_requires_a_real_model_service() {
         r#"
 module app;
 import std.compiler.{compile, CompileError};
-agent Worker() -> string { return perform infer<string>(Prompt.new()); }
+agent Worker() -> string { return perform infer<string>(Prompt::new()); }
 flow main() -> string ![Error<CompileError>] {
     let revised = compile(^Worker);
     return revised();
@@ -241,13 +241,13 @@ module app;
 import std.compiler.{compile, CompileError};
 agent Worker() -> string { return "default entry"; }
 impl agent Worker {
-    flow explain() -> string { return perform infer<string>(Prompt.new()); }
+    flow explain() -> string { return perform infer<string>(Prompt::new()); }
 }
 flow main() -> string ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised.explain() } with {
-        Agentic.infer<Worker.run, string>(_, _) => { finish "wrong method"; },
-        Agentic.infer<Worker.explain, string>(_, _) => { resume "selected auxiliary"; }
+        Agentic::infer<Worker::run, string>(_, _) => { finish "wrong method"; },
+        Agentic::infer<Worker::explain, string>(_, _) => { resume "selected auxiliary"; }
     };
 }
 "#,

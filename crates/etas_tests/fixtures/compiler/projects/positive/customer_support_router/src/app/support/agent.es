@@ -4,7 +4,7 @@ import std.agent.prompt.Prompt;
 import app.support.case.{CaseRequest, CaseSummary};
 
 public flow BuildTriagePrompt(input: CaseRequest) -> Prompt ![] {
-    return Prompt.new()
+    return Prompt::new()
         .system(Trusted("Route the support case to the best queue."))
         .user(Public { value = input.body });
 }

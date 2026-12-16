@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_045;
 
-flow approval_tidal_tidal_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_tidal_tidal_entry(seed: i32) -> i32 ![Approval::request]
 {
     var tidal_total = approval_tidal_tidal_prepare(seed);
     tidal_total = tidal_total + approval_tidal_tidal_route(seed + 1);
@@ -106,7 +106,7 @@ flow approval_tidal_tidal_finish(seed: i32) -> i32 ![]
     return unity_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var tidal_seed = 2;
     if args.len() > 0 {

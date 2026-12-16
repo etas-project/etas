@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_057;
 
 import std.io.{println};
 
-flow command_sandbox_errors_meadow_kingdom_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_meadow_kingdom_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var kingdom_total = command_sandbox_errors_meadow_kingdom_prepare(seed);
     kingdom_total = kingdom_total + command_sandbox_errors_meadow_kingdom_route(seed + 8);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_meadow_kingdom_finish(seed: i32) -> i32 ![]
     return crystal_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var kingdom_seed = 7;
     if args.len() > 0 {

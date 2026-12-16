@@ -8,7 +8,7 @@ flow main(args: Array<string>) -> i32 {
             explicit = { order = order + "E"; 9 },
         }
     } with {
-        Supply.first() => {
+        Supply::first() => {
             calls = calls + 1;
             if calls == 1 { order = order + "A"; }
             else { order = order + "B"; }
@@ -23,7 +23,7 @@ flow main(args: Array<string>) -> i32 {
     let named = handle {
         NamedBox { marker = 3 }
     } with {
-        Supply.value<i32>() => { resume 17; }
+        Supply::value<i32>() => { resume 17; }
     };
     let number = handle {
         Box { marker = 3 }

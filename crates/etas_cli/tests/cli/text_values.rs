@@ -20,12 +20,12 @@ flow main(args: Array<string>) -> i32 {{
         i = i + 1;
     }}
     let original = text;
-    let prompt = Prompt.new().data({{payload = text + "tail"}});
-    let channels = Prompt.new().user(Public(text)).assistant(text);
+    let prompt = Prompt::new().data({{payload = text + "tail"}});
+    let channels = Prompt::new().user(Public(text)).assistant(text);
     checkpoint("cold-text-codec");
     text = text + "tail";
-    if prompt != Prompt.new().data({{payload = {expected}}})
-        || channels != Prompt.new().user(Public({original})).assistant({original})
+    if prompt != Prompt::new().data({{payload = {expected}}})
+        || channels != Prompt::new().user(Public({original})).assistant({original})
         || original + "tail" != text {{ abort("text changed across checkpoint"); }}
     println(text);
     return 0;
@@ -97,11 +97,11 @@ flow main(args: Array<string>) -> i32 {{
         index = index + 1;
     }}
     let original = source;
-    let prompt = Prompt.new().data({{payload = source + "tail"}});
+    let prompt = Prompt::new().data({{payload = source + "tail"}});
     source = source + "!";
     checkpoint("segmented-prompt-json");
     let completed = prompt.data({{original, appended = source}});
-    let expected = Prompt.new().data({{payload = {input}}})
+    let expected = Prompt::new().data({{payload = {input}}})
         .data({{original = {original}, appended = {appended}}});
     if completed == expected && original == {original} && source == {appended} {{ return 0; }}
     return 1;
@@ -307,8 +307,8 @@ flow main(args: Array<string>) -> i32 {
         index = index + 1;
     }
     let alias = text;
-    handle { text = text + perform Append.suffix(); } with {
-        Append.suffix() => { checkpoint("pending-text-append"); resume "!"; }
+    handle { text = text + perform Append::suffix(); } with {
+        Append::suffix() => { checkpoint("pending-text-append"); resume "!"; }
     };
     if char_count(text) == 513 && char_count(alias) == 512 { return 0; }
     return 1;
@@ -369,7 +369,7 @@ flow main(args: Array<string>) -> i32 {
     let key = prefix + "é";
     let map = {key => 7};
     let set = #{key, "中😀é"};
-    let ordered = OrderedMap.new<string, i32>().insert(key, 9).insert("a", 1);
+    let ordered = OrderedMap::new<string, i32>().insert(key, 9).insert("a", 1);
     let kept = Some(key);
     checkpoint("segmented-text-membership");
     let other = "中" + "😀é";

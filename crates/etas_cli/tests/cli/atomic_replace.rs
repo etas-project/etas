@@ -36,7 +36,7 @@ import std.codec.text.utf8_encode;
 public type Owned;
 impl Owned ~ Region;
 public flow main(_args: Array<string>) -> i32
-    ![Fs.atomic_replace<Owned>, Error<FileError>, Error<IndexError>] {
+    ![Fs::atomic_replace<Owned>, Error<FileError>, Error<IndexError>] {
     let target = match path<Owned>("note.txt") {
         Ok(value) => value,
         Err(_) => { return 1; }

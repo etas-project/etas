@@ -7,14 +7,14 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-agent Worker(value: UserId) -> UserId ![Query.choose] {
-    return perform Query.choose(value);
+agent Worker(value: UserId) -> UserId ![Query::choose] {
+    return perform Query::choose(value);
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("suspended");
     let result = handle { revised(id) } with {
-        Query.choose(value) => { checkpoint("handler"); resume value; }
+        Query::choose(value) => { checkpoint("handler"); resume value; }
     };
     if result == id { return 20; }
     return 0;
@@ -37,7 +37,7 @@ fn suspended_native_action_checkpoint_recompiles_and_resumes_the_exact_nominal_c
 #[test]
 fn handler_finish_after_checkpoint_discards_the_suspended_native_suffix() {
     let source = SUSPENDED.replace("checkpoint(\"handler\"); resume value;", "checkpoint(\"handler\"); finish value;")
-        .replace("return perform Query.choose(value);", "let selected = perform Query.choose(value); return abort(\"finished native suffix ran\");");
+        .replace("return perform Query::choose(value);", "let selected = perform Query::choose(value); return abort(\"finished native suffix ran\");");
     let (saved, artifact) = save_captured(&source, &[None], 20);
     let (checked, definitions, revisions) = restore_captured(&source, &saved);
     let result = resume_captured(&checked, definitions, revisions, &artifact);
@@ -51,15 +51,15 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-flow callback(value: UserId) -> UserId ![Query.choose] { return perform Query.choose(value); }
-agent Worker(callback: (UserId) -> UserId ![Query.choose], value: UserId) -> UserId ![Query.choose] {
+flow callback(value: UserId) -> UserId ![Query::choose] { return perform Query::choose(value); }
+agent Worker(callback: (UserId) -> UserId ![Query::choose], value: UserId) -> UserId ![Query::choose] {
     return callback(value);
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("nested suspension");
     let result = handle { revised(callback, id) } with {
-        Query.choose(value) => { checkpoint("nested"); resume value; }
+        Query::choose(value) => { checkpoint("nested"); resume value; }
     };
     if result == id { return 20; }
     return 0;
@@ -114,7 +114,7 @@ agent Worker() -> i32 { println("intercepted")?; return 20; }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Console.stdout_write(_) => { checkpoint("console"); resume; }
+        Console::stdout_write(_) => { checkpoint("console"); resume; }
     };
 }
 "#;
@@ -193,7 +193,7 @@ fn malformed_suspended_graphs_and_action_origins_are_rejected_before_restore() {
 fn detached_native_handler_scopes_are_restored_and_rebased_before_resumption() {
     let source = SUSPENDED
         .replace("effect Query {", "effect Other { action inspect() -> unit; } effect Query {")
-        .replace("return perform Query.choose(value);", "return handle { perform Query.choose(value) } with { Other.inspect() => { resume; } };");
+        .replace("return perform Query::choose(value);", "return handle { perform Query::choose(value) } with { Other::inspect() => { resume; } };");
     let (saved, artifact) = save_captured(&source, &[None], 20);
     assert_eq!(
         artifact["checkpoint"]["machine"]["suspended_programs"][0]["handlers"]
@@ -227,12 +227,12 @@ module app;
 import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-agent Worker() -> UserId { return perform infer<UserId>(Prompt.new()); }
+agent Worker() -> UserId { return perform infer<UserId>(Prompt::new()); }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("inference suspension");
     let result = handle { revised() } with {
-        Agentic.infer<_, UserId>(_, _) => { checkpoint("inference"); resume id; }
+        Agentic::infer<_, UserId>(_, _) => { checkpoint("inference"); resume id; }
     };
     if result == id { return 20; }
     return 0;
@@ -249,8 +249,8 @@ flow main() -> i32 ![Error<CompileError>] {
 #[test]
 fn resumed_suspension_can_checkpoint_again_with_the_original_root_and_without_consumed_nodes() {
     let source = SUSPENDED.replace(
-        "return perform Query.choose(value);",
-        "let selected = perform Query.choose(value); checkpoint(\"native\"); return selected;",
+        "return perform Query::choose(value);",
+        "let selected = perform Query::choose(value); checkpoint(\"native\"); return selected;",
     );
     let (saved, artifact) =
         super::revision_checkpoint_values::save_checkpoint_at(&source, &[None], 20, 2, 0);
@@ -282,13 +282,13 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose<T>(value: T) -> T; }
-flow relay<T>(value: T) -> T ![Query.choose<T>] { return perform Query.choose<T>(value); }
-agent Worker(value: UserId) -> UserId ![Query.choose<UserId>] { return relay<UserId>(value); }
+flow relay<T>(value: T) -> T ![Query::choose<T>] { return perform Query::choose<T>(value); }
+agent Worker(value: UserId) -> UserId ![Query::choose<UserId>] { return relay<UserId>(value); }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("generic suspension");
     let result = handle { revised(id) } with {
-        Query.choose<UserId>(value) => { checkpoint("generic"); resume value; }
+        Query::choose<UserId>(value) => { checkpoint("generic"); resume value; }
     };
     if result == id { return 20; }
     return 0;
@@ -363,8 +363,8 @@ fn detached_retry_attempts_survive_checkpoint_and_reject_inconsistent_ordinals()
             "import std.runtime.checkpoint; import std.runtime.limits.Attempts;",
         )
         .replace(
-            "return perform Query.choose(value);",
-            "retry { return perform Query.choose(value); } return value;",
+            "return perform Query::choose(value);",
+            "retry { return perform Query::choose(value); } return value;",
         );
     let (saved, artifact) = save_captured(&source, &[None], 20);
     assert_eq!(
@@ -401,14 +401,14 @@ module app;
 import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 effect Query { action next(value: i32) -> i32; }
-agent Worker(next: Worker, depth: i32) -> i32 ![Query.next] {
-    if depth == 0 { return perform Query.next(20); }
+agent Worker(next: Worker, depth: i32) -> i32 ![Query::next] {
+    if depth == 0 { return perform Query::next(20); }
     return next(next, depth - 1);
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised(revised, 32) } with {
-        Query.next(value) => { checkpoint("recursive"); resume value; }
+        Query::next(value) => { checkpoint("recursive"); resume value; }
     };
 }
 "#;

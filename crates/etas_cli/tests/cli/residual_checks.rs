@@ -15,16 +15,16 @@ const ORDERED: &str = r#"
 module app.main;
 import std.runtime.checkpoint;
 effect Gate { action check() -> unit; action send() -> unit; }
-spec Safe: trace = Gate.check >> Gate.send;
+spec Safe: trace = Gate::check >> Gate::send;
 flow main(args: Array<string>) -> i32 ![] ~ Safe {
     var sent = 0;
     handle {
-        perform Gate.check();
+        perform Gate::check();
         checkpoint("after-guard");
-        perform Gate.send();
+        perform Gate::send();
     } with {
-        Gate.check() => { resume (); }
-        Gate.send() => { sent = sent + 1; resume (); }
+        Gate::check() => { resume (); }
+        Gate::send() => { sent = sent + 1; resume (); }
     };
     return sent;
 }
@@ -91,14 +91,14 @@ fn residual_cli_failed_guard_is_rejected_before_target_dispatch() {
     let source = r#"
 module app.main;
 effect Gate { action check() -> unit; action send() -> unit; }
-spec Safe: trace = Gate.check >> Gate.send;
+spec Safe: trace = Gate::check >> Gate::send;
 flow main(args: Array<string>) -> i32 ![] ~ Safe {
     var sent = 0;
-    let ignored = { handle { perform Gate.check(); } with {
-        Gate.check() => { finish perform Error<i32>.raise(7); }
+    let ignored = { handle { perform Gate::check(); } with {
+        Gate::check() => { finish perform Error<i32>::raise(7); }
     } }?;
-    handle { perform Gate.send(); } with {
-        Gate.send() => { sent = sent + 1; resume (); }
+    handle { perform Gate::send(); } with {
+        Gate::send() => { sent = sent + 1; resume (); }
     };
     return sent;
 }
@@ -131,17 +131,17 @@ fn compiled_entry_enforces_its_trace_contract_without_project_sources() {
 module app.main;
 import std.runtime.checkpoint;
 effect Gate { action check() -> unit; action send() -> unit; }
-spec Safe: trace = Gate.check >> Gate.send;
+spec Safe: trace = Gate::check >> Gate::send;
 flow main(args: Array<string>) -> i32 ![] ~ Safe {
     var sent = 0;
-    let ignored = { handle { perform Gate.check(); } with {
-        Gate.check() => {
-            if args.len() > 0 { finish perform Error<i32>.raise(7); } else { resume (); }
+    let ignored = { handle { perform Gate::check(); } with {
+        Gate::check() => {
+            if args.len() > 0 { finish perform Error<i32>::raise(7); } else { resume (); }
         }
     } }?;
     checkpoint("guard complete");
-    handle { perform Gate.send(); } with {
-        Gate.send() => { sent = sent + 1; resume (); }
+    handle { perform Gate::send(); } with {
+        Gate::send() => { sent = sent + 1; resume (); }
     };
     return sent;
 }

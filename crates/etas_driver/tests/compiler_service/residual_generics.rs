@@ -8,11 +8,11 @@ module app;
 import std.compiler.{compile, parse_body, CompileError};
 type Label = string;
 effect Gate { action check<T>(value: T) -> unit; action send<T>(value: T) -> unit; }
-spec Safe<T>: trace = Gate.check<Array<T>> >> Gate.send<Array<T>>;
+spec Safe<T>: trace = Gate::check<Array<T>> >> Gate::send<Array<T>>;
 flow guarded<T>(value: T) -> i32 ![] ~ Safe<T> {
-    handle { perform Gate.check<Array<T>>([value]); perform Gate.send<Array<T>>([value]); } with {
-        Gate.check<Array<T>>(_) => { resume (); }
-        Gate.send<Array<T>>(_) => { resume (); }
+    handle { perform Gate::check<Array<T>>([value]); perform Gate::send<Array<T>>([value]); } with {
+        Gate::check<Array<T>>(_) => { resume (); }
+        Gate::send<Array<T>>(_) => { resume (); }
     };
     return 7;
 }

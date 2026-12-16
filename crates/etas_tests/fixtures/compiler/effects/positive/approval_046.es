@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_046;
 
-flow approval_umbra_umbra_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_umbra_umbra_entry(seed: i32) -> i32 ![Approval::request]
 {
     var umbra_total = approval_umbra_umbra_prepare(seed);
     umbra_total = umbra_total + approval_umbra_umbra_route(seed + 2);
@@ -106,7 +106,7 @@ flow approval_umbra_umbra_finish(seed: i32) -> i32 ![]
     return cascade_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var umbra_seed = 3;
     if args.len() > 0 {

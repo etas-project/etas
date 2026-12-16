@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = -Workspace.write & +Log.write;
+spec FixturePolicy: trace = -Workspace::write & +Log::write;
 
 flow policies_negative_handler_cannot_hide_denied_write_exercise_37(seed: i32) -> i32
     ~ FixturePolicy
@@ -136,10 +136,10 @@ flow policies_negative_handler_cannot_hide_denied_write_exercise_37(seed: i32) -
     let policies_negative_handler_cannot_hide_denied_write_adjust_37: i32 -> i32 = (value: i32) => value + 37;
     total = policies_negative_handler_cannot_hide_denied_write_adjust_37(total);
     handle {
-        perform Workspace.write("reports/**", "reports/out.md", "body");
+        perform Workspace::write("reports/**", "reports/out.md", "body");
     } with {
-        Workspace.write(pattern, path, body) => {
-            perform Log.write("would write " + path);
+        Workspace::write(pattern, path, body) => {
+            perform Log::write("would write " + path);
             resume;
         }
     };

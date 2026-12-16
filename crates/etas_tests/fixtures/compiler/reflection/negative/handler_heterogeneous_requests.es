@@ -9,7 +9,7 @@ flow main(args: Array<string>) -> i32 {
         let first = compile(^Worker);
         compile(^Other)
     } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
     return candidate();
 }

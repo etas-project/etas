@@ -7,7 +7,7 @@ import std.io.println;
 public type Container<T> = { value: T };
 public alias Packet = Container<string>;
 public spec Encoder { flow encode(self) -> i32 ![]; }
-public spec Safe: trace = +Console.stdout_write;
+public spec Safe: trace = +Console::stdout_write;
 impl Packet {
     public flow new(value: string) -> Packet ![] { return Container<string> { value }; }
     public flow copy(self) -> Packet ![] { return self; }
@@ -98,7 +98,7 @@ public flow make() -> Packet { return Packet { value = 4 }; }
         r#"module consumer;
 import alternate.library.{Offset as Add, make};
 flow bounded<T ~ Add>(value: T) -> i32 { return value.offset(amount = 2); }
-flow selected<T ~ Add>(value: T) -> i32 { return value::Add.offset(amount = 3); }
+flow selected<T ~ Add>(value: T) -> i32 { return value::Add::offset(amount = 3); }
 flow main() -> i32 { return bounded(make()) + selected(make()) + make().offset(amount = 5); }
 "#,
     ));
@@ -154,7 +154,7 @@ fn consumer(environment: ProjectEnvironmentInput) -> etas_frontend::ProjectOutpu
     let mut source = SourceInput::anonymous(
         r#"module consumer;
 import library.{Encoder as Codec, make as packet};
-flow main() -> i32 { let value = packet(); return value::Codec.encode(); }
+flow main() -> i32 { let value = packet(); return value::Codec::encode(); }
 "#,
     );
     source.id = etas_core::SourceId(72);
@@ -205,7 +205,7 @@ fn binary_method_table_replays_associated_inherent_and_default_spec_chain_withou
             "alternate.library"
         };
         let mut input = ProjectInput::single_source(SourceInput::anonymous(format!(
-            "module consumer; import {path}.Packet; flow main() -> i32 {{ return Packet.new(value = \"input\").copy().encode(); }}"
+            "module consumer; import {path}.Packet; flow main() -> i32 {{ return Packet::new(value = \"input\").copy().encode(); }}"
         )));
         input.environment = environment;
         let output = Frontend.check_project(input);
@@ -307,7 +307,7 @@ fn remapped_dependency_import_root_does_not_change_method_contract_identity() {
     let mut input = ProjectInput::single_source(SourceInput::anonymous(
         r#"module consumer;
 import alternate.library.{Encoder as Codec, make as packet};
-flow main() -> i32 { let value = packet(); return value::Codec.encode(); }
+flow main() -> i32 { let value = packet(); return value::Codec::encode(); }
 "#,
     ));
     input.environment = remapped;

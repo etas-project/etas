@@ -16,7 +16,7 @@ public flow lookup() -> i32 { return 7; }
             r#"module app.main;
 import first.library.api.make;
 import std.io.println;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow main(f: () -> unit ![]) -> unit {} {{
     let invoke = make();
     invoke(() => {{ println("inner")?; return; }});

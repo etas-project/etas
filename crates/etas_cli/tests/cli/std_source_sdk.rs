@@ -12,12 +12,12 @@ fn installed_sdk_resumes_a_parked_channel_receiver() {
 import std.task.channel.{Channel, TryReceiveError};
 flow main(args: Array<string>) -> i32 {
     return std.task.run((scope: std.task.Scheduler) => {
-        let (tx, rx) = Channel.bounded<i32>(1).unwrap();
+        let (tx, rx) = Channel::bounded<i32>(1).unwrap();
         let reader = std.task.start(() => rx.recv().unwrap().unwrap());
         while true {
-            let parked = match rx.try_recv() { Err(TryReceiveError.Busy) => true, _ => false };
+            let parked = match rx.try_recv() { Err(TryReceiveError::Busy) => true, _ => false };
             if parked { break; }
-            perform std.task.Async.yield();
+            perform std.task.Async::yield();
         }
         std.runtime.checkpoint("parked");
         tx.send(42).unwrap();
@@ -84,7 +84,7 @@ import std.runtime.time.{now, monotonic, sleep, elapsed, Duration, TimeError};
 public flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
     let wall = now();
     let start = monotonic();
-    sleep(Duration.from_millis(1));
+    sleep(Duration::from_millis(1));
     return if elapsed(start).as_millis() >= 1 && wall.unix_millis > 0 { 0 } else { 1 };
 }
 "#,
@@ -162,17 +162,17 @@ impl Owned ~ Region {}
 flow write_file(name: string) -> bool {
     let target = match path<Owned>(name) { Ok(p) => p, Err(_) => { return false; } };
     return handle { atomic_replace(target, "updated".utf8); true } with {
-        Error<IOError>.raise(IOError.PermissionDenied) => { finish false; }
+        Error<IOError>::raise(IOError::PermissionDenied) => { finish false; }
     };
 }
 flow run_command(arg: string) -> bool {
-    return handle { run(Command.new("/bin/echo", [arg])).exit_code == 0 } with {
-        Error<IOError>.raise(IOError.PermissionDenied) => { finish false; }
+    return handle { run(Command::new("/bin/echo", [arg])).exit_code == 0 } with {
+        Error<IOError>::raise(IOError::PermissionDenied) => { finish false; }
     };
 }
 flow allowlist_rejected() -> bool {
-    return handle { run(Command.new("wc", ["-c"])); false } with {
-        Error<IOError>.raise(IOError.CommandFailed(failure)) => {
+    return handle { run(Command::new("wc", ["-c"])); false } with {
+        Error<IOError>::raise(IOError::CommandFailed(failure)) => {
             finish failure.code == "AuthorityDenied" && failure.program == "wc"
                 && failure.message == "command execution is not allowlisted"
                 && failure.started == Some(false);
@@ -312,7 +312,7 @@ public tool echo_number(value: i32) -> i32 ![] { return value; }
 @tools([echo_number])
 agent Worker = {};
 impl Worker {
-    public flow run(self) -> string { return perform infer<string>(Prompt.new().data("ping")); }
+    public flow run(self) -> string { return perform infer<string>(Prompt::new().data("ping")); }
 }
 flow owner(body: () -> string ![Agentic]) -> string {
     return std.resource.scope(() => {
@@ -375,8 +375,8 @@ fn compiled_entry_matches_imported_named_variant_fields() {
             r#"module app;
 import std.terminal.MouseKind;
 public flow main(args: Array<string>) -> i32 {
-    let wheel = MouseKind.Scroll { columns = 0, rows = -1 };
-    return match wheel { MouseKind.Scroll { columns, rows } => rows, _ => 0 };
+    let wheel = MouseKind::Scroll { columns = 0, rows = -1 };
+    return match wheel { MouseKind::Scroll { columns, rows } => rows, _ => 0 };
 }
 "#,
         )],
@@ -443,7 +443,7 @@ impl Row ~ PromptEncode {
 
 public flow main(args: Array<string>) -> i32 ![] {
     let row = Row { text = "custom" };
-    if PromptPart.data(row).text == "custom" { return 43; }
+    if PromptPart::data(row).text == "custom" { return 43; }
     return -1;
 }
 "#;
@@ -480,7 +480,7 @@ import std.runtime.checkpoint;
 type Envelope<T> = { payload: T };
 
 public flow main(args: Array<string>) -> i32 ![] {
-    var values: Map<string, Array<i32>> = Map.new();
+    var values: Map<string, Array<i32>> = Map::new();
     values = values.insert("measurements", [19, 24]);
     let codec = codec<Envelope<Map<string, Array<i32>>>>();
     let encoded = (codec.encode)(Envelope { payload = values }).unwrap();
@@ -844,18 +844,18 @@ import std.command.{Command, DefaultCommandSandbox, PtyError, PtyEvent, PtyHandl
 import std.bytes.empty;
 flow main(args: Array<string>) -> i32 {
     let size = PtySize { cols= 80, rows= 24 };
-    let input = Command.new("/bin/sh", ["-c", "exit 1"]).with_stdin(empty());
+    let input = Command::new("/bin/sh", ["-c", "exit 1"]).with_stdin(empty());
     let rejected: Result<PtyHandle, PtyError> = start_pty(input, DefaultCommandSandbox, size)?;
     match rejected {
         Err(err) => { if err.code != "invalid_input" { return 1; } },
         Ok(_) => { return 2; },
     };
-    let original = start_pty(Command.new("/bin/sh", ["-c", "printf tail"]), DefaultCommandSandbox, size);
+    let original = start_pty(Command::new("/bin/sh", ["-c", "printf tail"]), DefaultCommandSandbox, size);
     let alias = original;
     let handled = alias.read(4) with {
-        std.effects.Command.read_pty<DefaultCommandSandbox>(_, _) => resume PtyEvent.Stopped;
+        std.effects.Command::read_pty<DefaultCommandSandbox>(_, _) => resume PtyEvent::Stopped;
     };
-    return match handled { PtyEvent.Stopped => 0, _ => 3 };
+    return match handled { PtyEvent::Stopped => 0, _ => 3 };
 }"#).unwrap();
     let handled: serde_json::Value =
         serde_json::from_slice(&success(invoke(&["run", ".", "--budget-time", "8s"]))).unwrap();
@@ -986,8 +986,8 @@ public effect Echo {
     action<Payload> echo(value: Payload) -> Payload;
     action<Payload> select<Key>(key: Key, value: Payload) -> Payload;
 }
-public flow request_echo<Value>(value: Value) -> Value ![Echo.echo] {
-    return perform Echo.echo(value);
+public flow request_echo<Value>(value: Value) -> Value ![Echo::echo] {
+    return perform Echo::echo(value);
 }
 public flow delivery_value() -> i32 ![Delivery] { return 41; }
 public flow primitive_value(value: std.core.i32) -> i32 ![] { return value; }
@@ -1034,11 +1034,11 @@ public flow load_through<L ~ Loader>(loader: L) -> bytes ![Error<IOError>] {
 public enum Reply<T> { Empty, Item(T), Named { value: T }, }
 public flow pack_reply(value: string) -> Reply<string> {
     let first: Reply<string> = Item(value);
-    return match first { Reply.Item(text) => Named { value = text }, _ => Empty };
+    return match first { Reply::Item(text) => Named { value = text }, _ => Empty };
 }
 public flow pack(value: string) -> Parcel<string> { return Parcel { value = value }; }
 public flow read_reply(value: Reply<string>) -> string {
-    return match value { Reply.Empty => "", Reply.Item(text) => text, Reply.Named { value } => value };
+    return match value { Reply::Empty => "", Reply::Item(text) => text, Reply::Named { value } => value };
 }
 "#,
     )
@@ -1051,9 +1051,9 @@ public type Sandbox;
 impl Sandbox ~ Region;
 public flow load_checked(target: WorkspacePath<Sandbox>) -> Result<bytes, IOError> ![] {
     let CatchIo: ![Error<IOError> => [] for Result<bytes, IOError>] = handler {
-        Error<IOError>.raise(error) => { finish Err(error); }
+        Error<IOError>::raise(error) => { finish Err(error); }
     };
-    return handle { Ok((perform std.effects.Fs.read<Sandbox>(target, None)).unwrap()) } with CatchIo;
+    return handle { Ok((perform std.effects.Fs::read<Sandbox>(target, None)).unwrap()) } with CatchIo;
 }
 "#,
     )
@@ -1087,11 +1087,11 @@ impl CallerTransformer<A> ~ Transformer {
     }
 }
 flow scheduled(scheduler: Scheduler) -> i32 ![] {
-    let Cooperative = handler { Async.yield() => { resume (); } };
-    return handle { perform Async.yield(); 7 } with Cooperative;
+    let Cooperative = handler { Async::yield() => { resume (); } };
+    return handle { perform Async::yield(); 7 } with Cooperative;
 }
 effect Wrapped { action read() -> i32; }
-flow deferred() -> i32 ![Wrapped] { return perform Wrapped.read(); }
+flow deferred() -> i32 ![Wrapped] { return perform Wrapped::read(); }
 flow increment(value: i32) -> i32 ![] { return value + 1; }
 flow text_policy_checks() -> i32 ![] {
     let text = "aé界😀a";
@@ -1124,18 +1124,18 @@ flow option_checks() -> bool ![] {
     let callable = Some(increment).unwrap();
     if callable(4) != 5 { return false; }
     let Handle: ![Wrapped => [] for i32] = handler {
-        Wrapped.read() => { resume 13; }
+        Wrapped::read() => { resume 13; }
     };
     let answer = handle { Some(deferred).unwrap()() } with Handle;
     if answer != 13 { return false; }
     let some: Option<i32> = Some(7);
     let none: Option<i32> = None;
     let empty: Option<i32> = None<i32>();
-    let variant = Option.Some;
+    let variant = Option::Some;
     let copied: Option<i32> = variant(9);
     let constructor = Some;
     let wrapped: Option<i32> = constructor(11);
-    let payload = match copied { Option.Some(value) => value, Option.None => 0 };
+    let payload = match copied { Option::Some(value) => value, Option::None => 0 };
     let old = match wrapped { Some(value) => value, None => 0 };
     return some.is_some() && !some.is_none() && none.is_none() && empty.is_none()
         && some.unwrap() == 7 && payload == 9 && old == 11;
@@ -1157,7 +1157,7 @@ flow collection_checks() -> bool ![] {
     if [4].pop() != ([], Some(4)) { return false; }
     if [5;].head() != Some(5) { return false; }
     let Handle: ![Wrapped => [] for i32] = handler {
-        Wrapped.read() => { resume 13; }
+        Wrapped::read() => { resume 13; }
     };
     let callbacks = [deferred;].extend([deferred;]);
     let head_answer = handle { callbacks.head().unwrap()() } with Handle;
@@ -1179,16 +1179,16 @@ flow collection_checks() -> bool ![] {
     return true;
 }
 flow runtime_limit_checks() -> bool ![] {
-    let count = match std.extra.limited_value(3) { Limit.Iterations(value) => value, _ => { return false; } };
-    if count != 3 || Tokens(2) != Limit.Tokens(2) || Attempts(2) != Limit.Attempts(2) { return false; }
-    if ContextTokens(4) != Limit.ContextTokens(4) || Concurrency(2) != Limit.Concurrency(2) { return false; }
+    let count = match std.extra.limited_value(3) { Limit::Iterations(value) => value, _ => { return false; } };
+    if count != 3 || Tokens(2) != Limit::Tokens(2) || Attempts(2) != Limit::Attempts(2) { return false; }
+    if ContextTokens(4) != Limit::ContextTokens(4) || Concurrency(2) != Limit::Concurrency(2) { return false; }
     let cost = Cost(std.extra.money_value(1.25));
-    let money = match cost { Limit.Cost(value) => value, _ => { return false; } };
+    let money = match cost { Limit::Cost(value) => value, _ => { return false; } };
     let again = Cost(money);
     var total = 0;
     for value in [1, 2, 3] { total = total + value; }
-    let custom = match Limit.SdkOnly { Limit.SdkOnly => true, _ => false };
-    return total == 6 && custom && match again { Limit.Cost(_) => true, _ => false };
+    let custom = match Limit::SdkOnly { Limit::SdkOnly => true, _ => false };
+    return total == 6 && custom && match again { Limit::Cost(_) => true, _ => false };
 }
 flow main(args: Array<string>) -> i32 {
     if !runtime_limit_checks() { return 89; }
@@ -1198,8 +1198,8 @@ flow main(args: Array<string>) -> i32 {
     let policy = text_policy_checks();
     if policy != 0 { return 100 + policy; }
     if !option_checks() { return 76; }
-    let custom: TextError = TextError.SdkOnly;
-    if match custom { TextError.SdkOnly => false, _ => true } { return 57; }
+    let custom: TextError = TextError::SdkOnly;
+    if match custom { TextError::SdkOnly => false, _ => true } { return 57; }
     let parsed: Result<usize, TextError> = std.text.parse_usize("42");
     if parsed != Ok(42) { return 58; }
     if std.text.parse_usize("words") != Err(ParseFailure) { return 59; }
@@ -1216,13 +1216,13 @@ flow main(args: Array<string>) -> i32 {
     if [1; 2].push(0) != [0; 1; 2] { return 72; }
     if [1; 2].extend([3; 4]) != [3; 4; 1; 2] { return 73; }
     if trim("　 a \t b \n　") != "a \t b" || trim("　 \n\t") != "" { return 74; }
-    let good: Result<i32, string> = Result.Ok(7);
+    let good: Result<i32, string> = Result::Ok(7);
     let bad: Result<i32, string> = Err("failed");
     if !good.is_ok() || good.is_err() || !bad.is_err() { return 79; }
     if !good.is_ok() || good.is_err() || !bad.is_err() || good.unwrap() != 7 { return 77; }
     let constructor = Ok;
     let copied: Result<i32, string> = constructor(9);
-    let payload = match copied { Result.Ok(value) => value, Result.Err(_) => 0 };
+    let payload = match copied { Result::Ok(value) => value, Result::Err(_) => 0 };
     if payload != 9 || index_identity<i32>(7) != 7 { return 78; }
     let caller = sdk_echo(CallerParcel { value = "caller" });
     if caller.value != "caller" { return 92; }
@@ -1243,8 +1243,8 @@ flow main(args: Array<string>) -> i32 {
     let constructed: Constructed<string> = Constructed { value = text };
     if constructed.read() != text { return 95; }
     if parcel.read() != text { return 96; }
-    if read_reply(Reply.Item(text)) != text { return 98; }
-    if read_reply(Reply.Empty) != "" { return 97; }
+    if read_reply(Reply::Item(text)) != text { return 98; }
+    if read_reply(Reply::Empty) != "" { return 97; }
     if text == "a|b" {
         if case_text("x") == "x" { return 3; }
         return 0;
@@ -1306,12 +1306,12 @@ flow main(args: Array<string>) -> i32 {
         &methods_only,
         r#"module app.main;
 effect Wrapped { action read() -> i32; }
-flow deferred() -> i32 ![Wrapped] { return perform Wrapped.read(); }
+flow deferred() -> i32 ![Wrapped] { return perform Wrapped::read(); }
 flow main(args: Array<string>) -> i32 {
     let Handle: ![Wrapped => [] for i32] = handler {
-        Wrapped.read() => { resume 13; }
+        Wrapped::read() => { resume 13; }
     };
-    let value = Option.Some(deferred);
+    let value = Option::Some(deferred);
     let answer = handle { value.unwrap()() } with Handle;
     if answer == 13 { return 0; }
     return 1;
@@ -1580,7 +1580,7 @@ impl File ~ Loader {
 }
 flow main(args: Array<string>) -> i32 {
     let Catch: ![Error<IOError> => [] for i32] = handler {
-        Error<IOError>.raise(error) => { finish 7; }
+        Error<IOError>::raise(error) => { finish 7; }
     };
     let caller_target = match path<CallerSandbox>("data.txt") {
         Ok(value) => value, Err(_) => { return 8; }
@@ -1596,7 +1596,7 @@ flow main(args: Array<string>) -> i32 {
     if caller_missing != 7 { return 10; }
     let parcel = pack("sdk read");
     if parcel.read() != via_reader(parcel) { return 4; }
-    let expected = read_reply(Reply.Named { value = parcel.read() });
+    let expected = read_reply(Reply::Named { value = parcel.read() });
     let target = match path<Sandbox>("data.txt") {
         Ok(value) => value, Err(_) => { return 2; }
     };
@@ -1751,20 +1751,20 @@ flow job(scheduler: Scheduler) -> bytes ![Error<IOError>] {
     for value in [1, 2, 3] { total = total + value; }
     let target = match path<Sandbox>("data.txt") {
         Ok(value) => value,
-        Err(error) => { return perform Error<IOError>.raise(error); }
+        Err(error) => { return perform Error<IOError>::raise(error); }
     };
     return read_bytes(target);
 }
 flow missing(scheduler: Scheduler) -> bytes ![Error<IOError>] {
     let target = match path<Sandbox>("missing.txt") {
         Ok(value) => value,
-        Err(error) => { return perform Error<IOError>.raise(error); }
+        Err(error) => { return perform Error<IOError>::raise(error); }
     };
     return read_bytes(target);
 }
 flow main(args: Array<string>) -> i32 {
     let Catch: ![Error<IOError> => [] for i32] = handler {
-        Error<IOError>.raise(error) => { finish 2; }
+        Error<IOError>::raise(error) => { finish 2; }
     };
     let first = handle {
         let data = run(job);
@@ -1772,7 +1772,7 @@ flow main(args: Array<string>) -> i32 {
     } with Catch;
     if first != 0 { return first; }
     let Missing: ![Error<IOError> => [] for i32] = handler {
-        Error<IOError>.raise(error) => { finish 7; }
+        Error<IOError>::raise(error) => { finish 7; }
     };
     let absent = handle { run(missing); 99 } with Missing;
     if absent == 7 { return 0; }
@@ -1862,16 +1862,16 @@ import std.runtime.{checkpointed, checkpoint_apply};
 import std.runtime.checkpoint.checkpoint as save;
 flow main(args: Array<string>) -> i32 {
     let Complete: ![Error<i32> => [] for i32] = handler {
-        Error<i32>.raise(value) => { finish value; }
+        Error<i32>::raise(value) => { finish value; }
     };
     return handle {
     let (first, money) = checkpointed((40, std.runtime.budget.usd(1.25)));
-    let retained = match Cost(money) { Limit.Cost(_) => true, _ => false };
-    if !retained { perform Error<i32>.raise(90); }
+    let retained = match Cost(money) { Limit::Cost(_) => true, _ => false };
+    if !retained { perform Error<i32>::raise(90); }
     let add = (value: i32) => value + 1;
     let result = checkpoint_apply(add, first);
     save("app-alias");
-    perform Error<i32>.raise(result)
+    perform Error<i32>::raise(result)
     } with Complete;
 }
 "#,
@@ -1984,11 +1984,11 @@ import std.agent.message.Message;
 import std.json.{JsonValue, stringify};
 type Item = { text: string, count: i64 };
 flow main(args: Array<string>) -> i32 {
-    let message = Message.new(Item { text = "sample", count = 7 }).cast<JsonValue>().unwrap();
-    let fields = match message.body { JsonValue.Object(fields) => fields, _ => { return 1; } };
-    if fields.get("text") != Some(JsonValue.String("sample")) || !fields.contains_key("count") { return 3; }
+    let message = Message::new(Item { text = "sample", count = 7 }).cast<JsonValue>().unwrap();
+    let fields = match message.body { JsonValue::Object(fields) => fields, _ => { return 1; } };
+    if fields.get("text") != Some(JsonValue::String("sample")) || !fields.contains_key("count") { return 3; }
     let updated = fields.insert("copy", fields.get("text").unwrap()).remove("count");
-    if stringify(JsonValue.Object(updated)) == Ok("{\"copy\":\"sample\",\"text\":\"sample\"}") { return 0; }
+    if stringify(JsonValue::Object(updated)) == Ok("{\"copy\":\"sample\",\"text\":\"sample\"}") { return 0; }
     return 2;
 }
 "#).unwrap();
@@ -2049,12 +2049,12 @@ flow main(args: Array<string>) -> i32 {
     let text = "A界😀";
     let encoded = utf8_encode(text);
     if byte_length(encoded) != 8 { return 1; }
-    let mode: MalformedInput = MalformedInput.Strict;
+    let mode: MalformedInput = MalformedInput::Strict;
     if utf8_decode(encoded, mode) != Ok(text) || utf8_decode(encoded, Replace) != Ok(text) { return 2; }
     // CHARACTER_CHECKS
     let file = match path<Corpus>("malformed.bin") { Ok(value) => value, Err(_) => { return 6; } };
     let malformed = read_bytes(file);
-    let failure: TextCodecError = TextCodecError.InvalidUtf8;
+    let failure: TextCodecError = TextCodecError::InvalidUtf8;
     if utf8_decode(malformed, Strict) != Err(failure) || failure != InvalidUtf8 { return 7; }
     if utf8_decode(malformed, Replace) != Ok("a�b") { return 8; }
     if std.text.lowercase("ÉAZ界") != "éaz界" || std.text.uppercase("Straße") != "STRASSE" { return 9; }
@@ -2083,8 +2083,8 @@ flow main(args: Array<string>) -> i32 {
             _ => {
                 r#"
     if !'界'.is_alphabetic() || !'٣'.is_alphanumeric() || !'7'.is_ascii_digit() { return 3; }
-    if !'\n'.is_control() || !char.from_u32(133).unwrap().is_control() { return 4; }
-    if '😀'.to_u32() != 128512 || char.from_u32(128512) != Some('😀') { return 5; }"#
+    if !'\n'.is_control() || !char::from_u32(133).unwrap().is_control() { return 4; }
+    if '😀'.to_u32() != 128512 || char::from_u32(128512) != Some('😀') { return 5; }"#
             }
         };
         fs::write(
@@ -2188,13 +2188,13 @@ flow main(args: Array<string>) -> i32 {
     for entry in list_limited(directory, 2, 11) { limited_names = limited_names + relative_name(entry) + ";"; }
     if limited_names != names { return 6; }
     let exceeded: ![Error<IOError> => [] for bool] = handler {
-        Error<IOError>.raise(IOError.LimitExceeded) => { finish true; }
+        Error<IOError>::raise(IOError::LimitExceeded) => { finish true; }
     };
     let read_limit = handle { read_bytes_limited(item, 8); false } with exceeded;
     if !read_limit { return 7; }
     let list_limit = handle { list_limited(directory, 1, 11); false } with exceeded;
     if !list_limit { return 8; }
-    let custom = match ReadLimitError.SdkOnly { ReadLimitError.SdkOnly => true, _ => false };
+    let custom = match ReadLimitError::SdkOnly { ReadLimitError::SdkOnly => true, _ => false };
     if !custom { return 11; }
     let destination = match path<Project>("created.txt") { Ok(value) => value, Err(_) => { return 9; } };
     write_bytes(destination, utf8_encode("before"));
@@ -2387,15 +2387,15 @@ flow main(args: Array<string>) -> i32 ![] {
             checkpoint("console-handler");
             resume ();
         }
-        Console.stdin_read_line() => { resume "second"; }
-        Error<IOError>.raise(error) => { finish 91; }
+        Console::stdin_read_line() => { resume "second"; }
+        Error<IOError>::raise(error) => { finish 91; }
     };
     if answer != 7 || captured != "first\nsecond\n" { return 1; }
     let tail = handle { eprintln("error"); print(read_all()); 0 } with {
-        Console.stderr_write(text) => { if text != "error\n" { finish 2; } resume (); }
-        Console.stdin_read_all() => { resume "remaining"; }
-        Console.stdout_write(text) => { if text != "remaining" { finish 3; } resume (); }
-        Error<IOError>.raise(error) => { finish 92; }
+        Console::stderr_write(text) => { if text != "error\n" { finish 2; } resume (); }
+        Console::stdin_read_all() => { resume "remaining"; }
+        Console::stdout_write(text) => { if text != "remaining" { finish 3; } resume (); }
+        Error<IOError>::raise(error) => { finish 92; }
     };
     return tail;
 }
@@ -2476,7 +2476,7 @@ flow main(args: Array<string>) -> i32 ![] ~ Gate {
     let first = match sdk_try_line() { Ok(text) => text, Err(error) => { return 9; } };
     return handle {
         print("<" + first + ">"); println(read_all()); eprintln("done"); 0
-    } with { Error<IOError>.raise(error) => { finish 91; } };
+    } with { Error<IOError>::raise(error) => { finish 91; } };
 }
 "#,
             ),
@@ -2564,17 +2564,17 @@ import std.task.{Async, Scheduler, run, start, await};
 flow greeting() -> string ![] { return "hello"; }
 flow main(args: Array<string>) -> i32 ![] {
     let Uniform = handler {
-        Echo.echo(value) => { resume value; }
-        Echo.select(key, value) => { resume value; }
+        Echo::echo(value) => { resume value; }
+        Echo::select(key, value) => { resume value; }
     };
     let values = handle {
-        (request_echo(7), request_echo("hello"), perform Echo.select<string>("key", 11))
+        (request_echo(7), request_echo("hello"), perform Echo::select<string>("key", 11))
     } with Uniform;
     if values != (7, "hello", 11) { return 2; }
     return run((scheduler: Scheduler) => {
         let first = start(() => {
-            return handle { perform Async.yield(); checkpoint("generic-task"); 7 }
-                with { Async.yield() as continuation => { scheduler.requeue(continuation, ()); } };
+            return handle { perform Async::yield(); checkpoint("generic-task"); 7 }
+                with { Async::yield() as continuation => { scheduler.requeue(continuation, ()); } };
         });
         let second = start(greeting);
         return handle {
@@ -2582,8 +2582,8 @@ flow main(args: Array<string>) -> i32 ![] {
             let text: string = await(second);
             if n == 7 && text == "hello" { 0 } else { 1 }
         } with {
-            Async.await(task) as continuation => { scheduler.park(task, continuation); }
-            Async.yield() as continuation => { scheduler.requeue(continuation, ()); }
+            Async::await(task) as continuation => { scheduler.park(task, continuation); }
+            Async::yield() as continuation => { scheduler.requeue(continuation, ()); }
         };
     });
 }
@@ -2664,8 +2664,8 @@ flow main(args: Array<string>) -> i32 {
             let text: string = await(second);
             if n == 7 && text == "hello" { 0 } else { 1 }
         } with {
-            Async.await(task) as continuation => { scheduler.park(task, continuation); }
-            Async.yield() as continuation => { scheduler.requeue(continuation, ()); }
+            Async::await(task) as continuation => { scheduler.park(task, continuation); }
+            Async::yield() as continuation => { scheduler.requeue(continuation, ()); }
         };
     });
 }
@@ -2716,33 +2716,33 @@ import std.task.{Scheduler, run, start, await};
 import std.runtime.checkpoint.checkpoint;
 import std.extra.sdk_echo;
 effect Probe { action<T> value<Key>(key: Key, value: T) -> T; }
-flow scheduled(scheduler: Scheduler) -> i32 ![Probe.value<string>] {
-    let value = perform Probe.value<string>("key", 40);
+flow scheduled(scheduler: Scheduler) -> i32 ![Probe::value<string>] {
+    let value = perform Probe::value<string>("key", 40);
     return value + 2;
 }
 flow main(args: Array<string>) -> i32 ![] {
     let answer = handle { run(scheduled) } with {
-        Probe.value<string>(key, value) => { checkpoint("caller-handler"); resume sdk_echo(value); }
+        Probe::value<string>(key, value) => { checkpoint("caller-handler"); resume sdk_echo(value); }
     };
     if answer + 1 != 43 { return 1; }
     let nested = run((scheduler: Scheduler) => {
         let inner = handle {
             let ready = start(() => { return 1; });
             let requesting = start(() => {
-                let value = perform Probe.value<string>("key", 40);
+                let value = perform Probe::value<string>("key", 40);
                 return value + 1;
             });
             let first = await(ready);
             first + await(requesting)
         } with {
-            Probe.value<string>(key, value) => { checkpoint("nested-handler"); resume sdk_echo(value); }
+            Probe::value<string>(key, value) => { checkpoint("nested-handler"); resume sdk_echo(value); }
         };
         return inner + 1;
     });
     if nested != 43 { return 2; }
     let finished = run((scheduler: Scheduler) => {
         let answer = handle { run(scheduled); "unreached" } with {
-            Probe.value<string>(key, value) => { checkpoint("finish-handler"); finish "finished"; }
+            Probe::value<string>(key, value) => { checkpoint("finish-handler"); finish "finished"; }
         };
         if answer == "finished" { return "continued"; }
         return "unreached";

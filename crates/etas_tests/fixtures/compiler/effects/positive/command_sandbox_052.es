@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_052;
 
 
-flow command_sandbox_binary_binary_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_binary_binary_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var binary_total = command_sandbox_binary_binary_prepare(seed);
     binary_total = binary_total + command_sandbox_binary_binary_route(seed + 8);
@@ -107,7 +107,7 @@ flow command_sandbox_binary_binary_finish(seed: i32) -> i32 ![]
     return union_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var binary_seed = 9;
     if args.len() > 0 {

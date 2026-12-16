@@ -123,7 +123,7 @@ fn compiler_project_metadata_replay_does_not_reanalyze_dependency_source() {
         "pkg update must have materialized the real producer"
     );
     for source in dependency_sources {
-        std::fs::write(source, "module trace_contract.contract;\npolicy LegacyContract { allow Fs.read<_>; }\nflow stale() -> unit follows LegacyContract { return; }\n").unwrap();
+        std::fs::write(source, "module trace_contract.contract;\npolicy LegacyContract { allow Fs::read<_>; }\nflow stale() -> unit follows LegacyContract { return; }\n").unwrap();
     }
 
     let index = std::fs::read_to_string(root.join(".etas/package-index.json")).unwrap();

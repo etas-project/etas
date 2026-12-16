@@ -185,12 +185,12 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-agent Worker(value: UserId) -> UserId ![Query.choose] { return perform Query.choose(value); }
+agent Worker(value: UserId) -> UserId ![Query::choose] { return perform Query::choose(value); }
 flow main() -> i32 ![Error<CompileError>] {
     let selected = compile(^Worker);
     let id = UserId("restore");
     let result = handle { selected(id) } with {
-        Query.choose(value) => { checkpoint("handler"); resume value; }
+        Query::choose(value) => { checkpoint("handler"); resume value; }
     };
     if result == id { return 20; }
     return 0;

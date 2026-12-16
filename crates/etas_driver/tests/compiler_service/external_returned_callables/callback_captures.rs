@@ -38,15 +38,15 @@ public flow lookup() -> i32 { return 7; }
         loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.{make, relay};
 flow local<V, effect G>(g: (V) -> V ![G]) -> ((V) -> V ![G]) ![] { return make<V, ![G]>(g); }
-flow stdout(value: i32) -> i32 ![Console.stdout_write] {
-    perform Console.stdout_write("first"); return value;
+flow stdout(value: i32) -> i32 ![Console::stdout_write] {
+    perform Console::stdout_write("first"); return value;
 }
-flow stderr(value: string) -> string ![Console.stderr_write] {
-    perform Console.stderr_write(value); return value;
+flow stderr(value: string) -> string ![Console::stderr_write] {
+    perform Console::stderr_write(value); return value;
 }
-flow main() -> unit ![Console.stdout_write, Console.stderr_write] {
-    let first = FACTORY<i32, ![Console.stdout_write]>(stdout);
-    let second = FACTORY<string, ![Console.stderr_write]>(stderr);
+flow main() -> unit ![Console::stdout_write, Console::stderr_write] {
+    let first = FACTORY<i32, ![Console::stdout_write]>(stdout);
+    let second = FACTORY<string, ![Console::stderr_write]>(stderr);
     first(42);
     second("second");
     return;
@@ -453,7 +453,7 @@ public flow lookup() -> i32 { return 7; }
             r#"module app.main;
 import first.library.api.make;
 import std.io.println;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow main() -> unit ~ Quiet {{
     let later = make(() => {{ println("captured")?; return; }});
     {} return;

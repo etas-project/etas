@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_065;
 
 import std.io.{println};
 
-flow memory_errors_uplink_saffron_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_uplink_saffron_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var saffron_total = memory_errors_uplink_saffron_prepare(seed);
     saffron_total = saffron_total + memory_errors_uplink_saffron_route(seed + 7);
@@ -108,7 +108,7 @@ flow memory_errors_uplink_saffron_finish(seed: i32) -> i32 ![]
     return ion_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var saffron_seed = 4;
     if args.len() > 0 {

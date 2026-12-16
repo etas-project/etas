@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_061;
 
 import std.io.{println};
 
-flow memory_errors_quantum_oasis_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_quantum_oasis_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var oasis_total = memory_errors_quantum_oasis_prepare(seed);
     oasis_total = oasis_total + memory_errors_quantum_oasis_route(seed + 3);
@@ -108,7 +108,7 @@ flow memory_errors_quantum_oasis_finish(seed: i32) -> i32 ![]
     return golf_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var oasis_seed = 11;
     if args.len() > 0 {

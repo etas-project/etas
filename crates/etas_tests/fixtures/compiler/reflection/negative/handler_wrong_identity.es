@@ -6,7 +6,7 @@ agent Other() -> i32 { return 9; }
 
 flow main(args: Array<string>) -> i32 {
     let candidate = handle { compile(^Other) } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
     return candidate();
 }

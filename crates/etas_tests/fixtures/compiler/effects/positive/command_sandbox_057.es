@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_057;
 
 
-flow command_sandbox_grove_grove_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_grove_grove_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var grove_total = command_sandbox_grove_grove_prepare(seed);
     grove_total = grove_total + command_sandbox_grove_grove_route(seed + 4);
@@ -107,7 +107,7 @@ flow command_sandbox_grove_grove_finish(seed: i32) -> i32 ![]
     return ember_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var grove_seed = 3;
     if args.len() > 0 {

@@ -12,7 +12,7 @@ flow main(args: Array<string>) -> i32 {
     return handle {
         checked_lookup([1, 2, 3], 99)
     } with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             finish 0;
         }
     };

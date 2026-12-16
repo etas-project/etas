@@ -46,13 +46,13 @@ import std.crypto.sha256;
 import std.bytes.len;
 import std.codec.text.utf8_encode;
 flow json(raw: bytes) -> Option<Message<JsonValue>> {
-    return Message.new(raw).cast<JsonValue>();
+    return Message::new(raw).cast<JsonValue>();
 }
 flow main(args: Array<string>) -> i32 {
     let raw = utf8_encode("abc");
-    let identity = Message.new(raw).cast<bytes>();
-    let hashed = Message.new(sha256(raw)).cast<bytes>();
-    let rejected = Message.new("not an integer").cast<i32>();
+    let identity = Message::new(raw).cast<bytes>();
+    let hashed = Message::new(sha256(raw)).cast<bytes>();
+    let rejected = Message::new("not an integer").cast<i32>();
     let identity_ok = match identity { Some(message) => message.body == raw, None => false };
     let hash_ok = match hashed { Some(message) => len(message.body) == 32, None => false };
     let rejection_ok = match rejected { None => true, Some(_) => false };
@@ -77,7 +77,7 @@ fn message_constructor_cast_chains_do_not_relax_the_declared_result_type() {
         r#"
 module app.main;
 flow invalid(raw: bytes) -> Option<Message<bytes>> {
-    return Message.new(raw).cast<i32>();
+    return Message::new(raw).cast<i32>();
 }
 flow main(args: Array<string>) -> i32 { return 0; }
 "#,
@@ -98,7 +98,7 @@ import std.json.{JsonValue, stringify};
 
 flow main(args: Array<string>) -> i32 {
     let original = "\\n";
-    let projected: Option<Message<JsonValue>> = Message.new(utf8_encode(original)).cast<JsonValue>();
+    let projected: Option<Message<JsonValue>> = Message::new(utf8_encode(original)).cast<JsonValue>();
     let value = match projected {
         Some(value) => value.body,
         None => { return 1; },

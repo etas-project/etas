@@ -47,16 +47,16 @@ rules = ["model=allow", "tool=allow", "console=allow"]
 module app.main;
 import std.io.println;
 effect Evidence { action read() -> string; }
-tool lookup() -> string ![Evidence.read] { return perform Evidence.read(); }
+tool lookup() -> string ![Evidence::read] { return perform Evidence::read(); }
 @tools([lookup])
-agent Reader(question: string) -> string ![Evidence.read] {
-    return perform infer(Prompt.new().user(Public(question)));
+agent Reader(question: string) -> string ![Evidence::read] {
+    return perform infer(Prompt::new().user(Public(question)));
 }
 public flow main(args: Array<string>) -> i32 ![Agentic, Error<IOError>] {
     let evidence: ![Evidence => [] for string] = handler {
-        Evidence.read() => { resume "local evidence"; }
+        Evidence::read() => { resume "local evidence"; }
     };
-    let answer = Reader.run("read evidence") with evidence;
+    let answer = Reader::run("read evidence") with evidence;
     println(answer);
     return 0;
 }

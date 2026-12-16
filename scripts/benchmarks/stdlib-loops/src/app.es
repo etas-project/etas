@@ -19,7 +19,7 @@ public flow main(args: Array<string>) -> i32 {
     }
     let count_ms = elapsed(count_start).as_millis().bits;
     let random_start = monotonic();
-    var rng = Rng.new(42);
+    var rng = Rng::new(42);
     var last: u64 = 0;
     n = 0;
     while n < 64 {
@@ -39,6 +39,6 @@ public flow main(args: Array<string>) -> i32 {
     std.io.println(std.text.from_u128(sha_ms));
     std.io.println(std.text.from_u128(total));
     std.io.println(std.text.from_u128(last.bits));
-    std.io.println(std.runtime.value.Data.Bytes(sha).tagged(1024).unwrap());
+    std.io.println(std.runtime.value.Data::Bytes(sha).tagged(1024).unwrap());
     return 0;
 }

@@ -16,7 +16,7 @@ import std.io.{println, IOError};
 agent Worker() -> unit { return; }
 flow main() -> bool ![Error<IOError>] {
     let result = handle { println("local"); 7 } with {
-        Console.stdout_write(_) => { resume; }
+        Console::stdout_write(_) => { resume; }
     };
     return result == 7;
 }
@@ -34,15 +34,15 @@ import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
 effect Other { action choose(value: UserId) -> UserId; }
-agent Worker(value: UserId) -> UserId ![Query.choose] {
-    return perform Query.choose(value);
+agent Worker(value: UserId) -> UserId ![Query::choose] {
+    return perform Query::choose(value);
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("action-owner");
     return handle { revised(id) == id } with {
-        Other.choose(_) => { finish false; },
-        Query.choose(value) => { resume value; },
+        Other::choose(_) => { finish false; },
+        Query::choose(value) => { resume value; },
     };
 }
 "#,
@@ -62,7 +62,7 @@ flow main() -> bool ![Error<CompileError>] {
     let report = check(^Worker);
     let revised = compile(^Checker);
     let selected = handle { revised() } with {
-        Code.check(_) => { resume report; }
+        Code::check(_) => { resume report; }
     };
     return selected.status == "accepted";
 }
@@ -78,13 +78,13 @@ fn suspended_program_frames_remain_charged_to_the_shared_call_depth_limit() {
 module app;
 import std.compiler.{compile, CompileError};
 effect Query { action next(value: i32) -> i32; }
-agent Worker(value: i32) -> i32 ![Query.next] {
-    return perform Query.next(value);
+agent Worker(value: i32) -> i32 ![Query::next] {
+    return perform Query::next(value);
 }
-flow main() -> i32 ![Error<CompileError>, Query.next] {
+flow main() -> i32 ![Error<CompileError>, Query::next] {
     let revised = compile(^Worker);
     return handle { revised(0) } with {
-        Query.next(value) => {
+        Query::next(value) => {
             let child = revised(value + 1);
             resume child;
         }
@@ -114,14 +114,14 @@ fn standard_default_payload_is_preserved_when_an_outer_handler_finishes() {
 module app;
 import std.compiler.{compile, CompileError};
 import std.io.{println, IOError};
-agent Worker() -> bool ![Console.stdout_write, Error<IOError>] {
+agent Worker() -> bool ![Console::stdout_write, Error<IOError>] {
     println("payload");
     return false;
 }
 flow main() -> bool ![Error<CompileError>, Error<IOError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Console.stdout_write(text) => { finish text == "payload\n"; }
+        Console::stdout_write(text) => { finish text == "payload\n"; }
     };
 }
 "#,
@@ -137,12 +137,12 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose<T>(value: T) -> T; }
-agent Worker(value: UserId) -> UserId ![Query.choose<UserId>] {
-    return perform Query.choose<UserId>(value);
+agent Worker(value: UserId) -> UserId ![Query::choose<UserId>] {
+    return perform Query::choose<UserId>(value);
 }
-flow handle_query<T>(callback: () -> T ![Query.choose<T>]) -> T {
+flow handle_query<T>(callback: () -> T ![Query::choose<T>]) -> T {
     return handle { callback() } with {
-        Query.choose<T>(value) => { resume value; }
+        Query::choose<T>(value) => { resume value; }
     };
 }
 flow main() -> bool ![Error<CompileError>] {
@@ -163,10 +163,10 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-agent Worker(value: UserId) -> UserId ![Query.choose] {
-    return perform Query.choose(value);
+agent Worker(value: UserId) -> UserId ![Query::choose] {
+    return perform Query::choose(value);
 }
-agent Forwarder(worker: Worker, value: UserId) -> UserId ![Query.choose] {
+agent Forwarder(worker: Worker, value: UserId) -> UserId ![Query::choose] {
     return worker(value);
 }
 flow main() -> bool ![Error<CompileError>] {
@@ -174,7 +174,7 @@ flow main() -> bool ![Error<CompileError>] {
     let forwarder = compile(^Forwarder);
     let id = UserId("two-agents");
     let selected = handle { forwarder(revised, id) } with {
-        Query.choose(value) => { resume value; }
+        Query::choose(value) => { resume value; }
     };
     return selected == id;
 }
@@ -190,11 +190,11 @@ fn console_default_action_can_be_handled_by_the_calling_program_without_a_host()
 module app;
 import std.compiler.{compile, CompileError};
 import std.io.{println, IOError};
-agent Worker() -> unit ![Console.stdout_write, Error<IOError>] { println("handled outside"); }
+agent Worker() -> unit ![Console::stdout_write, Error<IOError>] { println("handled outside"); }
 flow main() -> bool ![Error<CompileError>, Error<IOError>] {
     let revised = compile(^Worker);
     return handle { revised(); true } with {
-        Console.stdout_write(_) => { resume; }
+        Console::stdout_write(_) => { resume; }
     };
 }
 "#,
@@ -210,8 +210,8 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-agent Worker(value: UserId) -> UserId ![Query.choose] {
-    let selected = perform Query.choose(value);
+agent Worker(value: UserId) -> UserId ![Query::choose] {
+    let selected = perform Query::choose(value);
     return selected;
 }
 
@@ -219,7 +219,7 @@ flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("native-result");
     let selected = handle { revised(id) } with {
-        Query.choose(value) => { resume value; }
+        Query::choose(value) => { resume value; }
     };
     return selected == id;
 }
@@ -237,16 +237,16 @@ fn finish_discards_the_suspended_revision_suffix() {
 module app;
 import std.compiler.{compile, CompileError};
 effect Query { action choose() -> i32; action suffix() -> unit; }
-agent Worker() -> i32 ![Query.choose, Query.suffix] {
-    let result = perform Query.choose();
-    perform Query.suffix();
+agent Worker() -> i32 ![Query::choose, Query::suffix] {
+    let result = perform Query::choose();
+    perform Query::suffix();
     return result;
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Query.choose() => { finish 7; },
-        Query.suffix() => { finish 99; },
+        Query::choose() => { finish 7; },
+        Query::suffix() => { finish 99; },
     };
 }
 "#,
@@ -261,15 +261,15 @@ fn repeated_actions_resume_the_same_native_frame_and_caller_continuation() {
 module app;
 import std.compiler.{compile, CompileError};
 effect Query { action next(value: i32) -> i32; }
-agent Worker() -> i32 ![Query.next] {
-    let first = perform Query.next(0);
-    let second = perform Query.next(first);
+agent Worker() -> i32 ![Query::next] {
+    let first = perform Query::next(0);
+    let second = perform Query::next(first);
     return first * 10 + second;
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     let result = handle { revised() } with {
-        Query.next(value) => { resume value + 1; }
+        Query::next(value) => { resume value + 1; }
     };
     return result + 100;
 }
@@ -286,14 +286,14 @@ module app;
 import std.compiler.{compile, CompileError};
 effect Query { action next(value: i32) -> i32; }
 agent Worker() -> i32 {
-    return handle { perform Query.next(1) } with {
-        Query.next(value) => { resume value + 1; }
+    return handle { perform Query::next(1) } with {
+        Query::next(value) => { resume value + 1; }
     };
 }
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Query.next(_) => { finish 99; }
+        Query::next(_) => { finish 99; }
     };
 }
 "#,
@@ -309,10 +309,10 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-flow source(value: UserId) -> UserId ![Query.choose] {
-    return perform Query.choose(value);
+flow source(value: UserId) -> UserId ![Query::choose] {
+    return perform Query::choose(value);
 }
-agent Worker(callback: (UserId) -> UserId ![Query.choose], value: UserId) -> UserId ![Query.choose] {
+agent Worker(callback: (UserId) -> UserId ![Query::choose], value: UserId) -> UserId ![Query::choose] {
     let selected = callback(value);
     return selected;
 }
@@ -320,7 +320,7 @@ flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("roundtrip");
     let selected = handle { revised(source, id) } with {
-        Query.choose(value) => { resume value; }
+        Query::choose(value) => { resume value; }
     };
     return selected == id;
 }
@@ -337,12 +337,12 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose(value: UserId) -> UserId; }
-flow source(value: UserId) -> UserId ![Query.choose] {
-    return perform Query.choose(value);
+flow source(value: UserId) -> UserId ![Query::choose] {
+    return perform Query::choose(value);
 }
-agent Worker(callback: (UserId) -> UserId ![Query.choose], value: UserId) -> UserId {
+agent Worker(callback: (UserId) -> UserId ![Query::choose], value: UserId) -> UserId {
     return handle { callback(value) } with {
-        Query.choose(selected) => { resume selected; }
+        Query::choose(selected) => { resume selected; }
     };
 }
 flow main() -> bool ![Error<CompileError>] {
@@ -363,14 +363,14 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 effect Query { action choose<T>(value: T) -> T; }
-agent Worker(value: UserId) -> UserId ![Query.choose<UserId>] {
-    return perform Query.choose<UserId>(value);
+agent Worker(value: UserId) -> UserId ![Query::choose<UserId>] {
+    return perform Query::choose<UserId>(value);
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("generic-selector");
     let selected = handle { revised(id) } with {
-        Query.choose<UserId>(value) => { resume value; }
+        Query::choose<UserId>(value) => { resume value; }
     };
     return selected == id;
 }

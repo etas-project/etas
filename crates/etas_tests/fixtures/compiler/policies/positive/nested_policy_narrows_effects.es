@@ -124,7 +124,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-flow effects_positive_parameterized_workspace_effects_exercise_29(seed: i32) -> i32 ![Workspace.read, Workspace.write] {
+flow effects_positive_parameterized_workspace_effects_exercise_29(seed: i32) -> i32 ![Workspace::read, Workspace::write] {
     var total = effects_positive_parameterized_workspace_effects_prepare_29(seed);
     total = total + effects_positive_parameterized_workspace_effects_route_29(seed + 1);
     if total < 0 {
@@ -132,8 +132,8 @@ flow effects_positive_parameterized_workspace_effects_exercise_29(seed: i32) -> 
     }
     let effects_positive_parameterized_workspace_effects_adjust_29: i32 -> i32 = (value: i32) => value + 29;
     total = effects_positive_parameterized_workspace_effects_adjust_29(total);
-    let template = perform Workspace.read("templates/**", "templates/report.md");
-    perform Workspace.write("reports/**", "reports/out.md", "body");
+    let template = perform Workspace::read("templates/**", "templates/report.md");
+    perform Workspace::write("reports/**", "reports/out.md", "body");
     total = total + template;
     total = total + effects_positive_parameterized_workspace_effects_score_29(2);
     total = total + effects_positive_parameterized_workspace_effects_finish_29(1);

@@ -6,11 +6,11 @@ effect Choice {
 
 flow main(args: Array<string>) -> i32 ![] {
     let first = handler {
-        Choice.choose(left, right) => left;
+        Choice::choose(left, right) => left;
     };
-    let selected = perform Choice.choose(20, 22) with first;
-    return perform Choice.choose(selected, 22) with {
-        Choice.choose(left, right) => {
+    let selected = perform Choice::choose(20, 22) with first;
+    return perform Choice::choose(selected, 22) with {
+        Choice::choose(left, right) => {
             if left == 0 { finish 0; }
             left + right
         }

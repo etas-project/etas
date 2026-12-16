@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_060;
 
 import std.io.{println};
 
-flow command_sandbox_errors_parity_needle_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_parity_needle_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var needle_total = command_sandbox_errors_parity_needle_prepare(seed);
     needle_total = needle_total + command_sandbox_errors_parity_needle_route(seed + 2);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_parity_needle_finish(seed: i32) -> i32 ![]
     return zone_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var needle_seed = 10;
     if args.len() > 0 {

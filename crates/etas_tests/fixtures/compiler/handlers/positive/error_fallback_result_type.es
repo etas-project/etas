@@ -1,7 +1,7 @@
 module tests.compiler.handlers.positive.error_fallback_result_type;
 
 let IndexFallback: ![Error<IndexError> => [] for string] = handler {
-    Error<IndexError>.raise(err) => {
+    Error<IndexError>::raise(err) => {
         finish "fallback";
     }
 };

@@ -630,20 +630,20 @@ module library.api;
 import std.io.{println, eprintln};
 public effect Choice { action decide() -> bool; }
 public flow relay(f: () -> unit ![]) -> unit ![] {
-    handle { f(); } with { Console.stdout_write(_) => { resume; } };
+    handle { f(); } with { Console::stdout_write(_) => { resume; } };
     return;
 }
 
-public flow choose(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { resume true; } };
+public flow choose(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { resume true; } };
     return;
 }
 public flow stop(f: () -> unit ![]) -> unit ![] {
-    handle { f(); } with { Console.stdout_write(_) => { finish (); } };
+    handle { f(); } with { Console::stdout_write(_) => { finish (); } };
     return;
 }
-public flow logged(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("handled")?; eprintln("after")?; resume true; } };
+public flow logged(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("handled")?; eprintln("after")?; resume true; } };
     return;
 }
 public flow lookup() -> i32 { return 7; }
@@ -800,8 +800,8 @@ flow main() -> unit ![] { relay(write); return; }
 #[test]
 fn callback_default_actions_remain_possible_for_partial_or_mixed_external_scopes() {
     for body in [
-        r#"handle { f(); } with { Console.stdout_write("other") => { resume; } };"#,
-        r#"handle { f(); } with { Console.stdout_write(_) => { resume; } }; f();"#,
+        r#"handle { f(); } with { Console::stdout_write("other") => { resume; } };"#,
+        r#"handle { f(); } with { Console::stdout_write(_) => { resume; } }; f();"#,
     ] {
         let workspace = workspace_with_source(&format!(
             "module library.api; public flow relay(f: () -> unit ![]) -> unit ![] {{ {body} return; }} public flow lookup() -> i32 {{ return 7; }}"

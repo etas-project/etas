@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_043;
 
 import std.io.{println};
 
-flow approval_errors_yearling_vector_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_yearling_vector_entry(seed: i32) -> i32 ![Approval::request]
 {
     var vector_total = approval_errors_yearling_vector_prepare(seed);
     vector_total = vector_total + approval_errors_yearling_vector_route(seed + 3);
@@ -108,7 +108,7 @@ flow approval_errors_yearling_vector_finish(seed: i32) -> i32 ![]
     return echo_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var vector_seed = 4;
     if args.len() > 0 {

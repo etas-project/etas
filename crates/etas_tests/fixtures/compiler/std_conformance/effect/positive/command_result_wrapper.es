@@ -6,7 +6,7 @@ module tests.compiler.std_conformance.effect.command_result_wrapper;
 
 import std.host.command.{Command, CommandResult, run};
 
-flow run_checked(command: Command) -> CommandResult ![Command.run<DefaultCommandSandbox>] {
+flow run_checked(command: Command) -> CommandResult ![Command::run<DefaultCommandSandbox>] {
     return run(command, DefaultCommandSandbox);
 }
 

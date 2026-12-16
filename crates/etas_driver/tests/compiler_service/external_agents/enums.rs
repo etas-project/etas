@@ -27,22 +27,22 @@ fn metadata_only_recursive_enums_and_constructor_aliases_preserve_layouts() {
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import first.library.api.{Box as B, Value, Tree, Directory, Entry, Strong, Scoped};
-flow box_value<T ~ Strong>(value: T) -> B<T> { return B.Named { value }; }
+flow box_value<T ~ Strong>(value: T) -> B<T> { return B::Named { value }; }
 flow main() -> bool {
     let boxed: B<Value> = box_value(Value(42));
-    let tree: Tree<i32> = Tree.Branch<i32> { children = [Tree.Leaf(7)] };
-    let directory: Directory = Directory.Entries([Entry.Parent(None)]);
+    let tree: Tree<i32> = Tree::Branch<i32> { children = [Tree::Leaf(7)] };
+    let directory: Directory = Directory.Entries([Entry::Parent(None)]);
     let value = Value(8);
-    let positional: B<Value> = B.Positional(value);
-    let scoped: Scoped<Value> = Scoped.Entry { value = Value(5) };
-    if !match scoped { Scoped.Entry { value } => value == Value(5) } { return false; }
-    if !match boxed { B.Named { value } => value == Value(42), _ => false } { return false; }
-    if !match positional { B.Positional(item) => item == value, _ => false } { return false; }
+    let positional: B<Value> = B::Positional(value);
+    let scoped: Scoped<Value> = Scoped::Entry { value = Value(5) };
+    if !match scoped { Scoped::Entry { value } => value == Value(5) } { return false; }
+    if !match boxed { B::Named { value } => value == Value(42), _ => false } { return false; }
+    if !match positional { B::Positional(item) => item == value, _ => false } { return false; }
     if !match directory { Directory.Entries(entries) => entries.len() == 1 } { return false; }
     return match tree {
-        Tree.Leaf(_) => false,
-        Tree.Branch { children } => match children.get(0) {
-            Some(Tree.Leaf(n)) => n == 7,
+        Tree::Leaf(_) => false,
+        Tree::Branch { children } => match children.get(0) {
+            Some(Tree::Leaf(n)) => n == 7,
             _ => false,
         },
     };
@@ -75,43 +75,43 @@ fn metadata_only_enum_constructors_enforce_bounds_fields_payloads_and_coverage()
     let workspace = origin_metadata::workspace_with_source(LIBRARY);
     for (body, expected) in [
         (
-            "let value: Box<i32> = Box.Empty;",
+            "let value: Box<i32> = Box::Empty;",
             "does not satisfy spec bound",
         ),
         (
-            "let value: Box<i32> = Box.Named { value = 42 };",
+            "let value: Box<i32> = Box::Named { value = 42 };",
             "does not satisfy spec bound",
         ),
         (
-            "let value: Box<i32> = Box.Positional(42);",
+            "let value: Box<i32> = Box::Positional(42);",
             "does not satisfy spec bound",
         ),
         (
-            "let value: Box<Value> = Box.Named { wrong = Value(1) };",
+            "let value: Box<Value> = Box::Named { wrong = Value(1) };",
             "unknown variant field",
         ),
         (
-            "let value: Box<Value> = Box.Named {};",
+            "let value: Box<Value> = Box::Named {};",
             "missing variant field",
         ),
         (
-            "let value: Box<Value> = Box.Named { value = Value(1), value = Value(2) };",
+            "let value: Box<Value> = Box::Named { value = Value(1), value = Value(2) };",
             "duplicate variant field",
         ),
         (
-            "let value: Box<Value> = Box.Named(Value(1));",
+            "let value: Box<Value> = Box::Named(Value(1));",
             "requires brace construction",
         ),
         (
-            "let value: Box<Value> = Box.Positional { value = Value(1) };",
+            "let value: Box<Value> = Box::Positional { value = Value(1) };",
             "cannot use named-field construction",
         ),
         (
-            "let value: Tree<i32> = Tree.Leaf(\"wrong\");",
+            "let value: Tree<i32> = Tree::Leaf(\"wrong\");",
             "does not match",
         ),
         (
-            "let value: Tree<bool> = Tree.Leaf(true); match value { Tree.Leaf(true) => (), Tree.Branch { children: _ } => () };",
+            "let value: Tree<bool> = Tree::Leaf(true); match value { Tree::Leaf(true) => (), Tree::Branch { children: _ } => () };",
             "does not cover all values",
         ),
     ] {
@@ -244,18 +244,18 @@ module app.main;
 import first.library.api.Tree;
 import std.compiler.{compile, parse_body, CompileError};
 agent Worker(value: Tree<i32>) -> Tree<i32> ![] { return value; }
-flow wrap(value: Tree<i32>) -> Tree<i32> { return Tree.Branch<i32> { children = [value] }; }
+flow wrap(value: Tree<i32>) -> Tree<i32> { return Tree::Branch<i32> { children = [value] }; }
 flow main() -> bool ![Error<CompileError>] {
     let body = match parse_body("return wrap(value);") {
         Ok(body) => body,
         Err(_) => { return false; },
     };
     let next = compile((^Worker).with_body(body));
-    let value = next(Tree.Leaf(7));
+    let value = next(Tree::Leaf(7));
     return match value {
-        Tree.Leaf(_) => false,
-        Tree.Branch { children } => match children.get(0) {
-            Some(Tree.Leaf(n)) => n == 7,
+        Tree::Leaf(_) => false,
+        Tree::Branch { children } => match children.get(0) {
+            Some(Tree::Leaf(n)) => n == 7,
             _ => false,
         },
     };
@@ -283,10 +283,10 @@ fn metadata_only_enum_checkpoint_preserves_pending_constructor_identity() {
 module app.main;
 import first.library.api.Tree;
 import std.runtime.checkpoint;
-flow pause() -> Array<Tree<i32>> { checkpoint("enum-field"); return [Tree.Leaf(7)]; }
+flow pause() -> Array<Tree<i32>> { checkpoint("enum-field"); return [Tree::Leaf(7)]; }
 flow main() -> bool {
-    let value: Tree<i32> = Tree.Branch<i32> { children = pause() };
-    return match value { Tree.Leaf(_) => false, Tree.Branch { children } => children.len() == 1 };
+    let value: Tree<i32> = Tree::Branch<i32> { children = pause() };
+    return match value { Tree::Leaf(_) => false, Tree::Branch { children } => children.len() == 1 };
 }
 "#
     .into();

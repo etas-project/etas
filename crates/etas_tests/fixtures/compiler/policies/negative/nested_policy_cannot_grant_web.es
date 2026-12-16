@@ -125,13 +125,13 @@ let ProjectMemory =
 
 spec FixturePolicy: trace = -Web;
 
-spec InnerPolicy: trace = +Web.search;
+spec InnerPolicy: trace = +Web::search;
 
 flow policies_negative_nested_policy_cannot_grant_web_inner_grant_40(seed: i32) -> i32
     ~ InnerPolicy
 {
     var local = seed + 40;
-    local = local + perform Web.search("inner grant");
+    local = local + perform Web::search("inner grant");
     if local > 100 {
         local = local - 10;
     } else {

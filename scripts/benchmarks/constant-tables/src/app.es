@@ -17,7 +17,7 @@ public flow main(args: Array<string>) -> i32 {
     }
     let repeat_ms = elapsed(repeat_start).as_millis().bits;
 
-    let bits = BitSet.new(256).complement();
+    let bits = BitSet::new(256).complement();
     var total: usize = 0;
     n = 0;
     let count_start = monotonic();

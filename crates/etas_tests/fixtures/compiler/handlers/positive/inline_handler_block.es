@@ -4,9 +4,9 @@ effect Gate {
     action request(message: string) -> bool;
 }
 
-flow ask_once() -> bool ![Gate.request]
+flow ask_once() -> bool ![Gate::request]
 {
-    return perform Gate.request("ship");
+    return perform Gate::request("ship");
 }
 
 flow main(args: Array<string>) -> i32 ![]
@@ -14,7 +14,7 @@ flow main(args: Array<string>) -> i32 ![]
     let accepted = handle {
         ask_once()
     } with {
-        Gate.request(req) => {
+        Gate::request(req) => {
             resume true;
         }
     };

@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_048;
 
 import std.io.{println};
 
-flow approval_errors_dune_beacon_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_dune_beacon_entry(seed: i32) -> i32 ![Approval::request]
 {
     var beacon_total = approval_errors_dune_beacon_prepare(seed);
     beacon_total = beacon_total + approval_errors_dune_beacon_route(seed + 8);
@@ -108,7 +108,7 @@ flow approval_errors_dune_beacon_finish(seed: i32) -> i32 ![]
     return nebula_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var beacon_seed = 9;
     if args.len() > 0 {

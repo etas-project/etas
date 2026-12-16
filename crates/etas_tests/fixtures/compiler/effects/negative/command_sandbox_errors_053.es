@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_053;
 
 import std.io.{println};
 
-flow command_sandbox_errors_iron_garden_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_iron_garden_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var garden_total = command_sandbox_errors_iron_garden_prepare(seed);
     garden_total = garden_total + command_sandbox_errors_iron_garden_route(seed + 4);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_iron_garden_finish(seed: i32) -> i32 ![]
     return zircon_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var garden_seed = 3;
     if args.len() > 0 {

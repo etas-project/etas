@@ -136,9 +136,9 @@ fn metadata_preserves_composite_type_and_effect_row_captures() {
 private flow wrap<T, effect E>(callback: (T) -> T ![E]) -> ((T) -> T ![E]) ![] {
     return (value: T) => { return callback(value); };
 }
-public flow make<U, effect F>(callback: (Array<U>) -> Array<U> ![Console.stdout_write, F])
-    -> ((Array<U>) -> Array<U> ![Console.stdout_write, F]) ![] {
-    return wrap<Array<U>, ![Console.stdout_write, F]>(callback);
+public flow make<U, effect F>(callback: (Array<U>) -> Array<U> ![Console::stdout_write, F])
+    -> ((Array<U>) -> Array<U> ![Console::stdout_write, F]) ![] {
+    return wrap<Array<U>, ![Console::stdout_write, F]>(callback);
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -186,8 +186,8 @@ public flow lookup() -> i32 { return 7; }
     let mut loaded = origin_metadata::consumer(&workspace, "first");
     loaded.loaded.input.sources[0].text = r#"module app.main;
 import first.library.api.make;
-flow echo(value: Array<i32>) -> Array<i32> ![Console.stdout_write] { perform Console.stdout_write("typed capture"); return value; }
-flow main() -> Array<i32> ![Console.stdout_write] {
+flow echo(value: Array<i32>) -> Array<i32> ![Console::stdout_write] { perform Console::stdout_write("typed capture"); return value; }
+flow main() -> Array<i32> ![Console::stdout_write] {
     let callback = make<i32, ![]>(echo);
     return callback([1, 2]);
 }

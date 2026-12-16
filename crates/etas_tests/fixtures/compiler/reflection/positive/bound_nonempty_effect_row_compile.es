@@ -4,7 +4,7 @@ import std.compiler.{check, compile, parse_body, CompileError};
 flow Worker<T, effect E>(value: T) -> T ![E] { return value; }
 
 flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
-    let original: (bool) -> bool ![Console.stdout_write] = Worker;
+    let original: (bool) -> bool ![Console::stdout_write] = Worker;
     let changed_effects = match parse_body("perform Console.stdout_write(\"extra\"); return value;") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },

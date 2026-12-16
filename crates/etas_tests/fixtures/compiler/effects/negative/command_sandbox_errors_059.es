@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_059;
 
 import std.io.{println};
 
-flow command_sandbox_errors_oasis_meadow_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_oasis_meadow_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var meadow_total = command_sandbox_errors_oasis_meadow_prepare(seed);
     meadow_total = meadow_total + command_sandbox_errors_oasis_meadow_route(seed + 1);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_oasis_meadow_finish(seed: i32) -> i32 ![]
     return radius_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var meadow_seed = 9;
     if args.len() > 0 {

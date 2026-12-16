@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_044;
 
 import std.io.{println};
 
-flow approval_errors_zircon_wander_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_zircon_wander_entry(seed: i32) -> i32 ![Approval::request]
 {
     var wander_total = approval_errors_zircon_wander_prepare(seed);
     wander_total = wander_total + approval_errors_zircon_wander_route(seed + 4);
@@ -108,7 +108,7 @@ flow approval_errors_zircon_wander_finish(seed: i32) -> i32 ![]
     return lima_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var wander_seed = 5;
     if args.len() > 0 {

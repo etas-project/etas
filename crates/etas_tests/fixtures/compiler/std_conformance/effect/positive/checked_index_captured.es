@@ -12,7 +12,7 @@ flow fallback(xs: Array<i32>, index: i32) -> i32 {
     return handle {
         xs[index]
     } with {
-        Error<IndexError>.raise(err) => {
+        Error<IndexError>::raise(err) => {
             finish 0;
         }
     };

@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_044;
 
-flow approval_summit_summit_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_summit_summit_entry(seed: i32) -> i32 ![Approval::request]
 {
     var summit_total = approval_summit_summit_prepare(seed);
     summit_total = summit_total + approval_summit_summit_route(seed + 9);
@@ -106,7 +106,7 @@ flow approval_summit_summit_finish(seed: i32) -> i32 ![]
     return matrix_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var summit_seed = 1;
     if args.len() > 0 {

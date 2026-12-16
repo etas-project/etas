@@ -12,9 +12,9 @@ flow make<A>(definition: AgentDef<A>) -> () -> A ![Error<CompileError>] {
 }
 
 agent Worker() -> i32 ![Error<CompileError>] {
-    let first = handle { build(^Leaf) } with { Code.compile(_) => { resume Leaf; } };
+    let first = handle { build(^Leaf) } with { Code::compile(_) => { resume Leaf; } };
     let request = make(^Leaf);
-    let second = handle { request() } with { Code.compile(_) => { resume Leaf; } };
+    let second = handle { request() } with { Code::compile(_) => { resume Leaf; } };
     if first() == 7 && second() == 7 { return 0; }
     return 1;
 }

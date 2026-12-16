@@ -124,7 +124,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-flow effects_positive_direct_action_row_exercise_18(seed: i32) -> i32 ![Web.search] {
+flow effects_positive_direct_action_row_exercise_18(seed: i32) -> i32 ![Web::search] {
     var total = effects_positive_direct_action_row_prepare_18(seed);
     total = total + effects_positive_direct_action_row_route_18(seed + 1);
     if total < 0 {
@@ -132,7 +132,7 @@ flow effects_positive_direct_action_row_exercise_18(seed: i32) -> i32 ![Web.sear
     }
     let effects_positive_direct_action_row_adjust_18: i32 -> i32 = (value: i32) => value + 18;
     total = effects_positive_direct_action_row_adjust_18(total);
-    let remote = perform Web.search("effect direct");
+    let remote = perform Web::search("effect direct");
     total = total + remote;
     total = total + effects_positive_direct_action_row_score_18(2);
     total = total + effects_positive_direct_action_row_finish_18(1);

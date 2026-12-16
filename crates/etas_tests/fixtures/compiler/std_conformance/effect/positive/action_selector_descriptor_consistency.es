@@ -34,20 +34,20 @@ effect Email {
     action send<A ~ DeliverableAddress>(draft: EmailDraft) -> unit;
 }
 
-flow read_workspace(path: WorkspacePath) -> bytes ![Workspace.read<ReportsRoot>]
+flow read_workspace(path: WorkspacePath) -> bytes ![Workspace::read<ReportsRoot>]
 {
-    return perform Workspace.read<ReportsRoot>(path);
+    return perform Workspace::read<ReportsRoot>(path);
 }
 
-flow open_docs(url: BrowserUrl) -> unit ![Browser.navigate<DocsDomain>]
+flow open_docs(url: BrowserUrl) -> unit ![Browser::navigate<DocsDomain>]
 {
-    perform Browser.navigate<DocsDomain>(url);
+    perform Browser::navigate<DocsDomain>(url);
     return;
 }
 
-flow send_work(draft: EmailDraft) -> unit ![Email.send<WorkAccount>]
+flow send_work(draft: EmailDraft) -> unit ![Email::send<WorkAccount>]
 {
-    perform Email.send<WorkAccount>(draft);
+    perform Email::send<WorkAccount>(draft);
     return;
 }
 

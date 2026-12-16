@@ -6,47 +6,47 @@
 module tests.compiler.std_conformance.effect.standard_errors_missing_effects;
 
 flow missing_validation() -> never {
-    Error<ValidationError>.raise(ValidationError.InvalidValue);
+    Error<ValidationError>::raise(ValidationError::InvalidValue);
 }
 
 flow missing_tool_timeout() -> never {
-    Error<ToolTimeout>.raise(ToolTimeout.Expired);
+    Error<ToolTimeout>::raise(ToolTimeout::Expired);
 }
 
 flow missing_tool_denied() -> never {
-    Error<ToolDenied>.raise(ToolDenied.NotAllowed);
+    Error<ToolDenied>::raise(ToolDenied::NotAllowed);
 }
 
 flow missing_policy_denied() -> never {
-    Error<PolicyDenied>.raise(PolicyDenied.Blocked);
+    Error<PolicyDenied>::raise(PolicyDenied::Blocked);
 }
 
 flow missing_effect_boundary() -> never {
-    Error<EffectBoundaryViolation>.raise(EffectBoundaryViolation.OutsideBoundary);
+    Error<EffectBoundaryViolation>::raise(EffectBoundaryViolation::OutsideBoundary);
 }
 
 flow missing_sandbox() -> never {
-    Error<SandboxViolation>.raise(SandboxViolation.EscapeAttempt);
+    Error<SandboxViolation>::raise(SandboxViolation::EscapeAttempt);
 }
 
 flow missing_prompt_risk() -> never {
-    Error<PromptInjectionRisk>.raise(PromptInjectionRisk.UntrustedControlText);
+    Error<PromptInjectionRisk>::raise(PromptInjectionRisk::UntrustedControlText);
 }
 
 flow missing_citation() -> never {
-    Error<MissingCitation>.raise(MissingCitation.Required);
+    Error<MissingCitation>::raise(MissingCitation::Required);
 }
 
 flow missing_protocol() -> never {
-    Error<ProtocolViolation>.raise(ProtocolViolation.UnexpectedMessage);
+    Error<ProtocolViolation>::raise(ProtocolViolation::UnexpectedMessage);
 }
 
 flow missing_human_rejected() -> never {
-    Error<HumanRejected>.raise(HumanRejected.Denied);
+    Error<HumanRejected>::raise(HumanRejected::Denied);
 }
 
 flow missing_index() -> never {
-    Error<IndexError>.raise(IndexError.OutOfBounds);
+    Error<IndexError>::raise(IndexError::OutOfBounds);
 }
 
 flow main(args: Array<string>) -> i32 {

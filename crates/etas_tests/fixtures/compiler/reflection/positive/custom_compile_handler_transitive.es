@@ -16,7 +16,7 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let candidate = handle {
         apply(request)
     } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
     if candidate() == 7 { return 0; }
     return 1;

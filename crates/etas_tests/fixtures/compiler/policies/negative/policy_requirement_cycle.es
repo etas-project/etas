@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = (Approval.request >> Audit.write) & (Audit.write >> Approval.request);
+spec FixturePolicy: trace = (Approval::request >> Audit::write) & (Audit::write >> Approval::request);
 
 flow policies_negative_policy_requirement_cycle_exercise_41(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,8 +135,8 @@ flow policies_negative_policy_requirement_cycle_exercise_41(seed: i32) -> i32
     }
     let policies_negative_policy_requirement_cycle_adjust_41: i32 -> i32 = (value: i32) => value + 41;
     total = policies_negative_policy_requirement_cycle_adjust_41(total);
-    perform Approval.request("cycle");
-    perform Audit.write("cycle");
+    perform Approval::request("cycle");
+    perform Audit::write("cycle");
     total = total + 7;
     total = total + policies_negative_policy_requirement_cycle_score_41(2);
     total = total + policies_negative_policy_requirement_cycle_finish_41(1);

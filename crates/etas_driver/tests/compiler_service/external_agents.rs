@@ -222,17 +222,17 @@ public flow lookup() -> i32 { return 7; }
 module app.main;
 import first.library.api.{Remote, Response};
 flow main() -> bool {
-    let response: Response = Response.Failure { message = "unavailable", code = 503 };
-    let success: Response = Response.Success("ok");
-    let empty: Response = Response.Empty;
-    if !match success { Response.Success(text) => text == "ok", _ => false } { return false; }
-    if !match empty { Response.Empty => true, _ => false } { return false; }
+    let response: Response = Response::Failure { message = "unavailable", code = 503 };
+    let success: Response = Response::Success("ok");
+    let empty: Response = Response::Empty;
+    if !match success { Response::Success(text) => text == "ok", _ => false } { return false; }
+    if !match empty { Response::Empty => true, _ => false } { return false; }
     let definition = ^Remote;
     if definition.signature == None || definition.body != None { return false; }
     return match response {
-        Response.Empty => false,
-        Response.Success(_) => false,
-        Response.Failure { code, message } => code == 503 && message == "unavailable",
+        Response::Empty => false,
+        Response::Success(_) => false,
+        Response::Failure { code, message } => code == 503 && message == "unavailable",
     };
 }
 "#

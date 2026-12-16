@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_055;
 
 import std.io.{println};
 
-flow command_sandbox_errors_kingdom_iron_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_kingdom_iron_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var iron_total = command_sandbox_errors_kingdom_iron_prepare(seed);
     iron_total = iron_total + command_sandbox_errors_kingdom_iron_route(seed + 6);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_kingdom_iron_finish(seed: i32) -> i32 ![]
     return needle_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var iron_seed = 5;
     if args.len() > 0 {

@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_056;
 
 import std.io.{println};
 
-flow command_sandbox_errors_lantern_jigsaw_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_lantern_jigsaw_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var jigsaw_total = command_sandbox_errors_lantern_jigsaw_prepare(seed);
     jigsaw_total = jigsaw_total + command_sandbox_errors_lantern_jigsaw_route(seed + 7);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_lantern_jigsaw_finish(seed: i32) -> i32 ![]
     return uplink_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var jigsaw_seed = 6;
     if args.len() > 0 {

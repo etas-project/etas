@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_064;
 
 import std.io.{println};
 
-flow memory_errors_temple_rocket_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_temple_rocket_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var rocket_total = memory_errors_temple_rocket_prepare(seed);
     rocket_total = rocket_total + memory_errors_temple_rocket_route(seed + 6);
@@ -108,7 +108,7 @@ flow memory_errors_temple_rocket_finish(seed: i32) -> i32 ![]
     return boreal_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var rocket_seed = 3;
     if args.len() > 0 {

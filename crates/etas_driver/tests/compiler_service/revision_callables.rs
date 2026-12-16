@@ -51,13 +51,13 @@ import std.compiler.{compile, CompileError};
 type UserId = string;
 agent Worker() -> i32 ![] { return 1; }
 impl agent Worker {
-    flow fail<T, effect E>(value: T) -> T ![Error<T>, E] { perform Error<T>.raise(value); }
+    flow fail<T, effect E>(value: T) -> T ![Error<T>, E] { perform Error<T>::raise(value); }
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("typed generic error");
     return handle { revised.fail<UserId, ![]>(id); false } with {
-        Error<UserId>.raise(error) => { finish error == id; }
+        Error<UserId>::raise(error) => { finish error == id; }
     };
 }
 "#,
@@ -248,8 +248,8 @@ module app;
 import std.compiler.{compile, CompileError};
 agent Worker() -> i32 ![] { return 1; }
 impl agent Worker { flow factory<effect E>() -> (() -> unit ![E]) ![] { return () => { return; }; } }
-flow outer<effect E>(worker: Worker) -> (() -> unit ![Console.stdout_write, E]) ![] {
-    return worker.factory<![Console.stdout_write, E]>();
+flow outer<effect E>(worker: Worker) -> (() -> unit ![Console::stdout_write, E]) ![] {
+    return worker.factory<![Console::stdout_write, E]>();
 }
 flow main() -> bool ![Error<CompileError>] {
     let callback = outer<![]>(compile(^Worker));
@@ -298,9 +298,9 @@ flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("nonempty implicit row");
     return handle {
-        revised.apply((value: UserId) => perform Echo.send(value), id) == id
+        revised.apply((value: UserId) => perform Echo::send(value), id) == id
     } with {
-        Echo.send(value) => { resume value; }
+        Echo::send(value) => { resume value; }
     };
 }
 "#,
@@ -412,7 +412,7 @@ fn revision_generic_callable_keeps_its_instantiated_error_selector() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>::raise(value); }
 agent Worker(callback: (UserId) -> unit ![Error<UserId>], value: UserId) -> unit ![Error<UserId>] {
     callback(value);
 }
@@ -420,7 +420,7 @@ flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("typed-error");
     return handle { revised(fail, id); false } with {
-        Error<UserId>.raise(error) => { finish error == id; }
+        Error<UserId>::raise(error) => { finish error == id; }
     };
 }
 "#,
@@ -434,17 +434,17 @@ fn revision_catches_callback_error_before_the_source_handler() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>::raise(value); }
 agent Worker(callback: (UserId) -> unit ![Error<UserId>], value: UserId) -> bool {
     return handle { callback(value); false } with {
-        Error<UserId>.raise(error) => { finish error == value; }
+        Error<UserId>::raise(error) => { finish error == value; }
     };
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let id = UserId("inner-handler");
     return handle { revised(fail, id) } with {
-        Error<UserId>.raise(_) => { finish false; }
+        Error<UserId>::raise(_) => { finish false; }
     };
 }
 "#,
@@ -458,7 +458,7 @@ fn revision_error_is_captured_by_the_callers_try_boundary() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>::raise(value); }
 agent Worker(callback: (UserId) -> unit ![Error<UserId>], value: UserId) -> unit ![Error<UserId>] {
     callback(value);
 }
@@ -480,15 +480,15 @@ module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
 type OtherId = string;
-agent Inner(value: UserId) -> unit ![Error<UserId>] { perform Error<UserId>.raise(value); }
+agent Inner(value: UserId) -> unit ![Error<UserId>] { perform Error<UserId>::raise(value); }
 agent Worker(inner: Inner, value: UserId) -> unit ![Error<UserId>] { inner(value); }
 flow main() -> bool ![Error<CompileError>] {
     let first = compile(^Inner);
     let second = compile(^Worker);
     let id = UserId("two-revisions");
     return handle { second(first, id); false } with {
-        Error<OtherId>.raise(_) => { finish false; },
-        Error<UserId>.raise(error) => { finish error == id; }
+        Error<OtherId>::raise(_) => { finish false; },
+        Error<UserId>::raise(error) => { finish error == id; }
     };
 }
 "#,
@@ -502,10 +502,10 @@ fn revision_generic_handler_uses_its_lexical_type_binding() {
 module app;
 import std.compiler.{compile, CompileError};
 type UserId = string;
-flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> unit ![Error<T>] { perform Error<T>::raise(value); }
 flow recover<T>(callback: (T) -> unit ![Error<T>], value: T) -> bool {
     return handle { callback(value); false } with {
-        Error<T>.raise(_) => { finish true; }
+        Error<T>::raise(_) => { finish true; }
     };
 }
 agent Worker(callback: (UserId) -> unit ![Error<UserId>], value: UserId) -> bool {

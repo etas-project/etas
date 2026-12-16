@@ -9,7 +9,7 @@ public type Quiet = { number: i32 };
 public type Loud = { number: i32 };
 impl Quiet ~ Encoder { flow encode(self) -> i32 ![] { return self.number; } }
 impl Loud ~ Encoder { flow encode(self) -> i32 ![] { println("encoded")?; return self.number; } }
-public flow twice<T ~ Encoder>(value: T) -> i32 ![] { return value::Encoder.encode() + value::Encoder.encode(); }
+public flow twice<T ~ Encoder>(value: T) -> i32 ![] { return value::Encoder::encode() + value::Encoder::encode(); }
 public flow lookup() -> i32 ![] { return 7; }
 "#;
 
@@ -18,7 +18,7 @@ fn behavioral_self_metadata_only_direct_impl_replay_preserves_exact_requests_and
     let workspace = origin_metadata::workspace_with_source(SOURCE);
     for chosen in ["Quiet", "Loud"] {
         for call in [
-            "value::Encoder.encode() + value::Encoder.encode()",
+            "value::Encoder::encode() + value::Encoder::encode()",
             "twice(value)",
         ] {
             let mut loaded = origin_metadata::consumer(&workspace, "dep");
@@ -58,7 +58,7 @@ module library.api;
 public spec Runner { flow run<effect E>(self, f: () -> unit ![E]) -> unit ![E]; }
 public type Worker = { id: i32 };
 impl Worker ~ Runner { flow run<effect F>(self, callback: () -> unit ![F]) -> unit ![F] { callback(); callback(); } }
-public flow apply<T ~ Runner, effect E>(value: T, f: () -> unit ![E]) -> unit ![E] { value::Runner.run(f); }
+public flow apply<T ~ Runner, effect E>(value: T, f: () -> unit ![E]) -> unit ![E] { value::Runner::run(f); }
 public flow lookup() -> i32 ![] { return 7; }
 "#,
     );
@@ -83,15 +83,15 @@ public flow lookup() -> i32 ![] { return 7; }
     for (body, row, escaping) in [
         ("println(\"handled\")?; return;", "", 0),
         (
-            "perform Console.stdout_write(\"escaping\"); return;",
+            "perform Console::stdout_write(\"escaping\"); return;",
             "Console.stdout_write",
             1,
         ),
     ] {
         for call in [
-            "worker::Runner.run(f)".to_owned(),
+            "worker::Runner::run(f)".to_owned(),
             "apply(worker, f)".to_owned(),
-            format!("worker::Runner.run<![{row}]>(f)"),
+            format!("worker::Runner::run<![{row}]>(f)"),
         ] {
             let mut loaded = origin_metadata::consumer(&workspace, "dep");
             loaded.loaded.input.sources[0].text = format!(
@@ -139,13 +139,13 @@ flow main() -> unit ![{row}] {{
 #[test]
 fn behavioral_self_metadata_only_impl_requests_are_checked_against_trace_specs() {
     let workspace = origin_metadata::workspace_with_source(SOURCE);
-    for call in ["value::Encoder.encode()", "twice(value)"] {
+    for call in ["value::Encoder::encode()", "twice(value)"] {
         let mut loaded = origin_metadata::consumer(&workspace, "dep");
         loaded.loaded.input.sources[0].text = format!(
             r#"
 module app.main;
 import dep.library.api.{{Encoder, Loud, twice}};
-spec Silent: trace = -Console.stdout_write;
+spec Silent: trace = -Console::stdout_write;
 flow main() -> i32 ![] ~ Silent {{ let value = Loud {{ number = 21 }}; return {call}; }}
 "#
         );
@@ -170,13 +170,13 @@ module library.api;
 public spec Echo { flow echo<T>(self, value: T) -> T ![]; }
 public type Packet = { id: i32 };
 impl Packet ~ Echo { flow echo<U>(self, value: U) -> U ![] { return value; } }
-public flow apply<T ~ Echo, U>(receiver: T, value: U) -> U ![] { return receiver::Echo.echo(value); }
+public flow apply<T ~ Echo, U>(receiver: T, value: U) -> U ![] { return receiver::Echo::echo(value); }
 public flow lookup() -> i32 ![] { return 7; }
 "#,
     );
     for call in [
-        "value::Echo.echo(42)",
-        "value::Echo.echo<i32>(42)",
+        "value::Echo::echo(42)",
+        "value::Echo::echo<i32>(42)",
         "apply(value, 42)",
     ] {
         let mut loaded = origin_metadata::consumer(&workspace, "dep");
@@ -196,7 +196,7 @@ flow main() -> i32 ![] {{ let value = Packet {{ id = 1 }}; return {call}; }}
         );
         assert_eq!(event_count(&summary.action_trace), 0);
     }
-    for call in ["value::Echo.echo<string>(42)", "value::Echo.echo<![]>(42)"] {
+    for call in ["value::Echo::echo<string>(42)", "value::Echo::echo<![]>(42)"] {
         let mut loaded = origin_metadata::consumer(&workspace, "dep");
         loaded.loaded.input.sources[0].text = format!(
             "module app.main; import dep.library.api.{{Echo, Packet}}; flow main() -> i32 ![] {{ let value = Packet {{ id = 1 }}; return {call}; }}"
@@ -231,7 +231,7 @@ public flow lookup() -> i32 ![] { return 7; }
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import dep.library.api.{First, Second, Packet};
-flow main() -> i32 ![] { let value = Packet { number = 21 }; return value::First.encode(); }
+flow main() -> i32 ![] { let value = Packet { number = 21 }; return value::First::encode(); }
 "#
     .into();
     let checked = origin_metadata::check(&loaded);

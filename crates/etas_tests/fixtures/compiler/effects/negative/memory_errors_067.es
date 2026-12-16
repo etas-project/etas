@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_067;
 
 import std.io.{println};
 
-flow memory_errors_window_uplink_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_window_uplink_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var uplink_total = memory_errors_window_uplink_prepare(seed);
     uplink_total = uplink_total + memory_errors_window_uplink_route(seed + 9);
@@ -108,7 +108,7 @@ flow memory_errors_window_uplink_finish(seed: i32) -> i32 ![]
     return winter_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var uplink_seed = 6;
     if args.len() > 0 {

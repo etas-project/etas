@@ -14,7 +14,7 @@ type Packet = { number: i32 };
 impl Packet ~ Encoder {
     flow encode<B>(self, value: B) -> B ![] { $implementation }
 }
-flow relay<T ~ Encoder, U>(receiver: T, value: U) -> U ![] { return receiver::Encoder.encode(value); }
+flow relay<T ~ Encoder, U>(receiver: T, value: U) -> U ![] { return receiver::Encoder::encode(value); }
 agent Worker(value: Packet) -> i32 ![] { return relay(value, 21); }
 flow main() -> string ![Error<CompileError>] {
     let body = match parse_body("return 21;") {

@@ -23,6 +23,6 @@ public flow wrap<T, effect E>(callback: () -> T ![E]) -> () -> T ![E] {
 }
 
 public flow shield<T, effect E>(callback: () -> T ![E]) -> unit ![E] {
-    handle { callback(); } with { Code.compile(_) => { finish (); } };
+    handle { callback(); } with { Code::compile(_) => { finish (); } };
     return;
 }

@@ -25,8 +25,8 @@ flow verify_fifo(args: Array<string>) -> i32 {
                 std.runtime.checkpoint("22");
                 return 22;
             });
-            let left = perform Async.await(first);
-            let right = perform Async.await(second);
+            let left = perform Async::await(first);
+            let right = perform Async::await(second);
             left + right
         } with adapter;
  }, std.task.scheduler.DefaultScheduler);
@@ -46,8 +46,8 @@ flow verify_stateful(args: Array<string>) -> i32 {
                 std.runtime.checkpoint("22");
                 return 22;
             });
-            let left = perform Async.await(first);
-            let right = perform Async.await(second);
+            let left = perform Async::await(first);
+            let right = perform Async::await(second);
             left + right
         } with adapter;
  }, supplied);
@@ -59,27 +59,27 @@ flow verify_yielding(args: Array<string>) -> i32 {
         let adapter = std.task.scheduler.handlers(scope);
         return handle {
             let first = std.task.start(() => {
-                perform Async.yield();
+                perform Async::yield();
                 std.runtime.checkpoint("20");
                 return 20;
             });
             let second = std.task.start(() => {
-                perform Async.yield();
+                perform Async::yield();
                 std.runtime.checkpoint("22");
                 return 22;
             });
-            let left = perform Async.await(first);
-            let right = perform Async.await(second);
+            let left = perform Async::await(first);
+            let right = perform Async::await(second);
             left + right
         } with adapter;
  }, std.task.scheduler.DefaultScheduler);
 }
 flow verify_try_join(args: Array<string>) -> i32 {
     let jobs: Array<() -> i32 ![Error<string>, Async]> = [
-        () => { perform Async.yield(); perform Error<string>.raise("lower"); },
-        () => perform Error<string>.raise("higher"),
+        () => { perform Async::yield(); perform Error<string>::raise("lower"); },
+        () => perform Error<string>::raise("higher"),
         () => {
-            while true { perform Async.yield(); }
+            while true { perform Async::yield(); }
             std.runtime.checkpoint("loser-finished");
             return 99;
         },
@@ -99,17 +99,17 @@ flow verify_lexical(args: Array<string>) -> i32 {
         let adapter = std.task.scheduler.handlers(scope);
         var ticks = 0;
         let resumed = handle {
-            perform ScopeProbe.step()
+            perform ScopeProbe::step()
         } with {
-            ScopeProbe.step() => {
+            ScopeProbe::step() => {
                 ticks = ticks + 1;
                 handle { resume 20; } with adapter;
             }
         };
         let finished = handle {
-            perform ScopeProbe.step()
+            perform ScopeProbe::step()
         } with {
-            ScopeProbe.step() => {
+            ScopeProbe::step() => {
                 ticks = ticks + 1;
                 handle { finish 22; } with adapter;
             }

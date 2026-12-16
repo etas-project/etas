@@ -5,12 +5,12 @@ effect Gate {
 }
 
 let AutoGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 };
 
-handle perform Gate.request("ship") with AutoGate;
+handle perform Gate::request("ship") with AutoGate;
 
 flow main(args: Array<string>) -> i32 ![]
 {

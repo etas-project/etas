@@ -14,10 +14,10 @@ fn ordered_comparisons_replay_generic_metadata_factories_then_run() {
                 r#"
 module repro.ordered;
 public flow map<K, V>(compare: (K, K) -> i32 ![]) -> OrderedMap<K, V> {
-    return OrderedMap.new<K, V>(compare);
+    return OrderedMap::new<K, V>(compare);
 }
 public flow set<T>(compare: (T, T) -> i32 ![]) -> OrderedSet<T> {
-    return OrderedSet.new<T>(compare);
+    return OrderedSet::new<T>(compare);
 }
 "#,
             ),

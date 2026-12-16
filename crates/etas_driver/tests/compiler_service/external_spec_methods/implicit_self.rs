@@ -23,8 +23,8 @@ fn behavioral_self_evidence_replays_real_binary_package_and_selects_only_the_cal
 module library.api;
 public spec Encoder { flow encode(self) -> i32 ![]; }
 public flow twice<T ~ Encoder>(value: T) -> i32 ![] {
-    let first = value::Encoder.encode();
-    return first + value::Encoder.encode();
+    let first = value::Encoder::encode();
+    return first + value::Encoder::encode();
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -82,11 +82,11 @@ module library.api;
 import std.io.println;
 public spec Runner { flow run(self, callback: () -> i32 ![]) -> i32 ![]; }
 public flow apply<T ~ Runner>(value: T, callback: () -> i32 ![]) -> i32 ![] {
-    return value::Runner.run(callback);
+    return value::Runner::run(callback);
 }
 
 public flow embedded<T ~ Runner>(value: T) -> i32 ![] {
-    return value::Runner.run(() => { println("embedded")?; return 7; });
+    return value::Runner::run(() => { println("embedded")?; return 7; });
 }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -132,7 +132,7 @@ public spec Runner {
     flow run<effect E>(self, f: () -> unit ![E], g: () -> unit ![E]) -> unit ![E];
 }
 public flow apply<T ~ Runner>(value: T) -> unit ![] {
-    value::Runner.run(() => { println("handled")?; return; }, () => { return; });
+    value::Runner::run(() => { println("handled")?; return; }, () => { return; });
 }
 public flow lookup() -> i32 ![] { return 7; }
 "#,

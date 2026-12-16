@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_068;
 
 import std.io.{println};
 
-flow memory_errors_yard_valley_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_yard_valley_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var valley_total = memory_errors_yard_valley_prepare(seed);
     valley_total = valley_total + memory_errors_yard_valley_route(seed + 1);
@@ -108,7 +108,7 @@ flow memory_errors_yard_valley_finish(seed: i32) -> i32 ![]
     return equinox_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var valley_seed = 7;
     if args.len() > 0 {

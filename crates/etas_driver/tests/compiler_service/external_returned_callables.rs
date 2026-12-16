@@ -144,7 +144,7 @@ public flow lookup() -> i32 { return 7; }
         loaded.loaded.input.sources[0].text = format!(
             r#"module app.main;
 import first.library.api.make;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow wrapper() -> ((i32) -> i32 ![]) ![] {{ return make(); }}
 flow main() -> i32 {} {{ let callback = wrapper(); return callback(2); }}
 "#,
@@ -181,8 +181,8 @@ flow main() -> i32 {} {{ let callback = wrapper(); return callback(2); }}
 fn metadata_returned_callable_keeps_nonempty_escaping_action_rows() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-private flow hidden() -> unit ![Console.stdout_write] { perform Console.stdout_write("direct"); }
-public flow make() -> (() -> unit ![Console.stdout_write]) ![] { return hidden; }
+private flow hidden() -> unit ![Console::stdout_write] { perform Console::stdout_write("direct"); }
+public flow make() -> (() -> unit ![Console::stdout_write]) ![] { return hidden; }
 public flow lookup() -> i32 { return 7; }
 "#,
     );
@@ -357,7 +357,7 @@ fn returned_metadata_callbacks_cannot_hide_handled_actions_from_trace_specs() {
 module app.main;
 import first.library.api.select;
 import std.io.println;
-spec Quiet: trace = -Console.stdout_write;
+spec Quiet: trace = -Console::stdout_write;
 flow write(value: i32) -> i32 ![] { println("callback")?; return value; }
 flow main() -> i32 ~ Quiet { return select(write)(2); }
 "#
@@ -819,7 +819,7 @@ fn binary_returned_callbacks_keep_their_nonempty_instantiated_effect_row() {
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import first.library.api.select;
-flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 flow main() -> i32 ![Error<i32>] { return select(fail)(2); }
 "#
     .into();
@@ -844,7 +844,7 @@ fn returned_metadata_callbacks_cannot_escape_an_empty_declared_effect_bound() {
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
 import first.library.api.select;
-flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 flow main() -> i32 ![] { return select(fail)(2); }
 "#
     .into();

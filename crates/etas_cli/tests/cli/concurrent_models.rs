@@ -16,7 +16,7 @@ agent Writer = {};
 impl Writer {
     @tools([observed])
     public flow ask(self, text: string, model_id: string) -> string {
-        return perform infer<string>(Prompt.new().assistant(text), model = model_id);
+        return perform infer<string>(Prompt::new().assistant(text), model = model_id);
     }
 }
 flow main(args: Array<string>) -> i32 {

@@ -9,19 +9,19 @@ import std.compiler.{compile, CompileError};
 import std.runtime.checkpoint;
 effect Probe { action touch() -> unit; }
 flow apply<T, effect E>(callback: (T) -> T ![E], value: T) -> T ![E] { return callback(value); }
-flow pause(value: i32) -> i32 ![Probe.touch] {
+flow pause(value: i32) -> i32 ![Probe::touch] {
     checkpoint("effectful higher order callback");
-    perform Probe.touch();
+    perform Probe::touch();
     return value;
 }
-agent Worker() -> (((i32) -> i32 ![Probe.touch], i32) -> i32 ![Probe.touch]) { return apply; }
+agent Worker() -> (((i32) -> i32 ![Probe::touch], i32) -> i32 ![Probe::touch]) { return apply; }
 flow main() -> i32 {
     let selected = compile(^Worker);
     let invoke = selected();
     return handle {
         return invoke(pause, 19);
     } with {
-        Probe.touch() => { resume; }
+        Probe::touch() => { resume; }
     };
 }
 "#;

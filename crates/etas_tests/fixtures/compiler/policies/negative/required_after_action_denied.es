@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Payment.charge & -Audit.write & (Audit.write << Payment.charge);
+spec FixturePolicy: trace = +Payment::charge & -Audit::write & (Audit::write << Payment::charge);
 
 flow policies_negative_required_after_action_denied_exercise_42(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,8 +135,8 @@ flow policies_negative_required_after_action_denied_exercise_42(seed: i32) -> i3
     }
     let policies_negative_required_after_action_denied_adjust_42: i32 -> i32 = (value: i32) => value + 42;
     total = policies_negative_required_after_action_denied_adjust_42(total);
-    let charge = perform Payment.charge("BillingAccount", 100);
-    perform Audit.write("payment");
+    let charge = perform Payment::charge("BillingAccount", 100);
+    perform Audit::write("payment");
     total = total + charge.code;
     total = total + policies_negative_required_after_action_denied_score_42(2);
     total = total + policies_negative_required_after_action_denied_finish_42(1);

@@ -124,7 +124,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-flow effects_positive_impl_declares_effect_actions_exercise_25(seed: i32) -> i32 ![Audit.write] {
+flow effects_positive_impl_declares_effect_actions_exercise_25(seed: i32) -> i32 ![Audit::write] {
     var total = effects_positive_impl_declares_effect_actions_prepare_25(seed);
     total = total + effects_positive_impl_declares_effect_actions_route_25(seed + 1);
     if total < 0 {
@@ -132,7 +132,7 @@ flow effects_positive_impl_declares_effect_actions_exercise_25(seed: i32) -> i32
     }
     let effects_positive_impl_declares_effect_actions_adjust_25: i32 -> i32 = (value: i32) => value + 25;
     total = effects_positive_impl_declares_effect_actions_adjust_25(total);
-    perform Audit.write("impl action " + "declared");
+    perform Audit::write("impl action " + "declared");
     total = total + 4;
     total = total + effects_positive_impl_declares_effect_actions_score_25(2);
     total = total + effects_positive_impl_declares_effect_actions_finish_25(1);

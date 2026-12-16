@@ -9,11 +9,11 @@ effect Fs {
     action write<R>(content: bytes) -> unit;
 }
 
-spec ReadOnly: trace = +Fs.read<_> & -Fs.write<_>;
+spec ReadOnly: trace = +Fs::read<_> & -Fs::write<_>;
 
-flow load_snapshot() -> bytes ![Fs.read<string>] ~ ReadOnly
+flow load_snapshot() -> bytes ![Fs::read<string>] ~ ReadOnly
 {
-    return perform Fs.read<string>();
+    return perform Fs::read<string>();
 }
 
 flow main(args: Array<string>) -> i32

@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_062;
 
 import std.memory.{region};
 
-flow memory_effects_lotus_lotus_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_lotus_lotus_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var lotus_total = memory_effects_lotus_lotus_prepare(seed);
     lotus_total = lotus_total + memory_effects_lotus_lotus_route(seed + 9);
@@ -108,7 +108,7 @@ flow memory_effects_lotus_lotus_finish(seed: i32) -> i32 ![]
     return orbit_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var lotus_seed = 8;
     if args.len() > 0 {

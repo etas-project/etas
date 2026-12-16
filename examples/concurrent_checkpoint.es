@@ -18,7 +18,7 @@ flow main(args: Array<string>) -> i32 {
         let second = start(burn);
         let marker = start(() => { checkpoint("active-tasks"); return 1; });
         let a = handle { await(first) } with {
-            Async.await(waited) as k => { park(scheduler, waited, k); }
+            Async::await(waited) as k => { park(scheduler, waited, k); }
         };
         return a + await(second) + await(marker);
     });

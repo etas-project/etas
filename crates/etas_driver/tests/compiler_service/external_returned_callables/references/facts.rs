@@ -7,7 +7,7 @@ fn checked_reference_facts_are_required_for_export_and_owned_by_the_creation_bod
     );
     let mut loaded = origin_metadata::consumer(&workspace, "first");
     loaded.loaded.input.sources[0].text = r#"module app.main;
-private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 private flow original<T>() -> ((T) -> T ![Error<T>]) ![] { return fail; }
 public flow make<U>() -> ((Array<U>) -> Array<U> ![Error<Array<U>>]) ![] { return original<Array<U>>(); }
 flow main() -> unit { return; }

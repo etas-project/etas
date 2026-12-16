@@ -306,7 +306,7 @@ fn checked_trace_clause_identity_is_stable_across_package_checkouts() {
     let first = workspace.package("first", "same-name", "app.main");
     let second = workspace.package("second", "same-name", "app.main");
     let source = r#"module app.main;
-spec Safe: trace = -Console.stdout_write;
+spec Safe: trace = -Console::stdout_write;
 flow run() -> unit ![] ~ Safe { return; }
 "#;
     let identity = |loaded: LoadedDriverProject| {

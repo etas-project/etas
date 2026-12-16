@@ -7,7 +7,7 @@ flow verify() -> bool ![Error<CompileError>] {
     let candidate = handle {
         compile(^Worker)
     } with {
-        Code.compile(_) => { resume Worker; }
+        Code::compile(_) => { resume Worker; }
     };
     return candidate() == 7;
 }

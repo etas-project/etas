@@ -126,7 +126,7 @@ let ProjectMemory =
 
 agent FixtureAgent(input: string) -> i32 {}
 
-flow effects_positive_model_and_trace_union_exercise_28(seed: i32) -> i32 ![Trace.emit] {
+flow effects_positive_model_and_trace_union_exercise_28(seed: i32) -> i32 ![Trace::emit] {
     var total = effects_positive_model_and_trace_union_prepare_28(seed);
     total = total + effects_positive_model_and_trace_union_route_28(seed + 1);
     if total < 0 {
@@ -134,9 +134,9 @@ flow effects_positive_model_and_trace_union_exercise_28(seed: i32) -> i32 ![Trac
     }
     let effects_positive_model_and_trace_union_adjust_28: i32 -> i32 = (value: i32) => value + 28;
     total = effects_positive_model_and_trace_union_adjust_28(total);
-    perform Trace.emit("model.start", "effect");
-    total = total + FixtureAgent.run("summarize effects");
-    perform Trace.emit("model.end", "effect");
+    perform Trace::emit("model.start", "effect");
+    total = total + FixtureAgent::run("summarize effects");
+    perform Trace::emit("model.end", "effect");
     total = total + effects_positive_model_and_trace_union_score_28(2);
     total = total + effects_positive_model_and_trace_union_finish_28(1);
     if total > 2000 {

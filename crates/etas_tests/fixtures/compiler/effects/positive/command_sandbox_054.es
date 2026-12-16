@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_054;
 
 
-flow command_sandbox_drift_drift_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_drift_drift_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var drift_total = command_sandbox_drift_drift_prepare(seed);
     drift_total = drift_total + command_sandbox_drift_drift_route(seed + 1);
@@ -107,7 +107,7 @@ flow command_sandbox_drift_drift_finish(seed: i32) -> i32 ![]
     return juliet_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var drift_seed = 11;
     if args.len() > 0 {

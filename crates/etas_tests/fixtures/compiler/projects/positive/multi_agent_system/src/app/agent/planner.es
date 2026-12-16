@@ -10,11 +10,11 @@ public agent Planner = {};
 
 impl Planner {
     public flow run(self, input: AgentTask) -> string {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Return one concise implementation plan sentence for the task."))
-            .data(JsonValue.Object({
-                "topic" => JsonValue.String(input.topic),
-                "draft" => JsonValue.String(input.draft),
+            .data(JsonValue::Object({
+                "topic" => JsonValue::String(input.topic),
+                "draft" => JsonValue::String(input.draft),
             })));
     }
 }

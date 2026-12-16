@@ -49,15 +49,15 @@ public flow sub(args: Array<string>) -> i32 {
 }
 public flow count_overflow(args: Array<string>) -> i32 {
     return handle { let entries = list_limited(root<Root>(), 2, 13); println("UNEXPECTED"); 7 } with {
-        Error<ListLimitError>.raise(ListLimitError.LimitExceeded(count, bytes)) => { println("LIMIT"); finish 0; }
+        Error<ListLimitError>::raise(ListLimitError::LimitExceeded(count, bytes)) => { println("LIMIT"); finish 0; }
     };
 }
 public flow byte_overflow(args: Array<string>) -> i32 {
     return handle { let entries = list_limited(root<Root>(), 3, 12); println("UNEXPECTED"); 7 } with {
-        Error<ListLimitError>.raise(_) => { println("LIMIT"); finish 0; }
+        Error<ListLimitError>::raise(_) => { println("LIMIT"); finish 0; }
     };
 }
-public flow denied(args: Array<string>) -> i32 ![Fs.write<Root>, Error<IOError>] {
+public flow denied(args: Array<string>) -> i32 ![Fs::write<Root>, Error<IOError>] {
     write_bytes(std.result.unwrap(path<Root>("blocked")), utf8_encode("not allowed")); return 0;
 }
 public flow empty(args: Array<string>) -> i32 {

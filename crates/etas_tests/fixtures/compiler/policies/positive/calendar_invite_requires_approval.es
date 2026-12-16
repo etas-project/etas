@@ -124,7 +124,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-flow effects_positive_loop_limit_network_fetch_exercise_26(seed: i32) -> i32 ![Web.fetch] {
+flow effects_positive_loop_limit_network_fetch_exercise_26(seed: i32) -> i32 ![Web::fetch] {
     var total = effects_positive_loop_limit_network_fetch_prepare_26(seed);
     total = total + effects_positive_loop_limit_network_fetch_route_26(seed + 1);
     if total < 0 {
@@ -134,7 +134,7 @@ flow effects_positive_loop_limit_network_fetch_exercise_26(seed: i32) -> i32 ![W
     total = effects_positive_loop_limit_network_fetch_adjust_26(total);
     var cursor = 0;
     while cursor < 3 {
-        total = total + perform Web.fetch("docs.example.com", "/page");
+        total = total + perform Web::fetch("docs.example.com", "/page");
         cursor = cursor + 1;
     }
     total = total + effects_positive_loop_limit_network_fetch_score_26(2);

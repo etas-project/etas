@@ -191,7 +191,7 @@ import requests.api.{{build, apply, wrap, shield}};
 agent Worker() -> i32 {{ return 7; }}
 agent Other() -> i32 {{ return 9; }}
 flow main() -> {output} ![Error<CompileError>] {{
-    return handle {{ {body} }} with {{ Code.compile(_) => {{ resume Worker; }} }};
+    return handle {{ {body} }} with {{ Code::compile(_) => {{ resume Worker; }} }};
 }}
 "#
         );

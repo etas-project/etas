@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.command_sandbox_errors_058;
 
 import std.io.{println};
 
-flow command_sandbox_errors_needle_lantern_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_errors_needle_lantern_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var lantern_total = command_sandbox_errors_needle_lantern_prepare(seed);
     lantern_total = lantern_total + command_sandbox_errors_needle_lantern_route(seed + 9);
@@ -108,7 +108,7 @@ flow command_sandbox_errors_needle_lantern_finish(seed: i32) -> i32 ![]
     return junction_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var lantern_seed = 8;
     if args.len() > 0 {

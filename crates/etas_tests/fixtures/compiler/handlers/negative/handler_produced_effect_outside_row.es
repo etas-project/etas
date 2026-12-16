@@ -7,15 +7,15 @@ effect Gate {
 }
 
 let BadGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         println("approval requested");
         resume true;
     }
 };
 
-flow ask_once() -> bool ![Gate.request]
+flow ask_once() -> bool ![Gate::request]
 {
-    return perform Gate.request("ship");
+    return perform Gate::request("ship");
 }
 
 flow main(args: Array<string>) -> i32 ![]

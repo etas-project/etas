@@ -142,11 +142,11 @@ public flow make<U, effect F>(callback: (Array<U>) -> Array<U> ![F])
 "#,
         r#"module app.main;
 import middle.relay.api.make;
-flow echo(value: Array<i32>) -> Array<i32> ![Console.stdout_write] {
-    perform Console.stdout_write("replayed"); return value;
+flow echo(value: Array<i32>) -> Array<i32> ![Console::stdout_write] {
+    perform Console::stdout_write("replayed"); return value;
 }
-flow main() -> Array<i32> ![Console.stdout_write] {
-    let callback = make<i32, ![Console.stdout_write]>(echo);
+flow main() -> Array<i32> ![Console::stdout_write] {
+    let callback = make<i32, ![Console::stdout_write]>(echo);
     callback([1]); return callback([2]);
 }
 "#,

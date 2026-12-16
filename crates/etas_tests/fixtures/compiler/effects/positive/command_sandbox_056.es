@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_056;
 
 
-flow command_sandbox_forge_forge_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_forge_forge_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var forge_total = command_sandbox_forge_forge_prepare(seed);
     forge_total = forge_total + command_sandbox_forge_forge_route(seed + 3);
@@ -107,7 +107,7 @@ flow command_sandbox_forge_forge_finish(seed: i32) -> i32 ![]
     return xenon_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var forge_seed = 2;
     if args.len() > 0 {

@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Web.search;
+spec FixturePolicy: trace = +Web::search;
 
 flow policies_negative_allow_search_reject_post_exercise_31(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,7 +135,7 @@ flow policies_negative_allow_search_reject_post_exercise_31(seed: i32) -> i32
     }
     let policies_negative_allow_search_reject_post_adjust_31: i32 -> i32 = (value: i32) => value + 31;
     total = policies_negative_allow_search_reject_post_adjust_31(total);
-    perform Web.post("api.example.com", "payload");
+    perform Web::post("api.example.com", "payload");
     total = total + 5;
     total = total + policies_negative_allow_search_reject_post_score_31(2);
     total = total + policies_negative_allow_search_reject_post_finish_31(1);

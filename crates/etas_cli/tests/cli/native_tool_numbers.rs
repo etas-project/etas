@@ -66,9 +66,9 @@ module app.main;
 import std.io.println;
 tool echo(value: {ty}) -> {ty} ![] {{ return value; }}
 @tools([echo])
-agent Reader() -> string ![] {{ return perform infer(Prompt.new()); }}
+agent Reader() -> string ![] {{ return perform infer(Prompt::new()); }}
 public flow main(args: Array<string>) -> i32 ![Agentic, Error<IOError>] {{
-    println(Reader.run());
+    println(Reader::run());
     return 0;
 }}
 "#

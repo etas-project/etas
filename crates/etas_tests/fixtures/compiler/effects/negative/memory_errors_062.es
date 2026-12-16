@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_062;
 
 import std.io.{println};
 
-flow memory_errors_rocket_parity_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_rocket_parity_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var parity_total = memory_errors_rocket_parity_prepare(seed);
     parity_total = parity_total + memory_errors_rocket_parity_route(seed + 4);
@@ -108,7 +108,7 @@ flow memory_errors_rocket_parity_finish(seed: i32) -> i32 ![]
     return nectar_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var parity_seed = 1;
     if args.len() > 0 {

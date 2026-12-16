@@ -36,16 +36,16 @@ module app.main;
 import std.io.println;
 tool echo(value: string) -> string ![] { return value; }
 @tools([echo])
-agent Planner() -> string ![] { return perform infer(Prompt.new()); }
-agent Child(input: string) -> string ![] { return perform infer(Prompt.new().user(Public(input))); }
+agent Planner() -> string ![] { return perform infer(Prompt::new()); }
+agent Child(input: string) -> string ![] { return perform infer(Prompt::new().user(Public(input))); }
 public flow main(args: Array<string>) -> i32 ![Agentic, Error<IOError>] {
-    let plan = Planner.run();
+    let plan = Planner::run();
     println("NEXT STAGE");
-    println(Child.run(plan));
+    println(Child::run(plan));
     return 0;
 }
 public flow single(args: Array<string>) -> i32 ![Agentic, Error<IOError>] {
-    println(Planner.run());
+    println(Planner::run());
     return 0;
 }
 "#,
@@ -251,7 +251,7 @@ agent Writer = {};
 impl Writer {
     @tools([observed])
     public flow ask(self, question: string) -> Result<string, ModelFailure> {
-        return try_infer(() => perform infer<string>(Prompt.new().assistant(question)));
+        return try_infer(() => perform infer<string>(Prompt::new().assistant(question)));
     }
 }
 flow show(outcome: Result<string, ModelFailure>) -> unit {
@@ -324,13 +324,13 @@ import std.io.println;
 agent Writer = {};
 impl Writer {
     public flow ask(self) -> string {
-        return perform infer<string>(Prompt.new().assistant("hello"));
+        return perform infer<string>(Prompt::new().assistant("hello"));
     }
 }
 public flow main(args: Array<string>) -> i32 {
     let writer = Writer {};
     let answer = handle { writer.ask() } with {
-        ModelText.delta(request_id, text) => {
+        ModelText::delta(request_id, text) => {
             println("delta=" + text);
             resume ();
         },

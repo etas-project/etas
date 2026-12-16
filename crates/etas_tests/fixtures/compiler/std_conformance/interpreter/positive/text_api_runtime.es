@@ -25,7 +25,7 @@ flow main(args: Array<string>) -> i32 {
         && line_values == ["a", "", "b"]
         && matches == [(0, 0), (1, 1), (2, 2)]
         && split("ab", "") == ["", "a", "b", ""]
-        && get_byte_slice("é", Range.closed(1, 1)) == None
+        && get_byte_slice("é", Range::closed(1, 1)) == None
         && parse_i32("42") == Ok(42)
         && parse_i32(" 42") == Err(ParseFailure)
         && from_i32(-2147483648) == "-2147483648"

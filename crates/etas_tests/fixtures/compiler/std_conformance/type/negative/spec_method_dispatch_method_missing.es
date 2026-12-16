@@ -23,6 +23,6 @@ impl Packet ~ Encoder {
 flow main(args: Array<string>) -> i32
 {
     let packet = Packet { body = "wrong method" };
-    let decoded: string = packet::Encoder.decode();
+    let decoded: string = packet::Encoder::decode();
     return 0;
 }

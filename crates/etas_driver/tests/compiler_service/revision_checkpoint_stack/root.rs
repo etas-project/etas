@@ -84,13 +84,13 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 agent Worker() -> i32 ![Error<i32>] {
     checkpoint("before error");
-    return perform Error<i32>.raise(19);
+    return perform Error<i32>::raise(19);
 }
 flow main() -> i32 ![Error<CompileError>] {
     let selected = compile(^Worker);
     return handle {
         return selected();
-    } with { Error<i32>.raise(code) => { finish code + 1; } };
+    } with { Error<i32>::raise(code) => { finish code + 1; } };
 }
 "#;
     let (sources, artifact) = super::save_captured(program, &[None], 20);

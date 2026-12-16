@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Email.send & (Approval.request >> Email.send);
+spec FixturePolicy: trace = +Email::send & (Approval::request >> Email::send);
 
 flow policies_negative_approval_after_email_wrong_order_exercise_32(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,8 +135,8 @@ flow policies_negative_approval_after_email_wrong_order_exercise_32(seed: i32) -
     }
     let policies_negative_approval_after_email_wrong_order_adjust_32: i32 -> i32 = (value: i32) => value + 32;
     total = policies_negative_approval_after_email_wrong_order_adjust_32(total);
-    perform Email.send("WorkAccount", "body");
-    perform Approval.request("late approval");
+    perform Email::send("WorkAccount", "body");
+    perform Approval::request("late approval");
     total = total + 6;
     total = total + policies_negative_approval_after_email_wrong_order_score_32(2);
     total = total + policies_negative_approval_after_email_wrong_order_finish_32(1);

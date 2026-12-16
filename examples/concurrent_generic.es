@@ -14,7 +14,7 @@ flow main(args: Array<string>) -> i32 {
     let results = run((scheduler: Scheduler) => {
         let mapped = start(() => { return map_concurrent([7, 3, 9, 1], burn); });
         return handle { await(mapped) } with {
-            Async.await(waited) as k => { park(scheduler, waited, k); }
+            Async::await(waited) as k => { park(scheduler, waited, k); }
         };
     });
     if results == [7, 3, 9, 1] {

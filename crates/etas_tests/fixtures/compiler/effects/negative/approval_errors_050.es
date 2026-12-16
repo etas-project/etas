@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_050;
 
 import std.io.{println};
 
-flow approval_errors_flint_dune_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_flint_dune_entry(seed: i32) -> i32 ![Approval::request]
 {
     var dune_total = approval_errors_flint_dune_prepare(seed);
     dune_total = dune_total + approval_errors_flint_dune_route(seed + 1);
@@ -108,7 +108,7 @@ flow approval_errors_flint_dune_finish(seed: i32) -> i32 ![]
     return cipher_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var dune_seed = 11;
     if args.len() > 0 {

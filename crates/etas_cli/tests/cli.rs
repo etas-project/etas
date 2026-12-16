@@ -2817,16 +2817,16 @@ public effect Net extends Network {
 }
 
 public flow fail(err: DepError) -> never ![Error<DepError>] {
-  perform Error<DepError>.raise(err);
+  perform Error<DepError>::raise(err);
 }
 
 public flow fail_string(err: DepError) -> string ![Error<DepError>] {
-  perform Error<DepError>.raise(err);
+  perform Error<DepError>::raise(err);
   return "unreachable";
 }
 
-public flow ping() -> unit ![Net.request] {
-  perform Net.request("GET", "api.example.com", "");
+public flow ping() -> unit ![Net::request] {
+  perform Net::request("GET", "api.example.com", "");
 }
 
 public flow main() -> i32 {
@@ -2876,13 +2876,13 @@ public flow propagate(err: DepError) -> never ![Error<DepError>] {
 
 public flow recover(err: DepError) -> string ![] {
   return fail_string(err) with {
-    Error<DepError>.raise(_caught) => {
+    Error<DepError>::raise(_caught) => {
       finish "recovered";
     }
   };
 }
 
-public flow call_remote() -> unit ![Net.request] {
+public flow call_remote() -> unit ![Net::request] {
   ping();
 }
 
@@ -2963,8 +2963,8 @@ public effect EdkHttp extends Network {
   action request<Scope>(request: Request) -> Response;
 }
 
-public flow proxy(method: string, host: string) -> Response ![EdkHttp.request<_>] {
-  return perform EdkHttp.request(Request { id = 1 });
+public flow proxy(method: string, host: string) -> Response ![EdkHttp::request<_>] {
+  return perform EdkHttp::request(Request { id = 1 });
 }
 
 public flow main() -> i32 {
@@ -3008,7 +3008,7 @@ http = {{ package = "http-actions", version = "0.1", import = "http", path = "{}
 
 import http.{EdkHttp, proxy};
 
-public flow call_remote(method: string, host: string) -> unit ![EdkHttp.request<_>] {
+public flow call_remote(method: string, host: string) -> unit ![EdkHttp::request<_>] {
   let response = proxy(method, host);
   if response.status != response.status {
     return;
@@ -3076,8 +3076,8 @@ public effect EdkHttp extends Network {
   action request<Scope>(request: Request) -> Response;
 }
 
-public flow get_status() -> Response ![EdkHttp.request<ApiScope>] {
-  return perform EdkHttp.request<ApiScope>(Request { id = 1 });
+public flow get_status() -> Response ![EdkHttp::request<ApiScope>] {
+  return perform EdkHttp::request<ApiScope>(Request { id = 1 });
 }
 
 public flow main() -> i32 {
@@ -3121,7 +3121,7 @@ http = {{ package = "precise-http-actions", version = "0.1", import = "http", pa
 
 import http.{ApiScope, EdkHttp, get_status};
 
-public flow call_remote() -> unit ![EdkHttp.request<ApiScope>] {
+public flow call_remote() -> unit ![EdkHttp::request<ApiScope>] {
   let response = get_status();
   if response.status != response.status {
     return;
@@ -3245,10 +3245,10 @@ public effect EdkPdf extends FileIO {
   action read(path: WorkspacePath) -> unit;
 }
 
-public flow read_default() -> unit ![EdkPdf.read, EdkWorkspace.read] {
+public flow read_default() -> unit ![EdkPdf::read, EdkWorkspace::read] {
   let path = WorkspacePath { raw = "docs/sample.pdf" };
-  let _bytes = perform EdkWorkspace.read(path);
-  perform EdkPdf.read(path);
+  let _bytes = perform EdkWorkspace::read(path);
+  perform EdkPdf::read(path);
   return;
 }
 "#,
@@ -3298,7 +3298,7 @@ pdf = {{ package = "edk-pdf", version = "0.1", import = "edk.pdf", path = "{}" }
 import edk.pdf.reader.{EdkPdf, read_default};
 import edk.workspace.effects.EdkWorkspace;
 
-public flow read_document() -> unit ![EdkPdf.read, EdkWorkspace.read] {
+public flow read_document() -> unit ![EdkPdf::read, EdkWorkspace::read] {
   read_default();
   return;
 }
@@ -3640,13 +3640,13 @@ public effect Gate {
 }
 
 public let AutoGate: ![Gate => []] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         resume true;
     }
 };
 
-public flow ask_once() -> bool ![Gate.request] {
-    return perform Gate.request("ship");
+public flow ask_once() -> bool ![Gate::request] {
+    return perform Gate::request("ship");
 }
 "#,
             ),
@@ -4076,9 +4076,9 @@ callbacks = {{ package = "effect-row-library", version = "0.1", import = "lib", 
 import std.io.println;
 import lib.callbacks.{both, repeat_once, twice};
 
-flow main() -> unit ![Console.stdout_write, Console.stderr_write] {
+flow main() -> unit ![Console::stdout_write, Console::stderr_write] {
     twice(() => {
-        perform Console.stderr_write("twice");
+        perform Console::stderr_write("twice");
         return;
     });
     both(
@@ -4649,13 +4649,13 @@ import std.collections.Array;
 import std.io.println;
 
 agent UnreachableReviewer(input: string) -> string {
-    return perform infer(Prompt.new()
+    return perform infer(Prompt::new()
         .system(Trusted("Return a short review."))
         .data(input));
 }
 
 public flow unused_agent_path(topic: string) -> string {
-    return UnreachableReviewer.run(topic);
+    return UnreachableReviewer::run(topic);
 }
 
 flow main(args: Array<string>) -> i32 ![Error<IOError>] {
@@ -4963,7 +4963,7 @@ effect Approval {
 }
 
 flow main(args: Array<string>) -> i32 ![Approval] {
-  let approved = perform Approval.request("ship?");
+  let approved = perform Approval::request("ship?");
   if approved {
     return 1;
   }
@@ -4997,7 +4997,7 @@ let ProjectMemory =
     store = "project-main"
   );
 
-flow main(args: Array<string>) -> i32 ![Memory.read<ProjectMemory>, Memory.write<ProjectMemory>] {
+flow main(args: Array<string>) -> i32 ![Memory::read<ProjectMemory>, Memory::write<ProjectMemory>] {
   ProjectMemory.Papers.put("paper-1", "draft");
   let _value = ProjectMemory.Papers.get("paper-1");
   return 0;
@@ -5032,7 +5032,7 @@ let ProjectMemory =
     store = "project-main"
   );
 
-flow main(args: Array<string>) -> i32 ![Memory.write<ProjectMemory>, Console, Error<IOError>, Error<IndexError>] {
+flow main(args: Array<string>) -> i32 ![Memory::write<ProjectMemory>, Console, Error<IOError>, Error<IndexError>] {
   ProjectMemory.Papers.put("paper-1", args[0]);
   println("stored");
   return 0;
@@ -5056,7 +5056,7 @@ let ProjectMemory =
     store = "project-main"
   );
 
-flow main(args: Array<string>) -> i32 ![Memory.read<ProjectMemory>, Console, Error<IOError>] {
+flow main(args: Array<string>) -> i32 ![Memory::read<ProjectMemory>, Console, Error<IOError>] {
   let value = unwrap(ProjectMemory.Papers.get("paper-1"));
   println(value);
   return 0;
@@ -5110,9 +5110,9 @@ import std.agent.message.Message;
 import std.io.println;
 
 flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
-  let message = Message.new("hello");
-  let session = SessionConfig.continue_or_new(current_session());
-  let _scoped = Message.with_session(message, session);
+  let message = Message::new("hello");
+  let session = SessionConfig::continue_or_new(current_session());
+  let _scoped = Message::with_session(message, session);
   println("session-ok");
   return 0;
 }
@@ -5141,9 +5141,9 @@ import std.agent.message.Message;
 import std.io.println;
 
 flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
-  let message = Message.new("persist");
-  let session = SessionConfig.continue_or_new(current_session());
-  let _scoped = Message.with_session(message, session);
+  let message = Message::new("persist");
+  let session = SessionConfig::continue_or_new(current_session());
+  let _scoped = Message::with_session(message, session);
   println("session-sqlite-ok");
   return 0;
 }
@@ -5159,8 +5159,8 @@ import std.agent.session.Conversation;
 import std.io.println;
 
 flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
-  let session = SessionConfig.continue_or_new(current_session());
-  let conversation = Conversation.load(session);
+  let session = SessionConfig::continue_or_new(current_session());
+  let conversation = Conversation::load(session);
   if conversation.messages.len() == 1 {
     println("session-loaded-one");
   } else {
@@ -5210,14 +5210,14 @@ module tests.cli.deep_adt_checkpoint_output;
 import std.runtime.checkpoint;
 enum Link { End, Next(Link) }
 flow main(args: Array<string>) -> i32 {
-    var chain = Link.End;
+    var chain = Link::End;
     var count: i32 = 0;
     while count < 1000 {
-        chain = Link.Next(chain);
+        chain = Link::Next(chain);
         count = count + 1;
     }
     checkpoint("deep-adt");
-    return match chain { Link.Next(_) => 0, Link.End => 1 };
+    return match chain { Link::Next(_) => 0, Link::End => 1 };
 }
 "#,
     );
@@ -5306,7 +5306,7 @@ let ProjectMemory =
     store = "project-main"
   );
 
-flow main(args: Array<string>) -> i32 ![Memory.write<ProjectMemory>] {
+flow main(args: Array<string>) -> i32 ![Memory::write<ProjectMemory>] {
   ProjectMemory.Papers.put("paper-1", "draft");
   checkpoint("after-write");
   return 0;
@@ -6153,11 +6153,11 @@ import std.io.println;
 @model(model = "mock-agent-model")
 @tools([EvidenceLookup])
 agent Reviewer(input: string) -> string ![Network] {
-  return perform infer(Prompt.new().user(Public(input)));
+  return perform infer(Prompt::new().user(Public(input)));
 }
 
 flow main(args: Array<string>) -> i32 ![Network, Error<IOError>] {
-  let answer = Reviewer.run("runtime");
+  let answer = Reviewer::run("runtime");
   println(answer);
   return 0;
 }
@@ -6305,7 +6305,7 @@ import std.effects.Fs;
 type ProjectRoot;
 impl ProjectRoot ~ Region;
 
-flow load<R ~ Region>(name: string) -> bytes ![Fs.read<R>, Error<IOError>] {
+flow load<R ~ Region>(name: string) -> bytes ![Fs::read<R>, Error<IOError>] {
     let candidate: Result<WorkspacePath<R>, IOError> = path<R>(name);
     return match candidate {
         Ok(target) => read_bytes(target),
@@ -6313,7 +6313,7 @@ flow load<R ~ Region>(name: string) -> bytes ![Fs.read<R>, Error<IOError>] {
     };
 }
 
-flow load_inferred() -> bytes ![Fs.read<ProjectRoot>, Error<IOError>] {
+flow load_inferred() -> bytes ![Fs::read<ProjectRoot>, Error<IOError>] {
     let candidate: Result<WorkspacePath<ProjectRoot>, IOError> = path("input.txt");
     return match candidate {
         Ok(target) => read_bytes(target),
@@ -6321,7 +6321,7 @@ flow load_inferred() -> bytes ![Fs.read<ProjectRoot>, Error<IOError>] {
     };
 }
 
-flow read_directory() -> unit ![Fs.list<ProjectRoot>, Fs.read<ProjectRoot>, Error<IOError>] {
+flow read_directory() -> unit ![Fs::list<ProjectRoot>, Fs::read<ProjectRoot>, Error<IOError>] {
     let directory: Result<WorkspacePath<ProjectRoot>, IOError> = path("data");
     let entries = match directory {
         Ok(target) => list(target),
@@ -6333,7 +6333,7 @@ flow read_directory() -> unit ![Fs.list<ProjectRoot>, Fs.read<ProjectRoot>, Erro
     return;
 }
 
-public flow main(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Fs.list<ProjectRoot>, Error<IOError>] {
+public flow main(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Fs::list<ProjectRoot>, Error<IOError>] {
     let _contents = load<ProjectRoot>("input.txt");
     let _inferred = load_inferred();
     read_directory();
@@ -6396,7 +6396,7 @@ import std.codec.text.utf8_encode;
 type ProjectRoot;
 impl ProjectRoot ~ Region;
 
-flow load(name: string, limit: usize) -> bytes ![Fs.read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
+flow load(name: string, limit: usize) -> bytes ![Fs::read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
     let target = match path<ProjectRoot>(name) {
         Ok(target) => target,
         Err(_) => abort("invalid test path"),
@@ -6404,33 +6404,33 @@ flow load(name: string, limit: usize) -> bytes ![Fs.read<ProjectRoot>, Error<IOE
     return read_bytes_limited(target, limit);
 }
 
-public flow main(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
+public flow main(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
     let exact = load("input.txt", 4);
     let empty = load("empty.txt", 0);
     return if exact == utf8_encode("abcd") && empty == utf8_encode("") { 0 } else { 2 };
 }
 
-public flow overflow(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Error<IOError>] {
+public flow overflow(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Error<IOError>] {
     return handle { let unexpected = load("input.txt", 3); 999 } with {
-        Error<ReadLimitError>.raise(ReadLimitError.LimitExceeded(maximum)) => { finish if maximum == 3 { 3 } else { 99 }; }
+        Error<ReadLimitError>::raise(ReadLimitError::LimitExceeded(maximum)) => { finish if maximum == 3 { 3 } else { 99 }; }
     };
 }
 
-public flow zero(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Error<IOError>] {
+public flow zero(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Error<IOError>] {
     return handle { let unexpected = load("input.txt", 0); 999 } with {
-        Error<ReadLimitError>.raise(ReadLimitError.LimitExceeded(maximum)) => { finish if maximum == 0 { 0 } else { 99 }; }
+        Error<ReadLimitError>::raise(ReadLimitError::LimitExceeded(maximum)) => { finish if maximum == 0 { 0 } else { 99 }; }
     };
 }
 
-public flow missing(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Error<ReadLimitError>] {
+public flow missing(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Error<ReadLimitError>] {
     return handle { let unexpected = load("missing.txt", 2048); 999 } with {
-        Error<IOError>.raise(_) => { finish 7; }
+        Error<IOError>::raise(_) => { finish 7; }
     };
 }
 
-public flow large(args: Array<string>) -> i32 ![Fs.read<ProjectRoot>, Error<IOError>] {
+public flow large(args: Array<string>) -> i32 ![Fs::read<ProjectRoot>, Error<IOError>] {
     return handle { let unexpected = load("large.bin", 2048); 999 } with {
-        Error<ReadLimitError>.raise(ReadLimitError.LimitExceeded(maximum)) => { finish if maximum == 2048 { 0 } else { 99 }; }
+        Error<ReadLimitError>::raise(ReadLimitError::LimitExceeded(maximum)) => { finish if maximum == 2048 { 0 } else { 99 }; }
     };
 }
 "#,
@@ -6547,19 +6547,19 @@ spec RuntimeGate: trace = +Agentic & +Network & +Console;
 
 @model(model = "mock-agent-model")
 agent Planner(input: string) -> string {
-  return perform infer(Prompt.new().user(Public(input)));
+  return perform infer(Prompt::new().user(Public(input)));
 }
 
 @model(model = "mock-agent-model")
 @tools([EvidenceLookup])
 agent Reviewer(input: string) -> string ![Network] {
-  return perform infer(Prompt.new().user(Public(input)));
+  return perform infer(Prompt::new().user(Public(input)));
 }
 
 flow main(args: Array<string>) -> i32 ![Network, Error<IOError>] ~ RuntimeGate + EvidenceRuntimeGate
 {
-  let plan = Planner.run("runtime");
-  let answer = Reviewer.run(plan);
+  let plan = Planner::run("runtime");
+  let answer = Reviewer::run(plan);
   println(answer);
   return 0;
 }

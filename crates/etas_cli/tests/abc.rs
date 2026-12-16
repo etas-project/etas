@@ -282,22 +282,22 @@ fn bounded_channel_signal(root: &Path) {
         type Signal = { owner: Scheduler, tx: Sender<unit>, rx: Receiver<unit> };
         impl Signal {
             public flow new(owner: Scheduler) -> Signal {
-                let channels: ![ChannelOps => []] = Channel.handlers(owner);
-                let (tx,rx) = handle { Channel.bounded<unit>(1).unwrap() } with channels;
+                let channels: ![ChannelOps => []] = Channel::handlers(owner);
+                let (tx,rx) = handle { Channel::bounded<unit>(1).unwrap() } with channels;
                 return Signal { owner, tx, rx };
             }
             public flow notify(self) -> unit {
-                let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+                let channels: ![ChannelOps => []] = Channel::handlers(self.owner);
                 let sent = handle { self.tx.try_send(()) } with channels;
             }
             public flow wait(self) -> unit {
-                let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+                let channels: ![ChannelOps => []] = Channel::handlers(self.owner);
                 handle { self.rx.recv().unwrap().unwrap() } with channels
             }
         }
         flow main(args: Array<string>) -> i32 {
             return run((owner: Scheduler) => {
-                let ready = Signal.new(owner);
+                let ready = Signal::new(owner);
                 let child = start(() => { ready.notify(); return 42; });
                 ready.wait();
                 return await(child);
@@ -367,7 +367,7 @@ fn wait_for_timer(root: &Path) {
         r#"
         import std.runtime.time.{Duration, TimeError};
         flow main(args: Array<string>) -> i32 ![Error<TimeError>] {
-            perform std.effects.Clock.sleep(Duration { millis= 2000 });
+            perform std.effects.Clock::sleep(Duration { millis= 2000 });
             return 42;
         }
     "#,

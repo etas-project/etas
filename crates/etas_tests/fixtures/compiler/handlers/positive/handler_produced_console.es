@@ -7,15 +7,15 @@ effect Gate {
 }
 
 let HumanGate: ![Gate => Error<IOError>] = handler {
-    Gate.request(req) => {
+    Gate::request(req) => {
         println("approval requested");
         resume true;
     }
 };
 
-flow ask_once() -> bool ![Gate.request]
+flow ask_once() -> bool ![Gate::request]
 {
-    return perform Gate.request("publish");
+    return perform Gate::request("publish");
 }
 
 flow main(args: Array<string>) -> i32 ![Error<IOError>]

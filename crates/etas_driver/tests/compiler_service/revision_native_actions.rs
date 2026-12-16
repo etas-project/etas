@@ -22,7 +22,7 @@ agent Worker() -> bool {
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised() } with {
-        Net.tcp_connect<_, _>(host, port) => { finish host.host == "example.test" && port.port == 443; }
+        Net::tcp_connect<_, _>(host, port) => { finish host.host == "example.test" && port.port == 443; }
     };
 }
 "#,
@@ -50,8 +50,8 @@ flow main() -> bool ![Error<CompileError>] {
     let file = match path<Root>("cached") { Ok(path) => path, Err(_) => { return false; }, };
     let revised = compile(^Worker);
     return handle { revised(file) } with {
-        Fs.read<Other>(_) => { finish false; },
-        Fs.read<Root>(_) => { finish true; }
+        Fs::read<Other>(_) => { finish false; },
+        Fs::read<Root>(_) => { finish true; }
     };
 }
 "#,
@@ -77,7 +77,7 @@ agent Worker(stream: Buffer) -> i32 {
 flow main() -> i32 ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised(Buffer("source value")) } with {
-        Stream.read<Buffer>(_) => { finish 41; }
+        Stream::read<Buffer>(_) => { finish 41; }
     };
 }
 "#,
@@ -101,8 +101,8 @@ flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let open = connect;
     return handle { revised(open) } with {
-        Net.tcp_connect<_, _>(host, port) => { finish host.host == "example.test" && port.port == 443; },
-        Error<NetworkError>.raise(_) => { finish false; }
+        Net::tcp_connect<_, _>(host, port) => { finish host.host == "example.test" && port.port == 443; },
+        Error<NetworkError>::raise(_) => { finish false; }
     };
 }
 "#,

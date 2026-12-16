@@ -26,8 +26,8 @@ public flow priority<T, P>(xs: PriorityQueue<T, P>, value: T, p: P) -> PriorityQ
 public flow ordered<K, V>(xs: OrderedMap<K, V>, k: K, v: V) -> OrderedMap<K, V> { return std.collections.ordered_map_insert(xs, k, v); }
 public flow unique<T>(xs: OrderedSet<T>, value: T) -> OrderedSet<T> { return std.collections.ordered_set_insert(xs, value); }
 public flow set<T>(xs: Set<T>) -> Set<T> { return xs; }
-public flow ordered_new<K, V>(compare: (K, K) -> i32 ![]) -> OrderedMap<K, V> { return OrderedMap.new<K, V>(compare); }
-public flow unique_new<T>(compare: (T, T) -> i32 ![]) -> OrderedSet<T> { return OrderedSet.new<T>(compare); }
+public flow ordered_new<K, V>(compare: (K, K) -> i32 ![]) -> OrderedMap<K, V> { return OrderedMap::new<K, V>(compare); }
+public flow unique_new<T>(compare: (T, T) -> i32 ![]) -> OrderedSet<T> { return OrderedSet::new<T>(compare); }
 "#,
             ),
         ],
@@ -64,12 +64,12 @@ flow main(args: Array<string>) -> i32 {
     let checked_list: Option<i32> = api.list(l, index);
     let checked_slice: Option<i32> = api.slice(s, index);
     let checked_map: Option<string> = api.map(m, Key(4));
-    let d = api.deque(Deque.new<i32>().push_back(1), 2);
-    let q = api.queue(Queue.new<i32>().push(1), 2);
-    let st = api.stack(Stack.new<i32>().push(1), 2);
-    let pq = api.priority(PriorityQueue.new<string, i32>().push("low", 1), "high", 2);
-    let om = api.ordered(OrderedMap.new<i32, string>().insert(2, "two"), 1, "one");
-    let os = api.unique(OrderedSet.new<i32>().insert(2), 1);
+    let d = api.deque(Deque::new<i32>().push_back(1), 2);
+    let q = api.queue(Queue::new<i32>().push(1), 2);
+    let st = api.stack(Stack::new<i32>().push(1), 2);
+    let pq = api.priority(PriorityQueue::new<string, i32>().push("low", 1), "high", 2);
+    let om = api.ordered(OrderedMap::new<i32, string>().insert(2, "two"), 1, "one");
+    let os = api.unique(OrderedSet::new<i32>().insert(2), 1);
     var r = 0; for i in api.range(1, 3) { r = r * 10 + i; }
     var dc = 0; for i in d { dc = dc * 10 + i; }
     var qc = 0; for i in q { qc = qc * 10 + i; }
@@ -265,17 +265,17 @@ public flow unique<T>(entries: OrderedSet<T>) -> OrderedSet<T> { return entries;
 module repro.consumer;
 import repro.library.{ordered, priorities, unique};
 flow main(args: Array<string>) -> i32 {
-    let map = ordered(OrderedMap.new<string, i32>().insert("entry", 7));
+    let map = ordered(OrderedMap::new<string, i32>().insert("entry", 7));
     for (key, value) in map {
         let checked_key: string = key;
         let checked_value: i32 = value;
     }
-    let queue = priorities(PriorityQueue.new<string, i32>().push("work", 2));
+    let queue = priorities(PriorityQueue::new<string, i32>().push("work", 2));
     for (priority, value) in queue {
         let checked_priority: i32 = priority;
         let checked_value: string = value;
     }
-    for value in unique(OrderedSet.new<string>().insert("entry")) {
+    for value in unique(OrderedSet::new<string>().insert("entry")) {
         let checked_value: string = value;
     }
     return 0;

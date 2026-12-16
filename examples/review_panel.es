@@ -34,7 +34,7 @@ flow Panel(writer: Writer, reviewers: Array<RuleReviewer>, topic: string) -> Opt
 
 flow TestReview(writer: Writer, topic: string) -> Option<string> {
     return writer.write(topic) with {
-        Review.check(draft) => !std.text.is_empty(draft);
+        Review::check(draft) => !std.text.is_empty(draft);
     };
 }
 
@@ -43,8 +43,8 @@ agent RuleReviewer = { rule: ReviewRule };
 impl RuleReviewer ~ Reviewer {
     public flow review(self, draft: string) -> bool ![] {
         return match self.rule {
-            ReviewRule.Length => std.text.len(draft) > 20,
-            ReviewRule.Topic => std.text.contains(draft, "Etas"),
+            ReviewRule::Length => std.text.len(draft) > 20,
+            ReviewRule::Topic => std.text.contains(draft, "Etas"),
         };
     }
 }
@@ -52,19 +52,19 @@ impl RuleReviewer ~ Reviewer {
 flow main(args: Array<string>) -> i32 {
     let writer = Writer {};
     let reviewers = [
-        RuleReviewer { rule = ReviewRule.Length },
-        RuleReviewer { rule = ReviewRule.Topic },
+        RuleReviewer { rule = ReviewRule::Length },
+        RuleReviewer { rule = ReviewRule::Topic },
     ];
     // Model results are fixtures; the panel still executes real agent methods.
     let reviewed = Panel(writer, reviewers, "Introduce Etas") with {
-        Agentic.infer<_, string>(_, _) => "Etas coordinates agents with typed effects and handlers.";
+        Agentic::infer<_, string>(_, _) => "Etas coordinates agents with typed effects and handlers.";
     };
     match reviewed {
         Some(draft) => println(draft),
         None => { return 1; },
     };
     let exhausted = Panel(writer, reviewers, "Introduce Etas") with {
-        Agentic.infer<_, string>(_, _) => "Too short";
+        Agentic::infer<_, string>(_, _) => "Too short";
     };
     match exhausted {
         None => println("No approved draft after three attempts."),

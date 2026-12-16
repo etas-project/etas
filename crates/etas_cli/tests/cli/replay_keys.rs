@@ -29,7 +29,7 @@ fn checkpoint_private_keys_survive_process_restart_without_persisting_approval_r
 module app.main;
 import std.runtime.checkpoint;
 effect Approval { action request(reason: string) -> bool; }
-flow ask() -> bool { return perform Approval.request("cli-private-replay-marker-9074"); }
+flow ask() -> bool { return perform Approval::request("cli-private-replay-marker-9074"); }
 flow main(args: Array<string>) -> i32 { let allowed = ask(); checkpoint("saved"); if allowed { return 0; } return 1; }
 "#,
     )

@@ -119,11 +119,11 @@ fn native_compiler_profile_checks_and_installs_guarded_flow_and_callee_plans() {
         let body = format!(
             r#"
 effect Gate {{ action check() -> unit; action send() -> unit; }}
-spec Safe: trace = Gate.check >> Gate.send;
+spec Safe: trace = Gate::check >> Gate::send;
 flow guarded() -> i32 ![] ~ Safe {{
-    handle {{ perform Gate.check(); perform Gate.send(); }} with {{
-        Gate.check() => {{ resume (); }}
-        Gate.send() => {{ resume (); }}
+    handle {{ perform Gate::check(); perform Gate::send(); }} with {{
+        Gate::check() => {{ resume (); }}
+        Gate::send() => {{ resume (); }}
     }};
     return 7;
 }}
@@ -154,18 +154,18 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {{
 fn native_compiler_profile_checks_and_invokes_edited_guarded_flow_and_callee_plans() {
     for reflected in ["guarded", "wrapper"] {
         let replacement = if reflected == "guarded" {
-            "let edited = true; handle { perform Gate.check(); perform Gate.send(); } with { Gate.check() => { let value = (); resume value; } Gate.send() => { resume (); } }; return 9;"
+            "let edited = true; handle { perform Gate::check(); perform Gate::send(); } with { Gate::check() => { let value = (); resume value; } Gate::send() => { resume (); } }; return 9;"
         } else {
             "let edited = true; return guarded();"
         };
         let body = format!(
             r#"
 effect Gate {{ action check() -> unit; action send() -> unit; }}
-spec Safe: trace = Gate.check >> Gate.send;
+spec Safe: trace = Gate::check >> Gate::send;
 flow guarded() -> i32 ![] ~ Safe {{
-    handle {{ perform Gate.check(); perform Gate.send(); }} with {{
-        Gate.check() => {{ resume (); }}
-        Gate.send() => {{ resume (); }}
+    handle {{ perform Gate::check(); perform Gate::send(); }} with {{
+        Gate::check() => {{ resume (); }}
+        Gate::send() => {{ resume (); }}
     }};
     return 7;
 }}
@@ -357,8 +357,8 @@ flow invoke<effect F>() -> unit ![F, Error<CompileError>] {
     return;
 }
 
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
-    invoke<![Console.stdout_write]>();
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
+    invoke<![Console::stdout_write]>();
     return 1;
 }
 "#,
@@ -419,8 +419,8 @@ flow normalize<effect E>() -> unit ![E] { return; }
 flow wrapper<effect F>() -> unit ![F] {
     return;
 }
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
-    let selected: () -> unit ![Console.stdout_write] = wrapper;
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
+    let selected: () -> unit ![Console::stdout_write] = wrapper;
     let body = match parse_body("let definition: CallableDef<() -> unit ![F]> = ^normalize; return;") {
         Ok(body) => body, Err(_) => { return -1; },
     };
@@ -455,8 +455,8 @@ fn native_compiler_profile_revises_a_direct_effect_row_generic_flow() {
     let workspace = project_with_imports(
         r#"
 flow normalize<effect E>() -> unit ![E] { return; }
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
-    let definition: CallableDef<() -> unit ![Console.stdout_write]> = ^normalize;
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
+    let definition: CallableDef<() -> unit ![Console::stdout_write]> = ^normalize;
     let body = match parse_body("return;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
     revised();
@@ -478,11 +478,11 @@ fn native_compiler_profile_executes_revised_flow_with_scoped_action_handler() {
     let workspace = project_with_imports(
         r#"
 effect Choice { action decide() -> unit; }
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("old-first")?; println("old-second")?; resume; } };
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("old-first")?; println("old-second")?; resume; } };
     return;
 }
-flow callback() -> unit ![Choice.decide] { perform Choice.decide(); return; }
+flow callback() -> unit ![Choice::decide] { perform Choice::decide(); return; }
 flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let body = match parse_body("handle { f(); } with { Choice.decide() => { println(\"first\")?; println(\"second\")?; resume; } }; return;") {
         Ok(body) => body, Err(_) => { return -1; },
@@ -508,11 +508,11 @@ fn native_compiler_profile_rejects_revised_flow_with_a_wider_handler_trace() {
     let workspace = project_with_imports(
         r#"
 effect Choice { action decide() -> unit; }
-flow normalize(f: () -> unit ![Choice.decide]) -> unit ![] {
-    handle { f(); } with { Choice.decide() => { println("old-first")?; println("old-second")?; resume; } };
+flow normalize(f: () -> unit ![Choice::decide]) -> unit ![] {
+    handle { f(); } with { Choice::decide() => { println("old-first")?; println("old-second")?; resume; } };
     return;
 }
-flow callback() -> unit ![Choice.decide] { perform Choice.decide(); return; }
+flow callback() -> unit ![Choice::decide] { perform Choice::decide(); return; }
 flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let body = match parse_body("handle { f(); } with { Choice.decide() => { println(\"first\")?; println(\"second\")?; println(\"third\")?; resume; } }; return;") {
         Ok(body) => body, Err(_) => { return -1; },
@@ -548,7 +548,7 @@ fn native_compiler_profile_revises_a_public_exported_dependency_flow() {
     .unwrap();
     fs::write(
         library.join("src/library/api.es"),
-        "module library.api; import std.io.println; public flow lookup() -> i32 ![Console.stdout_write] { println(\"original\")?; return 7; }",
+        "module library.api; import std.io.println; public flow lookup() -> i32 ![Console::stdout_write] { println(\"original\")?; return 7; }",
     )
     .unwrap();
     let options = etas_driver::DriverOptions {
@@ -574,7 +574,7 @@ import first.library.api.lookup as reflected;
 import std.compiler.{compile, parse_body, CompileError};
 import std.io.println;
 agent Worker() -> i32 { return 1; }
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
     let body = match parse_body("println(\"revised\")?; return 9;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile((^reflected).with_body(body));
     let value = revised() + original();
@@ -1072,7 +1072,7 @@ fn metadata_generic_application_preserves_repeated_callback_trace() {
 #[test]
 fn metadata_generic_application_deduplicates_explicit_and_bound_actions() {
     assert_metadata_generic_callback_application(
-        "public flow identity<effect E>(f: () -> unit ![E]) -> unit ![Console.stdout_write, E] { perform Console.stdout_write(\"fixed\"); f(); f(); return; }",
+        "public flow identity<effect E>(f: () -> unit ![E]) -> unit ![Console::stdout_write, E] { perform Console::stdout_write(\"fixed\"); f(); f(); return; }",
     );
 }
 
@@ -1104,7 +1104,7 @@ import first.library.api.identity;
 import std.compiler.CallableDef;
 agent Worker() -> i32 { return 1; }
 flow main(args: Array<string>) -> i32 {
-    let definition: CallableDef<(() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write]> = ^identity;
+    let definition: CallableDef<(() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write]> = ^identity;
     return 1;
 }
 "#).unwrap();
@@ -1144,8 +1144,8 @@ flow main(args: Array<string>) -> i32 {
     .unwrap();
     fs::write(equivalent.join("src/library/api.es"), format!(r#"module library.api;
 {declaration}
-flow callback() -> unit ![Console.stdout_write] {{ perform Console.stdout_write("x"); return; }}
-flow prepare() -> unit ![Console.stdout_write] {{ identity<![Console.stdout_write]>(callback); return; }}
+flow callback() -> unit ![Console::stdout_write] {{ perform Console::stdout_write("x"); return; }}
+flow prepare() -> unit ![Console::stdout_write] {{ identity<![Console::stdout_write]>(callback); return; }}
 "#)).unwrap();
     let local = etas_driver::load_project(
         &options,
@@ -1288,7 +1288,7 @@ import first.library.api.identity;
 import std.compiler.CallableDef;
 agent Worker() -> i32 { return 1; }
 flow main(args: Array<string>) -> i32 {
-    let definition: CallableDef<() -> unit ![Console.stdout_write]> = ^identity;
+    let definition: CallableDef<() -> unit ![Console::stdout_write]> = ^identity;
     return 1;
 }
 "#,
@@ -1829,12 +1829,12 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tree) -> Tree ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let result = revised(Tree.Branch(Tree.Leaf(1), Tree.Leaf(2)));
+    let result = revised(Tree::Branch(Tree::Leaf(1), Tree::Leaf(2)));
     return match result {
-        Tree.Leaf(_) => 0,
-        Tree.Branch(left, _) => match left {
-            Tree.Leaf(value) => value,
-            Tree.Branch(_, _) => 0,
+        Tree::Leaf(_) => 0,
+        Tree::Branch(left, _) => match left {
+            Tree::Leaf(value) => value,
+            Tree::Branch(_, _) => 0,
         },
     };
 }
@@ -1862,13 +1862,13 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tree<i32>) -> Tree<i32> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tree<i32> = Tree.Branch(Tree.Leaf(1), Tree.Leaf(2));
+    let value: Tree<i32> = Tree::Branch(Tree::Leaf(1), Tree::Leaf(2));
     let result = revised(value);
     return match result {
-        Tree.Leaf(_) => 0,
-        Tree.Branch(left, _) => match left {
-            Tree.Leaf(value) => value,
-            Tree.Branch(_, _) => 0,
+        Tree::Leaf(_) => 0,
+        Tree::Branch(left, _) => match left {
+            Tree::Leaf(value) => value,
+            Tree::Branch(_, _) => 0,
         },
     };
 }
@@ -1985,8 +1985,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Indexed<i32>) -> Indexed<i32> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Indexed<i32> = Indexed.Value(7);
-    return match revised(value) { Indexed.Value(result) => result, };
+    let value: Indexed<i32> = Indexed::Value(7);
+    return match revised(value) { Indexed::Value(result) => result, };
 }
 "#,
     )
@@ -2015,8 +2015,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tagged<Marker>) -> Tagged<Marker> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tagged<Marker> = Tagged.Value(Marker(7));
-    return match revised(value) { Tagged.Value(_) => 1, };
+    let value: Tagged<Marker> = Tagged::Value(Marker(7));
+    return match revised(value) { Tagged::Value(_) => 1, };
 }
 "#,
     )
@@ -2046,8 +2046,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tagged<Marker>) -> Tagged<Marker> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tagged<Marker> = Tagged.Value(Marker(7));
-    return match revised(value) { Tagged.Value(_) => 1, };
+    let value: Tagged<Marker> = Tagged::Value(Marker(7));
+    return match revised(value) { Tagged::Value(_) => 1, };
 }
 "#,
     )
@@ -2080,8 +2080,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tagged<Marker>) -> Tagged<Marker> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tagged<Marker> = Tagged.Value(Marker(7));
-    return match revised(value) { Tagged.Value(_) => 1, };
+    let value: Tagged<Marker> = Tagged::Value(Marker(7));
+    return match revised(value) { Tagged::Value(_) => 1, };
 }
 "#,
     )
@@ -2118,8 +2118,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tagged<Marker>) -> Tagged<Marker> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tagged<Marker> = Tagged.Value(Marker(7));
-    return match revised(value) { Tagged.Value(_) => 1, };
+    let value: Tagged<Marker> = Tagged::Value(Marker(7));
+    return match revised(value) { Tagged::Value(_) => 1, };
 }
 "#,
     )
@@ -2155,8 +2155,8 @@ flow main(args: Array<string>) -> i32 ![Error<CompileError>] {
     let definition: CallableDef<(Tagged<Marker>) -> Tagged<Marker> ![]> = ^identity;
     let body = match parse_body("return value;") { Ok(body) => body, Err(_) => { return -1; }, };
     let revised = compile(definition.with_body(body));
-    let value: Tagged<Marker> = Tagged.Value(Marker(7));
-    return match revised(value) { Tagged.Value(_) => 1, };
+    let value: Tagged<Marker> = Tagged::Value(Marker(7));
+    return match revised(value) { Tagged::Value(_) => 1, };
 }
 "#,
     )
@@ -2407,8 +2407,8 @@ fn exported_external_frozen_contract_keeps_effectful_requested_trace() {
     fs::write(
         library.join("src/library/api.es"),
         r#"module library.api;
-public flow identity<T>(value: T) -> T ![Console.stdout_write] {
-    perform Console.stdout_write("source");
+public flow identity<T>(value: T) -> T ![Console::stdout_write] {
+    perform Console::stdout_write("source");
     return value;
 }
 "#,
@@ -2433,12 +2433,12 @@ public flow identity<T>(value: T) -> T ![Console.stdout_write] {
 import first.library.api.identity;
 import std.compiler.{compile, parse_body, CallableDef, CompileError};
 agent Worker() -> i32 { return 1; }
-public flow replacement() -> ((bool) -> bool ![Console.stdout_write]) ![Error<CompileError>] {
-    let definition: CallableDef<(bool) -> bool ![Console.stdout_write]> = ^identity;
+public flow replacement() -> ((bool) -> bool ![Console::stdout_write]) ![Error<CompileError>] {
+    let definition: CallableDef<(bool) -> bool ![Console::stdout_write]> = ^identity;
     let body = match parse_body("perform Console.stdout_write(\"new\"); return value;") { Ok(body) => body, Err(_) => { return abort("invalid body"); }, };
     return compile(definition.with_body(body));
 }
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
     let revised = replacement();
     if revised(true) { return 1; }
     return 0;
@@ -2502,7 +2502,7 @@ flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError
         r#"module consumer.main;
 import producer.app.main.replacement;
 import std.compiler.CompileError;
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
     let revised = replacement();
     if revised(true) { return 1; }
     return 0;
@@ -2582,8 +2582,8 @@ fn assert_exported_external_callback_contract(independent_action: bool) {
         library.join("src/library/api.es"),
         if independent_action {
             r#"module library.api;
-public flow identity<effect E>(callback: () -> unit ![E]) -> unit ![Console.stdout_write, E] {
-    perform Console.stdout_write("independent"); callback(); callback(); return;
+public flow identity<effect E>(callback: () -> unit ![E]) -> unit ![Console::stdout_write, E] {
+    perform Console::stdout_write("independent"); callback(); callback(); return;
 }
 "#
         } else {
@@ -2614,14 +2614,14 @@ public flow identity<effect E>(callback: () -> unit ![E]) -> unit ![E] {
 import first.library.api.identity;
 import std.compiler.{compile, parse_body, CallableDef, CompileError};
 agent Worker() -> i32 { return 1; }
-public flow replacement() -> (((() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write])) ![Error<CompileError>] {
-    let definition: CallableDef<(() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write]> = ^identity;
+public flow replacement() -> (((() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write])) ![Error<CompileError>] {
+    let definition: CallableDef<(() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write]> = ^identity;
     let body = match parse_body("callback(); callback(); return;") { Ok(body) => body, Err(_) => { return abort("invalid body"); }, };
     return compile(definition.with_body(body));
 }
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
     let invoke = replacement();
-    invoke(() => { perform Console.stdout_write("callback"); return; });
+    invoke(() => { perform Console::stdout_write("callback"); return; });
     return 1;
 }
 "#).unwrap();
@@ -2748,9 +2748,9 @@ flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError
         r#"module consumer.main;
 import producer.app.main.replacement;
 import std.compiler.CompileError;
-flow main(args: Array<string>) -> i32 ![Console.stdout_write, Error<CompileError>] {
+flow main(args: Array<string>) -> i32 ![Console::stdout_write, Error<CompileError>] {
     let revised = replacement();
-    revised(() => { perform Console.stdout_write("callback"); return; });
+    revised(() => { perform Console::stdout_write("callback"); return; });
     return 1;
 }
 "#,

@@ -334,9 +334,9 @@ agent Worker() -> i32 { return 19; }
 enum Holder<T> { Empty, Named { actor: T }, }
 flow main() -> i32 ![Error<CompileError>] {
     let selected = compile(^Worker);
-    let wrapped = Holder.Named<Worker> { actor = selected };
+    let wrapped = Holder::Named<Worker> { actor = selected };
     checkpoint("named enum");
-    return match wrapped { Holder.Named { actor } => actor(), Holder.Empty => 0, };
+    return match wrapped { Holder::Named { actor } => actor(), Holder::Empty => 0, };
 }
 "#;
     let (source, artifact) = save_captured(program, &[None], 19);

@@ -50,8 +50,8 @@ module app.main;
 effect Solver { action ask() -> i32; }
 flow main(args: Array<string>) -> i32 {
     let cached = args.is_empty();
-    return perform Solver.ask() with {
-        Solver.ask() => { if cached { resume 11; } resume 12; }
+    return perform Solver::ask() with {
+        Solver::ask() => { if cached { resume 11; } resume 12; }
     };
 }
 "#,
@@ -105,16 +105,16 @@ import std.io.println;
 effect Stages { action main() -> i32; }
 effect Progress { action write(text: string) -> unit; }
 flow body() -> i32 ![Stages, Progress] {
-    perform Progress.write("before");
-    let value = perform Stages.main();
-    perform Progress.write("after");
+    perform Progress::write("before");
+    let value = perform Stages::main();
+    perform Progress::write("after");
     return value;
 }
 flow facade() -> i32 ![Stages, Console, Error<IOError>] {
-    return body() with { Progress.write(text) => { println(text); resume; } };
+    return body() with { Progress::write(text) => { println(text); resume; } };
 }
 flow main(args: Array<string>) -> i32 ![Console, Error<IOError>] {
-    return facade() with { Stages.main() => { resume 0; } };
+    return facade() with { Stages::main() => { resume 0; } };
 }
 "#,
     );
@@ -141,11 +141,11 @@ module app.main;
 effect Probe { action ask() -> bool; }
 type Value = { number: i32 };
 flow controller() -> Result<Value, string> ![Probe] {
-    let selected = perform Probe.ask();
+    let selected = perform Probe::ask();
     if selected { Ok(Value { number = 7 }) } else { Err("controller") }
 }
 flow main(args: Array<string>) -> i32 {
-    let value = controller() with { Probe.ask() => { finish Err("sentinel"); } };
+    let value = controller() with { Probe::ask() => { finish Err("sentinel"); } };
     return match value { Ok(value) => value.number, Err(_) => 0 };
 }
 "#,

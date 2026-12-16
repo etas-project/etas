@@ -2,11 +2,11 @@ use super::*;
 
 const LIBRARY: &str = r#"
 module library.api;
-public spec Named { flow name(self) -> string ![Console.stdout_write]; }
+public spec Named { flow name(self) -> string ![Console::stdout_write]; }
 public type Label = string;
 impl Label ~ Named {
-    flow name(self) -> string ![Console.stdout_write] {
-        perform Console.stdout_write("label");
+    flow name(self) -> string ![Console::stdout_write] {
+        perform Console::stdout_write("label");
         return "label";
     }
 }
@@ -82,7 +82,7 @@ fn object_witnesses_replay_through_binary_packages_and_reexports() {
 module app.main;
 import {alias}.library.api.{{Named, Label, make, pack}};
 public flow forward() -> ? ~ Named ![] {{ return make(); }}
-flow main() -> usize ![Console.stdout_write] {{
+flow main() -> usize ![Console::stdout_write] {{
     let first = forward();
     let second = pack(Label("second"));
     return first.name().len() + second.name().len();

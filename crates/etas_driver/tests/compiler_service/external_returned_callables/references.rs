@@ -9,7 +9,7 @@ mod returns;
 fn a_returned_instantiated_private_flow_keeps_its_error_type() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 public flow make() -> ((i32) -> i32 ![Error<i32>]) ![] { return fail; }
 public flow lookup() -> i32 { return 7; }
 "#,
@@ -49,7 +49,7 @@ flow main() -> string ![] { let callback = make(); return callback(" trimmed ");
 fn generic_wrappers_compose_the_environment_of_a_returned_reference() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 private flow original<T>() -> ((T) -> T ![Error<T>]) ![] { return fail; }
 public flow make<U>() -> ((Array<U>) -> Array<U> ![Error<Array<U>>]) ![] { return original<Array<U>>(); }
 public flow lookup() -> i32 { return 7; }
@@ -83,7 +83,7 @@ flow main() -> Array<i32> ![Error<Array<i32>>] { let callback = make<i32>(); ret
 fn a_nested_generic_closure_retains_the_creation_environment_of_its_reference() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
-private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>.raise(value); }
+private flow fail<T>(value: T) -> T ![Error<T>] { return perform Error<T>::raise(value); }
 private flow original<T>() -> (() -> ((T) -> T ![Error<T>]) ![]) ![] {
     return () => { return fail; };
 }

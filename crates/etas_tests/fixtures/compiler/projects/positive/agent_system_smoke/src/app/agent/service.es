@@ -8,7 +8,7 @@ agent SmokeWriter = {};
 
 impl SmokeWriter {
     public flow run(self, input: string) -> string {
-        return perform infer(Prompt.new()
+        return perform infer(Prompt::new()
             .system(Trusted("Return one short smoke-test sentence."))
             .data(input));
     }

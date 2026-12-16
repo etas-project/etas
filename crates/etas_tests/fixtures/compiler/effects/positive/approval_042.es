@@ -1,6 +1,6 @@
 module tests.compiler.effects.positive.approval_042;
 
-flow approval_quasar_quasar_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_quasar_quasar_entry(seed: i32) -> i32 ![Approval::request]
 {
     var quasar_total = approval_quasar_quasar_prepare(seed);
     quasar_total = quasar_total + approval_quasar_quasar_route(seed + 7);
@@ -106,7 +106,7 @@ flow approval_quasar_quasar_finish(seed: i32) -> i32 ![]
     return yonder_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var quasar_seed = 10;
     if args.len() > 0 {

@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_046;
 
 import std.io.{println};
 
-flow approval_errors_beacon_zircon_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_beacon_zircon_entry(seed: i32) -> i32 ![Approval::request]
 {
     var zircon_total = approval_errors_beacon_zircon_prepare(seed);
     zircon_total = zircon_total + approval_errors_beacon_zircon_route(seed + 6);
@@ -108,7 +108,7 @@ flow approval_errors_beacon_zircon_finish(seed: i32) -> i32 ![]
     return zephyr_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var zircon_seed = 7;
     if args.len() > 0 {

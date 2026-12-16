@@ -238,7 +238,7 @@ fn callable_checkpoint_rejects_forged_projection_program_type_and_capture_facts(
 fn callable_checkpoint_cannot_substitute_a_target_with_broader_effects() {
     let program = PROGRAM.replace(
         "{ return () => value; }",
-        "{ let evil: () -> i32 ![Console.stdout_write] = () => { perform Console.stdout_write(\"not allowed\"); return 19; }; return () => value; }",
+        "{ let evil: () -> i32 ![Console::stdout_write] = () => { perform Console::stdout_write(\"not allowed\"); return 19; }; return () => value; }",
     );
     let (sources, mut artifact) = save_captured(&program, &[None], 20);
     let (checked, definitions, revisions) = restore_captured(&program, &sources);

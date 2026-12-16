@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Email.send & (Approval.request >> Email.send);
+spec FixturePolicy: trace = +Email::send & (Approval::request >> Email::send);
 
 flow policies_negative_approval_only_one_branch_exercise_33(seed: i32) -> i32
     ~ FixturePolicy
@@ -136,9 +136,9 @@ flow policies_negative_approval_only_one_branch_exercise_33(seed: i32) -> i32
     let policies_negative_approval_only_one_branch_adjust_33: i32 -> i32 = (value: i32) => value + 33;
     total = policies_negative_approval_only_one_branch_adjust_33(total);
     if seed > 10 {
-        perform Approval.request("branch only");
+        perform Approval::request("branch only");
     }
-    perform Email.send("WorkAccount", "body");
+    perform Email::send("WorkAccount", "body");
     total = total + 10;
     total = total + policies_negative_approval_only_one_branch_score_33(2);
     total = total + policies_negative_approval_only_one_branch_finish_33(1);

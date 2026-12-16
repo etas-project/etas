@@ -189,7 +189,7 @@ fn external_callable_effect_selector_preserves_agent_method_identity() {
 import std.compiler.CallableDef;
 public agent Worker(value: bool) -> bool ![] { return value; }
 public agent Other(value: bool) -> bool ![] { return value; }
-public flow invoke(draft: CallableDef<() -> unit ![Agentic.infer<Worker.run, bool>]>) -> unit ![] { return; }
+public flow invoke(draft: CallableDef<() -> unit ![Agentic::infer<Worker::run, bool>]>) -> unit ![] { return; }
 "#,
     );
     let metadata = etas_package::read_package_metadata_artifact(&workspace.0.join("library"))
@@ -417,7 +417,7 @@ fn external_method_reflection_rejects_private_missing_and_unchecked_targets() {
             output.diagnostics
         );
     }
-    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote.explain; return; }".into();
+    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote::explain; return; }".into();
     for origin in &mut loaded.loaded.input.environment.external_definition_origins {
         if let Some(headers) = origin
             .descriptors
@@ -459,7 +459,7 @@ public flow lookup() -> i32 { return 7; }
 "#,
     );
     let mut loaded = origin_metadata::consumer(&workspace, "dep");
-    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote.explain; return; }".into();
+    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote::explain; return; }".into();
     let checked = origin_metadata::check(&loaded);
     let metadata = etas_package::read_package_metadata_artifact(&workspace.0.join("library"))
         .unwrap()
@@ -488,7 +488,7 @@ public flow lookup() -> i32 { return 7; }
         panic!("callable");
     };
     assert_eq!(callable.id, selected.callable);
-    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote.echo; return; }".into();
+    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker as Remote; flow main() -> unit { let method = ^Remote::echo; return; }".into();
     let output = Frontend.check_project(loaded.loaded.input.clone());
     assert!(output.checked.is_none());
     assert!(
@@ -556,7 +556,7 @@ fn external_method_reflection_follows_public_reexport_identity() {
     )
     .unwrap();
     let mut loaded = origin_metadata::consumer(&workspace, "dep");
-    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.forward.Forwarded as Remote; import dep.library.api.Worker as Original; flow main() -> unit { let method = ^Remote.explain; let original = ^Original.explain; return; }".into();
+    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.forward.Forwarded as Remote; import dep.library.api.Worker as Original; flow main() -> unit { let method = ^Remote::explain; let original = ^Original::explain; return; }".into();
     let checked = origin_metadata::check(&loaded);
     let definitions = prepare_native_definitions(&loaded, &checked, Default::default()).unwrap();
     let expression = *checked.types.reflections.keys().next().unwrap();
@@ -587,7 +587,7 @@ fn external_default_method_visibility_is_not_inferred_from_agent_visibility() {
         "module library.api; public agent Worker; impl agent Worker { private flow run() -> i32 { return 1; } } public flow lookup() -> i32 { return 7; }",
     );
     let mut loaded = origin_metadata::consumer(&workspace, "dep");
-    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker; flow main() -> unit { let method = ^Worker.run; return; }".into();
+    loaded.loaded.input.sources[0].text = "module app.main; import dep.library.api.Worker; flow main() -> unit { let method = ^Worker::run; return; }".into();
     let output = Frontend.check_project(loaded.loaded.input.clone());
     assert!(output.checked.is_none());
     assert!(

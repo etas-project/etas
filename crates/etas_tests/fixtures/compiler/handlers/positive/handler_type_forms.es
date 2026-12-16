@@ -6,8 +6,8 @@ effect Gate {
 
 alias HandleOnly = ![Gate];
 alias HandleFor = ![Gate for string];
-alias Transform = ![Gate => Console.stdout_write];
-alias TransformFor = ![Gate => Console.stdout_write, Error<IOError> for Result<string, IOError>];
+alias Transform = ![Gate => Console::stdout_write];
+alias TransformFor = ![Gate => Console::stdout_write, Error<IOError> for Result<string, IOError>];
 alias EmptyProduced = ![Gate => []];
 
 flow main(args: Array<string>) -> i32 ![]

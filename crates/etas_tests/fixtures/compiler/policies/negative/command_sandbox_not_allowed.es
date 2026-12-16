@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = -Command.run;
+spec FixturePolicy: trace = -Command::run;
 
 flow policies_negative_command_sandbox_not_allowed_exercise_34(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,7 +135,7 @@ flow policies_negative_command_sandbox_not_allowed_exercise_34(seed: i32) -> i32
     }
     let policies_negative_command_sandbox_not_allowed_adjust_34: i32 -> i32 = (value: i32) => value + 34;
     total = policies_negative_command_sandbox_not_allowed_adjust_34(total);
-    let result = perform Command.run("HostCommandSandbox", ["sh", "-c", "date"]);
+    let result = perform Command::run("HostCommandSandbox", ["sh", "-c", "date"]);
     total = total + result.status;
     total = total + policies_negative_command_sandbox_not_allowed_score_34(2);
     total = total + policies_negative_command_sandbox_not_allowed_finish_34(1);

@@ -10,19 +10,19 @@ module tests.compiler.std_conformance.effect.prompt_trust_secret_rejections;
 type Incident = { id: string, body: string };
 
 flow leak_secret(secret: Secret<Incident>) -> Prompt {
-    return Prompt.new().data(secret);
+    return Prompt::new().data(secret);
 }
 
 flow untrusted_system(raw: Untrusted<string>) -> Prompt {
-    return Prompt.new().system(raw);
+    return Prompt::new().system(raw);
 }
 
 flow sanitized_system(clean: Sanitized<string>) -> Prompt {
-    return Prompt.new().system(clean);
+    return Prompt::new().system(clean);
 }
 
 agent BadWriter(input: Secret<Incident>) -> string {
-    return Prompt.new().system(input);
+    return Prompt::new().system(input);
 }
 
 flow main(args: Array<string>) -> i32 {

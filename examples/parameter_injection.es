@@ -7,7 +7,7 @@ effect Project {
 }
 
 flow greeting(who: string, @inject prefix: string, punctuation: string = "!",
-    @inject(Project.name) project: string) -> string ![] {
+    @inject(Project::name) project: string) -> string ![] {
     return prefix + who + " from " + project + punctuation;
 }
 
@@ -34,12 +34,12 @@ impl ValueBox<B> ~ Value<B> {
 
 flow main(args: Array<string>) -> i32 ![] {
     let text = greeting("Etas") with {
-        Inject<string>.get(name) => "Hello ";
-        Project.name() => "scoped injection";
+        Inject<string>::get(name) => "Hello ";
+        Project::name() => "scoped injection";
     };
-    let selected = select(0) with { Inject<i32>.get(name) => 42; };
-    let owner = Box { seed = 0 }.read() with { Inject<i32>.get(name) => 21; };
-    let inherited = ValueBox { seed = 0 }.read() with { Inject<i32>.get(name) => 21; };
+    let selected = select(0) with { Inject<i32>::get(name) => 42; };
+    let owner = Box { seed = 0 }.read() with { Inject<i32>::get(name) => 21; };
+    let inherited = ValueBox { seed = 0 }.read() with { Inject<i32>::get(name) => 21; };
     let explicit = greeting("Etas", prefix = "Hi ", project = "explicit arguments");
     if selected == 42 && owner + inherited == 42 && text == "Hello Etas from scoped injection!" && explicit == "Hi Etas from explicit arguments!" {
         return 0;

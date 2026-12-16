@@ -16,6 +16,6 @@ spec Encoder {
 flow main(args: Array<string>) -> i32
 {
     let packet = Packet { body = "missing impl" };
-    let encoded: string = packet::Encoder.encode();
+    let encoded: string = packet::Encoder::encode();
     return 0;
 }

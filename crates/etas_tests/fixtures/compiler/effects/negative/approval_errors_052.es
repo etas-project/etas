@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_052;
 
 import std.io.{println};
 
-flow approval_errors_haven_flint_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_haven_flint_entry(seed: i32) -> i32 ![Approval::request]
 {
     var flint_total = approval_errors_haven_flint_prepare(seed);
     flint_total = flint_total + approval_errors_haven_flint_route(seed + 3);
@@ -108,7 +108,7 @@ flow approval_errors_haven_flint_finish(seed: i32) -> i32 ![]
     return ridge_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var flint_seed = 2;
     if args.len() > 0 {

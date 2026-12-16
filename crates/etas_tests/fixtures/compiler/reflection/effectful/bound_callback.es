@@ -7,13 +7,13 @@ flow Worker<effect E>(f: () -> unit ![E]) -> unit ![E] {
     return;
 }
 
-flow emit() -> unit ![Console.stdout_write] {
+flow emit() -> unit ![Console::stdout_write] {
     println("effectful callback")?;
     return;
 }
 
-flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console.stdout_write] {
-    let original: (() -> unit ![Console.stdout_write]) -> unit ![Console.stdout_write] = Worker;
+flow main(args: Array<string>) -> i32 ![Error<CompileError>, Console::stdout_write] {
+    let original: (() -> unit ![Console::stdout_write]) -> unit ![Console::stdout_write] = Worker;
     let intercepted = match parse_body("handle { f(); } with { Console.stdout_write(_) => { resume; } }; return;") {
         Ok(body) => body,
         Err(_) => { return abort("fixture body must parse"); },

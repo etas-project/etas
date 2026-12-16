@@ -39,11 +39,11 @@ public flow run_runtime(request: RuntimeRequest) -> RuntimeReview ![Error<IOErro
         RuntimeMemory.Reviews.put_versioned(request.topic, review, stale);
         review
     } with {
-        Error<StorageError>.raise(error) => {
+        Error<StorageError>::raise(error) => {
             if error.code == "condition_conflict" {
                 finish fallback_review(request.topic);
             }
-            perform Error.raise<StorageError>(error);
+            perform Error::raise<StorageError>(error);
         }
     };
     if handled.score < 0 {

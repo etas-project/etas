@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_053;
 
 
-flow command_sandbox_cipher_cipher_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_cipher_cipher_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var cipher_total = command_sandbox_cipher_cipher_prepare(seed);
     cipher_total = cipher_total + command_sandbox_cipher_cipher_route(seed + 9);
@@ -107,7 +107,7 @@ flow command_sandbox_cipher_cipher_finish(seed: i32) -> i32 ![]
     return charlie_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var cipher_seed = 10;
     if args.len() > 0 {

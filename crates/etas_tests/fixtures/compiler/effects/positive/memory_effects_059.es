@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_059;
 
 import std.memory.{region};
 
-flow memory_effects_islet_islet_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_islet_islet_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var islet_total = memory_effects_islet_islet_prepare(seed);
     islet_total = islet_total + memory_effects_islet_islet_route(seed + 6);
@@ -108,7 +108,7 @@ flow memory_effects_islet_islet_finish(seed: i32) -> i32 ![]
     return summit_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var islet_seed = 5;
     if args.len() > 0 {

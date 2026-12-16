@@ -4,10 +4,10 @@ public effect Supply {
     action value<T>() -> T;
 }
 public type Settings = {
-    @inject(Supply.first)
+    @inject(Supply::first)
     first: i32,
     explicit: i32,
-    @inject(Supply.first)
+    @inject(Supply::first)
     second: i32,
 };
 public type Box<T> = {
@@ -17,7 +17,7 @@ public type Box<T> = {
 };
 public type NamedBox<T> = {
     marker: T,
-    @inject(Supply.value<T>)
+    @inject(Supply::value<T>)
     value: T,
 };
 public alias NumberKey = i32;

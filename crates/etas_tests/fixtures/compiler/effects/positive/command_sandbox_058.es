@@ -1,7 +1,7 @@
 module tests.compiler.effects.positive.command_sandbox_058;
 
 
-flow command_sandbox_helios_helios_entry(seed: i32) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow command_sandbox_helios_helios_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var helios_total = command_sandbox_helios_helios_prepare(seed);
     helios_total = helios_total + command_sandbox_helios_helios_route(seed + 5);
@@ -107,7 +107,7 @@ flow command_sandbox_helios_helios_finish(seed: i32) -> i32 ![]
     return lagoon_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Command.run<DefaultCommandSandbox>]
+flow main(args: Array<string>) -> i32 ![Command::run<DefaultCommandSandbox>]
 {
     var helios_seed = 4;
     if args.len() > 0 {

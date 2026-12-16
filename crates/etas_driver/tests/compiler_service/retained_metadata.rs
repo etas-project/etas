@@ -12,8 +12,8 @@ public agent Worker(value: i32) -> i32 { return value; }
 impl agent Worker { public flow explain(value: i32) -> i32 { return value; } }
 public flow lookup() -> i32 { return 37; }
 public flow expression(value: i32) -> i32 = value + 1;
-public flow handled(value: i32) -> i32 { return value; } with { Error<i32>.raise(_) => { finish 0; } }
-public flow handled_expression(value: i32) -> i32 = value; with { Error<i32>.raise(_) => { finish 0; } }
+public flow handled(value: i32) -> i32 { return value; } with { Error<i32>::raise(_) => { finish 0; } }
+public flow handled_expression(value: i32) -> i32 = value; with { Error<i32>::raise(_) => { finish 0; } }
 private flow secret() -> i32 { /* private-retention */ return 99; }
 "#;
 

@@ -88,7 +88,7 @@ import std.runtime.checkpoint;
 import std.compiler.{compile, CompileError};
 agent Worker() -> i32 { return 19; }
 flow good() -> unit ![] { return; }
-flow bad() -> unit ![Console.stdout_write] { perform Console.stdout_write("forged"); }
+flow bad() -> unit ![Console::stdout_write] { perform Console::stdout_write("forged"); }
 flow main() -> i32 ![Error<CompileError>] {
     let selected = compile(^Worker);
     let callback: () -> unit ![] = good;

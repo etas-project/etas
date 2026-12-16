@@ -11,7 +11,7 @@ flow redact(incident: Secret<Incident>) -> Sanitized<string> {
 }
 
 flow build_prompt(instruction: Trusted<string>, input: Sanitized<string>) -> Prompt {
-    return Prompt.new()
+    return Prompt::new()
         .system(instruction)
         .data(input)
         .user(Public("summarize"));

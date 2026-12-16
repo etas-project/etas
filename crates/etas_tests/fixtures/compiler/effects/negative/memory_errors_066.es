@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.memory_errors_066;
 
 import std.io.{println};
 
-flow memory_errors_valley_temple_entry(seed: i32) -> i32 ![Memory.write<_>]
+flow memory_errors_valley_temple_entry(seed: i32) -> i32 ![Memory::write<_>]
 {
     var temple_total = memory_errors_valley_temple_prepare(seed);
     temple_total = temple_total + memory_errors_valley_temple_route(seed + 8);
@@ -108,7 +108,7 @@ flow memory_errors_valley_temple_finish(seed: i32) -> i32 ![]
     return prairie_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.write<_>]
+flow main(args: Array<string>) -> i32 ![Memory::write<_>]
 {
     var temple_seed = 5;
     if args.len() > 0 {

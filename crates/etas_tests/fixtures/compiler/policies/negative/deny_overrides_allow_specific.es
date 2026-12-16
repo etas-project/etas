@@ -123,7 +123,7 @@ let ProjectMemory =
         store = "project-main"
     );
 
-spec FixturePolicy: trace = +Browser.fetch & -Browser;
+spec FixturePolicy: trace = +Browser::fetch & -Browser;
 
 flow policies_negative_deny_overrides_allow_specific_exercise_35(seed: i32) -> i32
     ~ FixturePolicy
@@ -135,7 +135,7 @@ flow policies_negative_deny_overrides_allow_specific_exercise_35(seed: i32) -> i
     }
     let policies_negative_deny_overrides_allow_specific_adjust_35: i32 -> i32 = (value: i32) => value + 35;
     total = policies_negative_deny_overrides_allow_specific_adjust_35(total);
-    total = total + perform Browser.fetch("example.com", "/");
+    total = total + perform Browser::fetch("example.com", "/");
     total = total + policies_negative_deny_overrides_allow_specific_score_35(2);
     total = total + policies_negative_deny_overrides_allow_specific_finish_35(1);
     if total > 4000 {

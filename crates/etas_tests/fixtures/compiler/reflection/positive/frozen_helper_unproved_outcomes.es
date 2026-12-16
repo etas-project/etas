@@ -8,7 +8,7 @@ flow build<A>(definition: AgentDef<A>) -> A ![Error<CompileError>] {
 }
 
 agent Runner() -> i32 ![Error<CompileError>] {
-    let value = handle { compile(^Worker) } with { Code.compile(_) => { resume Worker; } };
+    let value = handle { compile(^Worker) } with { Code::compile(_) => { resume Worker; } };
     return value();
 }
 

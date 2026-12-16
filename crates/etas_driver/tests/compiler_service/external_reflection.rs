@@ -46,8 +46,8 @@ flow main() -> bool {{
     return definition.methods.len() == 1 && definition.body == None
         && (definition.signature == None) == {bare}
         && method.body == None && method.effects.requested != None
-        && method.revision == (^Remote.explain).revision
-        && method.dependencies == (^Remote.explain).dependencies
+        && method.revision == (^Remote::explain).revision
+        && method.dependencies == (^Remote::explain).dependencies
         && method.dependencies.lexical_owner == definition.dependencies.lexical_owner
         && method.revision.key != definition.revision.key;
 }}

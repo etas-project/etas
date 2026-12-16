@@ -2,7 +2,7 @@ module tests.compiler.effects.negative.approval_errors_051;
 
 import std.io.{println};
 
-flow approval_errors_garden_engine_entry(seed: i32) -> i32 ![Approval.request]
+flow approval_errors_garden_engine_entry(seed: i32) -> i32 ![Approval::request]
 {
     var engine_total = approval_errors_garden_engine_prepare(seed);
     engine_total = engine_total + approval_errors_garden_engine_route(seed + 2);
@@ -108,7 +108,7 @@ flow approval_errors_garden_engine_finish(seed: i32) -> i32 ![]
     return jade_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Approval.request]
+flow main(args: Array<string>) -> i32 ![Approval::request]
 {
     var engine_seed = 1;
     if args.len() > 0 {

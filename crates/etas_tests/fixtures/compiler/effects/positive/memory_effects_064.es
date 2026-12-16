@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_064;
 
 import std.memory.{region};
 
-flow memory_effects_north_north_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_north_north_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var north_total = memory_effects_north_north_prepare(seed);
     north_total = north_total + memory_effects_north_north_route(seed + 2);
@@ -108,7 +108,7 @@ flow memory_effects_north_north_finish(seed: i32) -> i32 ![]
     return engine_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var north_seed = 10;
     if args.len() > 0 {

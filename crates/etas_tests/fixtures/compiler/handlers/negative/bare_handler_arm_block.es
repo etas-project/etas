@@ -7,7 +7,7 @@ effect Gate {
 flow main(args: Array<string>) -> i32 ![]
 {
     let invalid = {
-        Gate.request(req) => {
+        Gate::request(req) => {
             resume true;
         }
     };

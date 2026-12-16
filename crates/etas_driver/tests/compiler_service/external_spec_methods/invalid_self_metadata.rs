@@ -7,7 +7,7 @@ fn behavioral_self_malformed_binary_evidence_is_rejected_at_the_real_import() {
             r#"
 module library.api;
 public spec Encoder { flow encode<T>(self, value: T) -> T ![]; }
-public flow forward<R ~ Encoder>(receiver: R) -> i32 ![] { return receiver::Encoder.encode(7); }
+public flow forward<R ~ Encoder>(receiver: R) -> i32 ![] { return receiver::Encoder::encode(7); }
 public flow lookup() -> i32 { return 7; }
 "#,
         );

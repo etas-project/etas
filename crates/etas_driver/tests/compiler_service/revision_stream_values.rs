@@ -20,10 +20,10 @@ flow main() -> bool ![Error<CompileError>, Error<StreamError>] {
     let revised = compile(^Worker);
     var reads = 0;
     let result = handle { revised(Buffer("source stream")) } with {
-        Stream.read<Buffer>(_) => {
+        Stream::read<Buffer>(_) => {
             reads = reads + 1;
-            let response = match reads { 1 => StreamRead.Data(utf8_encode("ab")),
-                2 => StreamRead.Data(utf8_encode("cd")), _ => StreamRead.Eof, };
+            let response = match reads { 1 => StreamRead::Data(utf8_encode("ab")),
+                2 => StreamRead::Data(utf8_encode("cd")), _ => StreamRead::Eof, };
             resume response;
         }
     };
@@ -50,15 +50,15 @@ type Buffer = string;
 impl Buffer ~ ByteStream;
 agent Worker(stream: Buffer) -> bytes {
     return match read(stream, 16, None<Timeout>()) {
-        StreamRead.Data(content) => content,
-        StreamRead.Eof => utf8_encode("eof"),
+        StreamRead::Data(content) => content,
+        StreamRead::Eof => utf8_encode("eof"),
     };
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     let content = utf8_encode("from parent handler");
     let result = handle { revised(Buffer("source stream")) } with {
-        Stream.read<Buffer>(_) => { resume StreamRead.Data(content); }
+        Stream::read<Buffer>(_) => { resume StreamRead::Data(content); }
     };
     return result == content;
 }
@@ -77,13 +77,13 @@ module app;
 import std.compiler.{compile, CompileError};
 import std.stream.StreamError;
 agent Worker() -> unit ![Error<StreamError>] {
-    perform Error<StreamError>.raise(StreamError.Host("from candidate"));
+    perform Error<StreamError>::raise(StreamError::Host("from candidate"));
 }
 flow main() -> bool ![Error<CompileError>] {
     let revised = compile(^Worker);
     return handle { revised(); false } with {
-        Error<StreamError>.raise(error) => {
-            finish match error { StreamError.Host(message) => message == "from candidate", _ => false, };
+        Error<StreamError>::raise(error) => {
+            finish match error { StreamError::Host(message) => message == "from candidate", _ => false, };
         }
     };
 }

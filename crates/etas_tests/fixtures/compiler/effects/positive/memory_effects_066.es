@@ -2,7 +2,7 @@ module tests.compiler.effects.positive.memory_effects_066;
 
 import std.memory.{region};
 
-flow memory_effects_pulse_pulse_entry(seed: i32) -> i32 ![Memory.read<_>]
+flow memory_effects_pulse_pulse_entry(seed: i32) -> i32 ![Memory::read<_>]
 {
     var pulse_total = memory_effects_pulse_pulse_prepare(seed);
     pulse_total = pulse_total + memory_effects_pulse_pulse_route(seed + 4);
@@ -108,7 +108,7 @@ flow memory_effects_pulse_pulse_finish(seed: i32) -> i32 ![]
     return saffron_finish_total;
 }
 
-flow main(args: Array<string>) -> i32 ![Memory.read<_>]
+flow main(args: Array<string>) -> i32 ![Memory::read<_>]
 {
     var pulse_seed = 1;
     if args.len() > 0 {
