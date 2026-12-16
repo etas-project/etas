@@ -13,7 +13,7 @@ use etas_utils::ProfileHandle;
 
 use crate::{
     args::{
-        global::GlobalOptions,
+        global::{GlobalOptions, OutputFormat},
         std_library::{StdArgs, StdCommand},
     },
     error::CliError,
@@ -74,13 +74,25 @@ pub fn run(
         }
         executable.publish()?;
     }
-    writeln!(
-        stdout,
-        "installed std {} at {} ({})",
-        output.manifest.version,
-        output.out_dir.display(),
-        output.manifest.artifact_hash
-    )
+    match global.format {
+        OutputFormat::Json | OutputFormat::Jsonl => writeln!(
+            stdout,
+            "{}",
+            serde_json::json!({
+                "version": output.manifest.version,
+                "artifact_hash": output.manifest.artifact_hash,
+                "manifest_identity": output.manifest.identity().map_err(super::frontend::driver_error)?,
+                "out_dir": output.out_dir,
+            })
+        ),
+        _ => writeln!(
+            stdout,
+            "installed std {} at {} ({})",
+            output.manifest.version,
+            output.out_dir.display(),
+            output.manifest.artifact_hash
+        ),
+    }
     .map_err(|source| CliError::Io {
         path: "<stdout>".into(),
         source,

@@ -10,6 +10,14 @@ pub fn register_toolchain_build(build: &'static str) {
     RUNNING_BUILD.get_or_init(|| build);
 }
 
+// Release packaging builds the final executable with the identity emitted
+// by its own bootstrap compiler. Archives need not preserve file attributes.
+// A selected sysroot or a runtime environment variable cannot set this pin.
+// The loader still verifies each section against the matching manifest.
+fn packaged_manifest(identity: &str) -> bool {
+    option_env!("ETAS_PACKAGED_STD_IDENTITY") == Some(identity)
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use std::{fs::File, io, os::unix::fs::MetadataExt, path::Path};
@@ -39,6 +47,9 @@ mod linux {
         let executable = File::open(EXECUTABLE).ok()?;
         if executable.metadata().ok()?.mode() & 0o022 != 0 {
             return None;
+        }
+        if super::packaged_manifest(manifest_identity) {
+            return Some(true);
         }
         let mut data = [0_u8; 256];
         let size = rustix::fs::fgetxattr(&executable, RECEIPT, &mut data[..]).ok()?;
@@ -77,7 +88,7 @@ pub(crate) fn installed_artifact_is_trusted(_manifest_identity: &str) -> bool {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        false
+        packaged_manifest(_manifest_identity)
     }
 }
 
