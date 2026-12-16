@@ -173,8 +173,14 @@ fn memory_store(root: &Path) {
         root.join("memory.es"),
         r#"
         type Session = { id: string, messages: Array<string>, label: string, active: bool };
-        alias Schema = MemoryRegion<{ Selected: Store<string, Session> }>;
+        alias Schema = MemoryRegion<{ Selected: Store<string, Session>, Numbers: Store<i32, i32> }>;
         let Data = std.memory.region<Schema>(stable_id = "abc-test", store = "sessions");
+        flow map_and_store(worker: (i32) -> i32 ![]) -> Array<i32> {
+            return std.task.map_concurrent([19, 21], (n: i32) => {
+                Data.Numbers.put(n, n);
+                return worker(n);
+            });
+        }
         flow main(args: Array<string>) -> i32 {
             let first = Session { id="one", messages=["a", "b"], label="first", active=true };
             let next = Session { id="two", messages=["recent"], label="second", active=false };
@@ -182,7 +188,11 @@ fn memory_store(root: &Path) {
             let before = Data.Selected.get("workspace");
             Data.Selected.put("workspace", next);
             let after = Data.Selected.get("workspace");
-            if before == Some(first) && after == Some(next) { return 42; }
+            let values = map_and_store(n => n + 1);
+            if before == Some(first) && after == Some(next)
+                && Data.Numbers.get(19) == Some(19) && Data.Numbers.get(21) == Some(21) {
+                return values.get(0).unwrap() + values.get(1).unwrap();
+            }
             return 0;
         }
         "#,
