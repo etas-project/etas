@@ -49,13 +49,25 @@ def main():
     elif args.abc_lock or args.abc_revision:
         parser.error("the installed CLI does not support ABC")
     manifest, = (prefix / "lib/etas").glob("*/std/manifest.json")
-    packages = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--offline", "--filter-platform", args.target,
-         "--format-version", "1"],
-        cwd=root,
-    ))["packages"]
     names = {"etas_cli", "etas_driver", "etas_frontend", "etas_effects",
              "etas_interpreter", "etas_core", "etas_std"}
+    if abc:
+        # The temporary workspace that built the ABC binary is gone by now.
+        # Its lockfile includes the compiler and Runtime absent from the CLI workspace.
+        try:
+            import tomllib
+        except ModuleNotFoundError:
+            import tomli as tomllib
+        with args.abc_lock.open("rb") as stream:
+            packages = tomllib.load(stream)["package"]
+        names.update({"etas_optimizing", "etas_abc_runtime", "abc-runtime",
+                      "abc-format", "abc-isa", "abc-verify"})
+    else:
+        packages = json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--offline", "--filter-platform", args.target,
+             "--format-version", "1"],
+            cwd=root,
+        ))["packages"]
     receipt = {
         "version": args.version,
         "target": args.target,
@@ -63,13 +75,16 @@ def main():
             ["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
         "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "packages": {package["name"]: {"version": package["version"],
-                                      "source": package["source"]}
+                                      "source": package.get("source")}
                      for package in packages if package["name"] in names},
         "compiler_sha256": sha256(binary),
         "sdk_manifest": str(manifest.relative_to(prefix)),
         "sdk_manifest_sha256": sha256(manifest),
     }
     if abc:
+        missing = names - receipt["packages"].keys()
+        if missing:
+            parser.error("ABC lockfile is missing " + ", ".join(sorted(missing)))
         receipt["abc"] = {
             "revision": args.abc_revision,
             "lock_sha256": sha256(args.abc_lock),
