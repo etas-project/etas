@@ -542,7 +542,7 @@ dependencies = [
 [[package]]
 name = "etas_effects"
 version = "0.11.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "etas_builtin",
  "etas_code",
@@ -560,7 +560,7 @@ dependencies = [
 [[package]]
 name = "etas_frontend"
 version = "0.26.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "bincode",
  "blake3",
@@ -585,7 +585,7 @@ dependencies = [
 [[package]]
 name = "etas_hir"
 version = "0.9.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "etas_core",
  "etas_package_metadata",
@@ -598,7 +598,7 @@ dependencies = [
 [[package]]
 name = "etas_hir_analysis"
 version = "0.4.2"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "etas_core",
  "etas_hir",
@@ -719,7 +719,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax"
 version = "0.9.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "ariadne",
  "etas_core",
@@ -730,7 +730,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -757,7 +757,7 @@ dependencies = [
 [[package]]
 name = "etas_types"
 version = "0.11.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#8f8d32d0d027812e0097bc683256e047a071b650"
+source = "git+https://github.com/etas-project/etas-frontend.git#56bf790ce4c57d46da4a2ff23a313395c1563c6c"
 dependencies = [
  "blake3",
  "etas_code",
