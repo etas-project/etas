@@ -3,7 +3,6 @@ module examples.concurrent_checkpoint;
 import std.io.println;
 import std.runtime.checkpoint;
 import std.task.{run, start, await, Scheduler};
-import std.task.scheduler.park;
 
 flow burn() -> i32 {
     var step = 0;
@@ -18,7 +17,7 @@ flow main(args: Array<string>) -> i32 {
         let second = start(burn);
         let marker = start(() => { checkpoint("active-tasks"); return 1; });
         let a = handle { await(first) } with {
-            Async::await(waited) as k => { park(scheduler, waited, k); }
+            Async::await(waited) as k => { scheduler.park(waited, k); }
         };
         return a + await(second) + await(marker);
     });

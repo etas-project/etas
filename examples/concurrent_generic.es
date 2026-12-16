@@ -2,7 +2,6 @@ module examples.concurrent_generic;
 
 import std.io.println;
 import std.task.{run, start, await, map_concurrent, Scheduler};
-import std.task.scheduler.park;
 
 flow burn<T>(value: T) -> T {
     var step = 0;
@@ -14,7 +13,7 @@ flow main(args: Array<string>) -> i32 {
     let results = run((scheduler: Scheduler) => {
         let mapped = start(() => { return map_concurrent([7, 3, 9, 1], burn); });
         return handle { await(mapped) } with {
-            Async::await(waited) as k => { park(scheduler, waited, k); }
+            Async::await(waited) as k => { scheduler.park(waited, k); }
         };
     });
     if results == [7, 3, 9, 1] {

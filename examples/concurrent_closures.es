@@ -3,7 +3,6 @@ module examples.concurrent_closures;
 import std.io.println;
 import std.runtime.checkpoint;
 import std.task.{run, start, await, map_concurrent, Scheduler};
-import std.task.scheduler.park;
 
 flow make_worker(offset: i32) -> ((i32) -> i32 ![]) {
     return (value: i32) => {
@@ -19,7 +18,7 @@ flow main(args: Array<string>) -> i32 {
     let results = run((scheduler: Scheduler) => {
         let mapped = start(() => { return map_concurrent([7, 3, 9, 1], worker); });
         return handle { await(mapped) } with {
-            Async::await(waited) as k => { park(scheduler, waited, k); }
+            Async::await(waited) as k => { scheduler.park(waited, k); }
         };
     });
     if results == [8, 4, 10, 2] {
