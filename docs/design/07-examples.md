@@ -4,9 +4,7 @@ Sections 1 and 2 share declarations; sections 3 and 4 are independent.
 
 ## 1. Stateful Team, Roles And Upward Effects
 
-This standalone variant keeps state across calls. `Team` owns freshly
-constructed children; a passive record could also store their references but
-would not own them merely by doing so.
+`Team` retains state across calls and owns its fresh children. Storing their references in a passive record does not transfer ownership.
 
 ```etas
 effect AskLead {
@@ -24,8 +22,8 @@ agent Coder = {
 
 impl Coder {
     public flow implement(var self, goal: string) -> string {
-        let guidance = perform AskLead.clarify(goal);
-        let prompt = Prompt.new().data({ goal, guidance, revisions = self.revisions });
+        let guidance = perform AskLead::clarify(goal);
+        let prompt = Prompt::new().data({ goal, guidance, revisions = self.revisions });
         let draft = perform infer<string>(prompt);
         self.revisions = self.revisions.push(draft);
         return draft;
@@ -41,7 +39,7 @@ agent ModelReviewer = { reviews: usize };
 
 impl ModelReviewer ~ Reviewer {
     public flow review(var self, draft: string) -> bool {
-        let accepted = perform infer<bool>(Prompt.new().data(draft));
+        let accepted = perform infer<bool>(Prompt::new().data(draft));
         self.reviews = self.reviews + 1;
         return accepted;
     }
@@ -81,13 +79,13 @@ impl Team {
         return draft;
     }
 
-    tool ask_coder(self, goal: string) -> string ![AskLead.clarify] {
+    tool ask_coder(self, goal: string) -> string ![AskLead::clarify] {
         return self.coder.implement(goal);
     }
 
-    @tools([Team.ask_coder])
+    @tools([Team::ask_coder])
     public flow model_delegation(self, goal: string) -> string {
-        return perform infer<string>(Prompt.new().data(goal));
+        return perform infer<string>(Prompt::new().data(goal));
     }
 }
 
@@ -95,7 +93,7 @@ impl Team {
 agent Clarifier = {};
 impl Clarifier {
     public flow run(self, input: { goal: string, question: string }) -> string {
-        return perform infer<string>(Prompt.new().data(input));
+        return perform infer<string>(Prompt::new().data(input));
     }
 }
 
@@ -109,7 +107,7 @@ flow BuildWithTeam(goal: string) -> string {
         ],
     };
     return handle team.deliver(goal) with {
-        AskLead.clarify(question) => {
+        AskLead::clarify(question) => {
             (Clarifier {}).run({ goal, question })
         }
     };
@@ -139,7 +137,7 @@ handle {
     let patch = std.task.await(work);
     (before, same.count(), patch)
 } with {
-    AskLead.clarify(question) => question;
+    AskLead::clarify(question) => question;
 }
 ```
 
@@ -195,8 +193,8 @@ flow review_text(
 }
 
 effect Auth { action current_user() -> string; }
-tool format_note(content: string, @inject(Auth.current_user) user: string)
-    -> string ![Auth.current_user] {
+tool format_note(content: string, @inject(Auth::current_user) user: string)
+    -> string ![Auth::current_user] {
     user + ": " + content
 }
 
@@ -224,18 +222,18 @@ identity data, not proof; `format_note` includes it in output intentionally.
 | `ReviewTeam { reviewer }` | Explicit shorthand skips injection, not agent checks. |
 | Two `ReviewConfig {}` constructions | Four requests, one per omitted field per construction; no implicit cache. |
 | `config { footer = " [reviewed]" }` | Retain label without injection; original unchanged. Agent heads rejected. |
-| `handler { string => "fallback"; } + handler { label => "review: "; }` | Named label wins within the merged layer; footer uses the type fallback. |
-| Inner `handler { string => "inner"; }` | Overrides outer string providers; saved fields do not change. |
+| `handler { _: string => "fallback"; } + handler { label => "review: "; }` | Label wins; footer uses the type fallback. |
+| Inner `handler { _: string => "inner"; }` | Overrides outer string providers, not stored fields. |
 | `handler { label => "a"; } + handler { label => "b"; }` | Rejected: duplicate name/type pair, as in a single literal. |
 | `flow Missing() -> ReviewConfig ![] { ReviewConfig {} }` | Reject uncovered requests at the closed row. |
-| `handler { label: string => 42; }` | Rejected: provider value does not match its declared type. |
+| `handler { label: string => 42; }` | Reject wrong provider type. |
 | Decoder receives no label | Missing required data, not implicit invocation of the label provider. |
 | Store an invocation-local injected reviewer into longer-lived state | Rejected when its owner scope would be escaped. |
-| `review_text(text) with { label => "review: "; reviewer, }` | Both providers run; body is `![]`. Reviewer is a local `? ~ ReviewRole`. |
+| `review_text(text) with { label => "review: "; reviewer; }` | Both providers run; body is `![]`. Reviewer is a local `? ~ ReviewRole`. |
 | `review_text(text, label = "hotfix: ") with { reviewer }` | Only the reviewer provider runs. |
 | `review_text(text, label = "test: ", reviewer = reviewer)` | No provider requests. |
 | `let f = review_text; f(text)` | Reject missing full-arrow inputs; `() => review_text(text)` is an explicit injection-preserving wrapper. |
-| `format_note(text) with { Auth.current_user() => "test-user"; }` | Named action supplies user; model schema exposes content only. |
+| `format_note(text) with { Auth::current_user() => "test-user"; }` | Named action supplies user; model schema exposes content only. |
 | Model payload includes `user` | Reject before provider execution; source `format_note(text, user = "test-user")` may override without granting authority. |
 | `@inject label: string = "fallback"` or conflicting inherited providers | Reject, not an implicit precedence rule. |
 | `ReviewConfig {}` without providers | Requests both strings; their empty type default is not a fallback. |
@@ -250,13 +248,13 @@ effect Audit { action record(value: i32) -> unit; }
 
 flow RunHandled() -> i32 ![] {
     let job = handler {
-        Job.run() => {
-            perform Audit.record(7);
+        Job::run() => {
+            perform Audit::record(7);
             7
         }
     };
-    let audit = handler { Audit.record(value) => (); };
-    return perform Job.run() with (job ~> audit);
+    let audit = handler { Audit::record(value) => (); };
+    return perform Job::run() with (job ~> audit);
 }
 ```
 
@@ -264,11 +262,11 @@ The audit is a mock, not durable logging. With these handler values:
 
 | Expression/check | Result |
 |---|---|
-| `perform Job.run() with (job ~> audit)` | 7; audit handles the inner arm's request. |
-| `perform Job.run() with (audit ~> job)` | Audit.record escapes: job's arm cannot use an inner handler. |
-| `perform Job.run() with (job + audit)` | Audit.record escapes from the merged layer; not equivalent to nesting. |
-| `(perform Job.run() with (job + audit)) with audit` | 7; the outer audit handles it. |
+| `perform Job::run() with (job ~> audit)` | 7; audit handles the inner arm's request. |
+| `perform Job::run() with (audit ~> job)` | Audit::record escapes: job's arm cannot use an inner handler. |
+| `perform Job::run() with (job + audit)` | Audit::record escapes from the merged layer; not equivalent to nesting. |
+| `(perform Job::run() with (job + audit)) with audit` | 7; the outer audit handles it. |
 | `job + job` / `(job ~> audit) + job` | Reject duplicate coverage / merging nested layers. |
-| `perform Job.run() ~> job` | Reject: `~>` does not install a Handler around a computation. |
+| `perform Job::run() ~> job` | Reject: `~>` does not install a Handler around a computation. |
 | `e with (make1() ~> make2())` | Factories 1,2 outside both layers, then e; failure skips e. |
 | `(e with make1()) with make2()` | Factory 2 first, then 1 under it; cannot generally reorder. |

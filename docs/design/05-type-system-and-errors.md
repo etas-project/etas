@@ -2,9 +2,7 @@
 
 ## 1. Type System
 
-Types classify values; effects classify computations. Their constraints are
-checked together at callable and handler boundaries. The value system includes
-ordinary data, structured-output schemas, trust labels and provenance.
+Types classify values, including schemas, trust labels and provenance. Effects classify computations. Both are checked at callable and handler boundaries.
 
 ### 1.1 Ordinary Types
 
@@ -93,12 +91,12 @@ enum Response {
     Failure { code: i32, message: string },
 }
 
-let response: Response = Response.Failure { code = 503, message = "unavailable" };
+let response: Response = Response::Failure { code = 503, message = "unavailable" };
 
 flow describe(response: Response) -> string {
     match response {
-        Response.Success(text) => text,
-        Response.Failure { code: _, message } => message,
+        Response::Success(text) => text,
+        Response::Failure { code: _, message } => message,
     }
 }
 ```
@@ -181,11 +179,11 @@ type Review = {
 
 flow validate_review(review: Review) -> Result<Review, ValidationError> {
     if review.score < 1 || review.score > 10 {
-        return Err(ValidationError.InvalidScore);
+        return Err(ValidationError::InvalidScore);
     }
 
     if review.confidence < 0.0 || review.confidence > 1.0 {
-        return Err(ValidationError.InvalidConfidence);
+        return Err(ValidationError::InvalidConfidence);
     }
 
     return Ok(review);
@@ -239,8 +237,8 @@ Specs have three kinds:
 | Kind | Constrains | Typical subjects |
 |---|---|---|
 | `type` | Types, resource markers, static relations, and effect-row/static entities | `TlsStream ~ ByteStream`, `R ~ Within<ReportsRoot>`, `effect E ~ RetrySafeEffects` |
-| `callable` | Flow/tool/agent-method call shape | `Writer.run ~ Stage<Brief, Draft, E>` |
-| `trace` | Requested-action traces, authority, and temporal constraints | `+Email.send`, `-Secret.read`, `Approval.request >> Email.send` |
+| `callable` | Flow/tool/agent-method call shape | `Writer::run ~ Stage<Brief, Draft, E>` |
+| `trace` | Requested-action traces, authority, and temporal constraints | `+Email::send`, `-Secret::read`, `Approval::request >> Email::send` |
 
 `EffectSpec` is not a separate kind. Effect rows are static entities,
 so constraints over them are `type` specs. `ProtocolSpec` is also not part of the
@@ -261,7 +259,7 @@ public spec PromptEncode {
 }
 ```
 
-Explicit implementations provide evidence:
+Call `report.encode()` or `report::PromptEncode::encode()`:
 
 ```etas
 impl TcpStream ~ ByteStream;
@@ -269,7 +267,7 @@ impl TlsStream ~ ByteStream;
 
 impl Report ~ PromptEncode {
     flow encode(self) -> PromptPart {
-        return PromptPart.data(self);
+        return PromptPart::data(self);
     }
 }
 ```
@@ -480,8 +478,8 @@ expressions, not runtime values and not ordinary types:
 
 ```etas
 public spec SafeEmail: trace =
-    (Approval.request >> CompanyEmail.send<WorkAccount>)
-    & -Secret.read<_>;
+    (Approval::request >> CompanyEmail::send<WorkAccount>)
+    & -Secret::read<_>;
 ```
 
 Trace-spec operators are kinded:
@@ -525,7 +523,7 @@ sandbox, or runtime grant. Mentioning an action in a spec does not cause the
 program to request it or add it to inferred may-effects.
 
 Guard evidence includes its outcome and relevant resource/request identity.
-For `Approval.request >> B`, requesting approval is permitted, but only a
+For `Approval::request >> B`, requesting approval is permitted, but only a
 matching accepted approval satisfies the prerequisite for `B`. A pending,
 denied, failed, or unrelated approval does not. The operator does not itself
 invoke either action.
@@ -535,7 +533,7 @@ Combining specs of different kinds with `&` is also rejected:
 
 ```etas
 spec Bad =
-    ByteStream & +CompanyEmail.send<WorkAccount>; // rejected
+    ByteStream & +CompanyEmail::send<WorkAccount>; // rejected
 ```
 
 The source constraint is a trace spec consumed through `~`; runtime policy is
@@ -589,7 +587,7 @@ trace spec can match a region-indexed action through a spec relation:
 
 ```etas
 spec ReportsOnly: trace =
-    +Fs.read<R ~ Within<ReportsRoot>>;
+    +Fs::read<R ~ Within<ReportsRoot>>;
 ```
 
 This is the preferred mechanism for `Index`, `ByteStream`, `Region`,
@@ -627,7 +625,7 @@ never <: T
 ```
 
 This is useful for `abort`, non-returning effect actions such as
-`Error<E>.raise(...) -> never`, and branches that terminate control flow:
+`Error<E>::raise(...) -> never`, and branches that terminate control flow:
 
 ```etas
 flow require_positive(n: i32) -> i32 {
@@ -717,7 +715,7 @@ effect Error<E> {
 For explicit failure, code may perform the action directly:
 
 ```etas
-perform Error<AppError>.raise(AppError {
+perform Error<AppError>::raise(AppError {
     code = "invalid_report",
     message = "Report is missing a title"
 });
@@ -795,7 +793,7 @@ std.io.read_line(): string ![Error<IOError>]
 std.io.read_line()?: Result<string, IOError>
 ```
 
-The underlying `Console.stdin_read_line` action remains in requested/default
+The underlying `Console::stdin_read_line` action remains in requested/default
 action metadata for policy, trace, replay, and runtime mediation; it is not an
 escaping effect of the `?` expression.
 
@@ -841,12 +839,12 @@ flow TryLoadConfig(path: Path) -> Result<Config, ConfigError> {
     handle {
         Ok(LoadConfig(path))
     } with {
-        Error<IOError>.raise(err) => {
-            finish Err(ConfigError.IO(err));
+        Error<IOError>::raise(err) => {
+            finish Err(ConfigError::IO(err));
         }
 
-        Error<ParseError>.raise(err) => {
-            finish Err(ConfigError.Parse(err));
+        Error<ParseError>::raise(err) => {
+            finish Err(ConfigError::Parse(err));
         }
     }
 }
@@ -858,7 +856,7 @@ The expression `e?` is semantically equivalent to:
 handle {
     Ok(e)
 } with {
-    Error<E>.raise(err) => {
+    Error<E>::raise(err) => {
         finish Err(err);
     }
 }

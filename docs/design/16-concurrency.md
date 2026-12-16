@@ -2,10 +2,7 @@
 
 ## 1. Scope
 
-Concurrency uses standard combinators and scoped `Async` handlers.
-There are no `parallel`, `async`, `await` or `suspend` keywords.
-Optional `as k` exposes single-shot, scope-bound continuations to schedulers.
-Recognized standard symbols carry these contracts; same-named user flows do not.
+Standard combinators and scoped `Async` handlers require no `parallel`, `async`, `await` or `suspend` keywords. Optional `as k` exposes one-shot, scoped continuations. Contracts follow standard symbol identity, not spelling.
 
 ## 2. Structured Concurrency
 
@@ -197,14 +194,14 @@ necessary conditions, not a general proof that observations commute.
 
 | Branch A | Branch B | Default judgment |
 |---|---|---|
-| `Memory.read<R>` | `Memory.read<R>` | Safe |
-| `Memory.read<R>` | `Memory.write<R>` | Conflict |
-| `Memory.write<R>` | `Memory.write<R>` | Conflict |
-| `Memory.write<ProjectA>` | `Memory.write<ProjectB>` | Safe when regions are distinct |
-| `ProjectWorkspace.write<"a.md">` | `ProjectWorkspace.write<"b.md">` | Safe when paths are proven disjoint |
-| `ProjectWorkspace.write<_>` | `ProjectWorkspace.write<_>` | Runtime check or serialize when disjointness is unknown |
-| `AcademicSearch.search` | `AcademicSearch.search` | Safe, but shared budgets apply |
-| `CompanyEmail.send<WorkAccount>` | `StripePayment.charge<Account>` | Policy-sensitive |
+| `Memory::read<R>` | `Memory::read<R>` | Safe |
+| `Memory::read<R>` | `Memory::write<R>` | Conflict |
+| `Memory::write<R>` | `Memory::write<R>` | Conflict |
+| `Memory::write<ProjectA>` | `Memory::write<ProjectB>` | Safe when regions are distinct |
+| `ProjectWorkspace::write<"a.md">` | `ProjectWorkspace::write<"b.md">` | Safe when paths are proven disjoint |
+| `ProjectWorkspace::write<_>` | `ProjectWorkspace::write<_>` | Runtime check or serialize when disjointness is unknown |
+| `AcademicSearch::search` | `AcademicSearch::search` | Safe, but shared budgets apply |
+| `CompanyEmail::send<WorkAccount>` | `StripePayment::charge<Account>` | Policy-sensitive |
 | Agent read | Same-instance read | Shared reads allowed; transitive effects still checked |
 | Agent write | Same-instance read/write | Overlap rejected, never queued |
 | Agent access | Distinct-instance access | Local state disjoint; external resources/handlers/budgets may still conflict |
@@ -221,7 +218,7 @@ Policies can impose ordering constraints. For example:
 
 ```etas
 spec SafeEmail: trace =
-    Approval.request >> CompanyEmail.send<WorkAccount>;
+    Approval::request >> CompanyEmail::send<WorkAccount>;
 ```
 
 This concurrent expression is invalid:
@@ -229,7 +226,7 @@ This concurrent expression is invalid:
 ```etas
 join((
     () => approve("Send email?", draft),
-    () => perform CompanyEmail.send(WorkAccount, draft),
+    () => perform CompanyEmail::send(WorkAccount, draft),
 ));
 ```
 
@@ -240,7 +237,7 @@ Correct code must express the order:
 ```etas
 let ok = approve("Send email?", draft);
 if ok {
-    perform CompanyEmail.send(WorkAccount, draft);
+    perform CompanyEmail::send(WorkAccount, draft);
 }
 ```
 
@@ -293,7 +290,7 @@ The default task scope and fail-fast combinators use these semantics:
 | `join` | Propagate the deterministic primary unhandled error | Cancel unfinished siblings and wait for cleanup |
 | `try_join` | Return `Err(primary)` for its common typed error | Cancel unfinished siblings and wait for cleanup |
 | `collect` | Convert each branch to `Result<T, E>` | Does not cancel siblings just because one branch fails |
-| `race` | Return first success; if all fail, propagate the deterministic primary error; empty input raises `TaskError.EmptyRace` | Cancel losing branches after success |
+| `race` | Return first success; if all fail, propagate the deterministic primary error; empty input raises `TaskError::EmptyRace` | Cancel losing branches after success |
 | `map_concurrent` | Propagate the deterministic primary error | Cancel unfinished items and wait for cleanup |
 | `map_concurrent_collect` | Return one input-ordered `Result` per item | Does not cancel siblings just because one item fails |
 
@@ -382,11 +379,11 @@ handlers in managed execution. Their public contracts are specified in
 A scheduler author may bind the current continuation with `as k`:
 
 ```etas
-Async.yield() as k => {
+Async::yield() as k => {
     scheduler.requeue(k, ());
 }
 
-Async.await(task) as k => {
+Async::await(task) as k => {
     scheduler.park(task, k);
 }
 ```
@@ -436,7 +433,7 @@ an accepted continuation is still live: it must resume or cancel and unwind it.
 two jobs and then awaiting the first allows both to make progress; starting
 and awaiting one before starting the other does not express that concurrency.
 
-`park` requires the continuation of the matching `Async.await(task)` request,
+`park` requires the continuation of the matching `Async::await(task)` request,
 with the task result type and owner preserved. It handles an already-completed
 task without entering an indefinite wait. Completion registration and terminal
 state observation must be atomic enough to prevent lost wakeups. Pending
@@ -523,9 +520,9 @@ impl NewestFirst ~ Scheduler {
 agent Reviewer = {};
 impl Reviewer {
     public flow run(self, request: string) -> string {
-        perform Async.yield();
+        perform Async::yield();
 
-        let prompt = Prompt.new()
+        let prompt = Prompt::new()
             .system(Trusted("Review the request and report concrete issues."))
             .data(request);
 
@@ -549,11 +546,11 @@ flow main(args: Array<string>) -> i32 {
             std.io.println(std.text.join([a, b], "\n"));
             0
         } with {
-            Async.yield() as k => {
+            Async::yield() as k => {
                 scheduler.requeue(k, ());
             }
 
-            Async.await(task) as k => {
+            Async::await(task) as k => {
                 scheduler.park(task, k);
             }
         }
@@ -561,7 +558,7 @@ flow main(args: Array<string>) -> i32 {
 }
 ```
 
-The unit value queued by `requeue` matches `Async.yield`'s result type. `park`
+The unit value queued by `requeue` matches `Async::yield`'s result type. `park`
 preserves the relationship between a task result and the captured await
 continuation. Failure is propagated by the task protocol, not passed to that
 continuation as a fake string. Unhandled task or output errors fail execution
@@ -593,14 +590,14 @@ commit/unwind and alias guards. Concurrency adds these obligations:
 
 `std.task.run` and the structured task combinators install a
 `std.task.channel.ChannelOps` Handler for their scope.
-`Channel.bounded<T>(capacity)` creates one FIFO with a positive message capacity
+`Channel::bounded<T>(capacity)` creates one FIFO with a positive message capacity
 and returns `Result<(Sender<T>, Receiver<T>), ChannelError>`. Zero capacity
 returns `InvalidCapacity`. Copies of an endpoint refer to the same queue.
 The scope owns the endpoints and releases the retained messages when it settles.
 
 | Operation | Delivery and completion |
 |---|---|
-| `sender.send(value)` | Enqueue once, waiting for a slot when full. Closing returns `SendError.Closed(value)`. |
+| `sender.send(value)` | Enqueue once, waiting for a slot when full. Closing returns `SendError::Closed(value)`. |
 | `sender.try_send(value)` | Enqueue immediately or return the original value in `Full(value)` or `Closed(value)`. |
 | `receiver.recv()` | Wait for one message. Return `Ok(Some(value))` on delivery and `Ok(None)` when closed and drained. A second receiver sees `Busy` while the first holds the receive reservation. |
 | `receiver.try_recv()` | Return one message or `Empty`, `Closed`, or `Busy`. |
@@ -610,7 +607,7 @@ For example, a UI scope can start a background producer and wait for its result.
 
 ```etas
 let result = std.task.run((scope: std.task.Scheduler) => {
-    let (tx, rx) = Channel.bounded<string>(1).unwrap();
+    let (tx, rx) = Channel::bounded<string>(1).unwrap();
     let producer = std.task.start(() => {
         tx.send("approval complete").unwrap();
         tx.close();
@@ -629,7 +626,7 @@ can drain the queue. A terminal reader can forward keyboard and mouse input
 to the same endpoint.
 
 The channel Handler supplies the scope on creation. On an endpoint action it
-can resume with `Decision.Use` to route the operation, or `Decision.Ready` to
+can resume with `Decision::Use` to route the operation, or `Decision::Ready` to
 supply its result. The requesting task executes the routed operation after
 resumption. Waiting releases its scheduler slot. The scheduler checks the
 observed queue revision and registers the waiter together. Cancelling a parked

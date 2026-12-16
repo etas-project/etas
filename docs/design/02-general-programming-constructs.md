@@ -87,7 +87,7 @@ and the `abs/min/max` contracts are defined in
 [Numeric Helpers](19-standard-library.md#5-numeric-helpers).
 
 Parameterized types, specs, effects, and actions use `<...>` in source, for
-example `Result<T, E>`, `Within<ReportsRoot>`, `Error<E>`, and `Fs.read<R>`.
+example `Result<T, E>`, `Within<ReportsRoot>`, `Error<E>`, and `Fs::read<R>`.
 Effect rows and handler types keep the distinct `![...]` notation. Plain
 `[...]` remains expression syntax for arrays, indexing, slicing, and value lists
 passed to annotations such as `@tools([repo.read])`.
@@ -96,7 +96,7 @@ passed to annotations such as `@tools([repo.read])`.
 
 Annotations use `@` and do not introduce a new keyword. Item annotations attach
 metadata or compiler-recognized contracts to the following declaration.
-`@inject` / `@inject(Action)` marks stored record/agent fields or supported
+`@inject` / `@inject(E::action)` marks stored record/agent fields or supported
 named-callable parameters; see [Scoped Injection](#72-scoped-injection).
 
 ```etas
@@ -167,12 +167,7 @@ budget. Nested bounds only restrict inherited budgets, and checkpoint/resume
 retains remaining counters. See [Resource Contracts](04-flows-human-gates-and-protocols.md#14-resource-contracts-and-budgeted-loops)
 for composition, exhaustion, and error semantics.
 
-Agent `@model` and `@tools` apply as method defaults. A method annotation
-replaces its model/tool default, not inherited authority; `@tools([])` selects
-no model tools. Member names such as `A.ask_coder` bind the current instance
-outside the model argument schema. Agent/method resource bounds conjoin.
-A declaration bound is per request; an enclosing annotated block supplies a
-shared lifetime budget around construction and use.
+Agent `@model` and `@tools` supply method defaults. Overrides cannot widen inherited authority; `@tools([])` disables model tools. `@tools([A::ask_coder])` binds the current instance outside the model schema. Agent/method limits conjoin per call; use an enclosing block for a shared lifetime budget.
 
 Standard annotations have only their specified checks and behavior.
 User-defined annotations are metadata by default. Annotation inspection does
@@ -195,8 +190,7 @@ from its declaration; optional kind annotations check that inference.
 | Callable | Flows, tools or agent methods; input/output and optional effect bounds. |
 | Trace | Computation behavior; allowed/denied actions and ordering constraints. |
 
-Generic evidence, existential `? ~ S`, method selection `value::Spec.method`,
-diamonds and kind checking are specified in [Spec Polymorphism](05-type-system-and-errors.md#15-spec-polymorphism).
+See [Spec Polymorphism](05-type-system-and-errors.md#15-spec-polymorphism) for evidence, `? ~ S`, `value::Spec::method()`, diamonds and kind checks.
 
 ## 3. Bindings and Mutation
 
@@ -286,7 +280,7 @@ omitted-field injection even when a local handler consumes its escaping row.
 A passive record with action-free explicit/default initialization is permitted:
 
 ```etas
-let now = Time.now();             // rejected: runtime observation at module load
+let now = time.now();             // rejected: runtime observation at module load
 let papers = web.search("LLM");   // rejected: tool call at module load
 var cache = Map<string, Draft>{}; // rejected: mutable global state
 ```
@@ -376,7 +370,7 @@ The restrictions are:
   Returning/capturing an independent value snapshot is not a reference escape.
 - Receiver mode is part of method/spec signature checking, but not a basis for
   overload selection: declarations with the same name/signature cannot differ
-  only by `self` versus `var self`. Existing `Array.push`/`List.push` still
+  only by `self` versus `var self`. Existing `array.push`/`list.push` still
   return new values; an updating alternative needs a different name.
 
 #### 3.2.1 Commit And Failure
@@ -445,34 +439,27 @@ defined in [Lambda And Handler Capture](20-lexical-capture.md).
 
 ## 4. Flows As The Ordinary Callable Unit
 
-A `flow` is an ordinary first-class callable. Use `tool` only for a
-model-callable boundary and an agent method for checked isolated-state access.
-Function types use `I -> O ![E]`, or `(A, B) -> O ![E]`; arrows associate
-right. Omitting a local effect row requests inference, not purity.
+Flows are first-class. Storing one preserves effects, captures and scope bounds; only invocation runs it. Return type and escaping-effect bound are independent:
+
+| Signature | Result | Escaping effects |
+|---|---|---|
+| `flow f(x: i32)` | Infer | Infer |
+| `flow f(x: i32) -> i32` | Check | Infer |
+| `flow f(x: i32) ![]` | Infer | Require none |
+| `flow f(x: i32) -> i32 ![]` | Check | Require none |
+
+Unify explicit returns and the final expression; check against any declared result. `return;` or no value gives `unit`; `never` imposes no value constraint. Reject incompatible paths.
+
+`() -> T` takes no arguments; `(A, B) -> T` takes two. Arrows associate right. In `flow make() -> A -> B ![Network]` the row bounds the returned flow, not `make`. Write `-> (A -> B ![Network]) ![]` for an empty outer row, or `-> (A -> B ![]) ![Network]` for the reverse.
+
+Infer unannotated lambda parameters from the expected arrow at the call or binding. Check annotations; require them where inference is ambiguous. Infer body effects as for named flows. Given `numbers: Array<i32>`:
 
 ```etas
-flow normalize(text: string) {
-    std.text.trim(text)
-}
-
-let normalize_again = (text: string) => std.text.trim(text);
+let inc: i32 -> i32 = x => x + 1;
+let add = (x: i32, y: i32) => x + y;
+let answer: () -> i32 = () => 42;
+let sum = numbers.iter().fold(0, (acc, x) => acc + x);
 ```
-
-The `flow` keyword declares named callables; anonymous flows use `=>`.
-Values can be passed, stored and returned without executing their bodies.
-Invocation retains latent effects, captures and scope bounds.
-
-| Return inference | Rule |
-|---|---|
-| Explicit `-> T` | Every returning path must fit T. |
-| Omitted return type | Unify explicit `return expr` values and the final expression. |
-| `return;` | Contributes `unit`. |
-| `never` expression | Does not constrain a returned value type. |
-| No value-returning expression | Infer `unit`. |
-| Incompatible branches | Reject; use an explicit shared ADT such as `Result`. |
-
-Stage composition/application use `|` and `~>`; see
-[Stage Composition](04-flows-human-gates-and-protocols.md#12-stage-composition).
 
 ### 4.1 Default And Injected Parameters
 
@@ -487,7 +474,7 @@ let b = decorate("ready", suffix = "!");
 | Parameter contract | Eligible declarations |
 |---|---|
 | `name: T = expr` | Named flows, methods, tools, effect actions and behavioral spec methods. |
-| `@inject name: T` / `@inject(Action) name: T` | Named flows, methods, tools and behavioral spec methods; not effect actions. |
+| `@inject name: T` / `@inject(E::action) name: T` | Named flows, methods, tools and behavioral spec methods; not effect actions. |
 | Restrictions | No receivers/lambdas or combined default/injection. Required parameters precede optional ones; bind T, not Option. |
 
 | Binding phase | Contract |
@@ -501,7 +488,7 @@ let b = decorate("ready", suffix = "!");
 | Failure | Error, cancellation or finish during binding prevents body entry. Completed external actions are not rolled back. |
 | Scope | Preserve owner/capture bounds; no suspension through an enclosing non-suspending exclusive access. |
 
-Full-argument arrows/effect bounds describe the body and trailing handler. Omitted-provider summaries apply only at omitted-argument calls and tool model boundaries. First-class values require full inputs; wrap with `() => f(x)` for omission. No currying, user-defined overloads, variadics or new stage arities.
+[Stage composition](04-flows-human-gates-and-protocols.md#12-stage-composition) uses `|` and `~>`. Full-argument arrows/effect bounds describe the body and trailing handler. Omitted-provider summaries apply only at omitted-argument calls and tool model boundaries. First-class values require full inputs; wrap with `() => f(x)` for omission. No currying, user-defined overloads, variadics or new stage arities.
 
 Spec impls inherit defaults, injection labels/providers and parameter names;
 reject additions/replacements or conflicting inherited contracts. Resolve before
@@ -522,8 +509,8 @@ Examples:
 
 ```text
 normalize_title       => Deterministic, effects = []
-read_config           => NonDeterministic, requested actions include [Fs.read<ProjectRoot>], escaping effects = [Error<IOError>]
-Draft                 => NonDeterministic, requested actions include [Agentic.infer<Writer.run, Draft>]
+read_config           => NonDeterministic, requested actions include [Fs::read<ProjectRoot>], escaping effects = [Error<IOError>]
+Draft                 => NonDeterministic, requested actions include [Agentic::infer<Writer::run, Draft>]
 ```
 
 Agent/tool calls use their callee summaries; the declaration kind does not
@@ -566,7 +553,7 @@ Resolve a record head by name/kind, not capitalization:
 
 | Form | Meaning |
 |---|---|
-| `{ fields }` / `Config { fields }` | Construct; fill omitted fields below. Anonymous literals need an expected record type to fill missing fields; otherwise infer only listed fields. |
+| `{ x, }`, `{ x, y }`, `Config { x }` | Construct. Anonymous literals need an expected record type to fill omissions; otherwise infer listed fields only. `{ x }` is a block. |
 | `config { name }` | Same record type; replace listed fields, retain others. Shorthand means `name = name`. |
 | Agent head | A type constructs an instance; an instance cannot be updated this way. |
 
@@ -614,11 +601,7 @@ Field initialization uses this priority, independently at every nested level:
 | Boundaries | Respect private constructors and nominal identity. Agent data fields follow these rules, but omitted agent-valued fields never create children. Required call arguments, patterns and derived schema decoding are unchanged. |
 | Values | No shared mutable default object. Publish only complete values; failed construction cleans up fresh agent scopes, not external effects. Record updates retain omitted fields without reinitialization. |
 
-Tuples are useful for small positional values:
-
-```etas
-type Span = (u32, u32);
-```
+For `x: T`, `(x)` groups and `(x,)` has tuple type `(T,)`. Example: `type Span = (u32, u32);`
 
 Enums represent tagged alternatives:
 
@@ -629,8 +612,7 @@ enum ApprovalDecision {
 }
 ```
 
-Variants can also carry inline named fields, constructed and matched with
-braces:
+Qualify variants as `Enum::Variant` in expressions and patterns; named payloads take braces:
 
 ```etas
 enum Response {
@@ -638,7 +620,7 @@ enum Response {
     Failure { code: i32, message: string },
 }
 
-let response: Response = Response.Failure { code = 503, message = "unavailable" };
+let response: Response = Response::Failure { code = 503, message = "unavailable" };
 ```
 
 ETAS supports recursive and mutually recursive ADTs, including generic trees
@@ -662,8 +644,8 @@ Common generic container types:
 
 | Type | Meaning | Literal |
 |---|---|---|
-| `Array<T>` | Default immutable sequence, supports checked indexing and slicing | `[a, b, c]` |
-| `List<T>` | Functional linked list, useful for `head`, `tail`, and `cons` | `[a; b; c]`, `a:: xs`, `[]` |
+| `Array<T>` | Default immutable sequence, supports checked indexing and slicing | `[a]`, `[a, b, c]` |
+| `List<T>` | Functional linked list, useful for `head`, `tail`, and `cons` | `[a;]`, `[a; b; c]`, `a :: xs` |
 | `Map<K, V>` | Key-value map with stable iteration order | `{k => v, k2 => v2}` |
 | `Set<T>` | Unique-value set with stable iteration order | `#{a, b, c}` |
 | `Range<I>` | Integer range, normally used by loops and slicing | `[i, j)`, `(i, j]` |
@@ -677,50 +659,10 @@ Common generic container types:
 | `Option<T>` | `Some(T)` or `None` | enum constructors |
 | `Result<T, E>` | `Ok(T)` or `Err(E)` | enum constructors |
 
-Comma-separated literals create the default sequence, `Array<T>`:
-
-```etas
-let xs = [1, 2, 3];      // Array<i32>
-let ys = xs.push(4);     // returns a new Array<i32>
-```
-
-Semicolons create a linked `List<T>`:
-
-```etas
-let xs = [1; 2; 3];      // List<i32>
-let ys = 0:: xs;        // List<i32>
-```
-
-Empty `[]` needs Array/List type context:
-
-```etas
-let a: Array<i32> = [];
-let l: List<i32> = [];
-```
-
-Collections have one element type; use tuples/enums or existential packing for
-heterogeneity:
+Empty `[]` needs Array/List context; `{}` in literal position needs record/Map context; `#{}` needs a Set element type. Use tuples, enums or existential packages for heterogeneous elements:
 
 ```etas
 let streams: Array<? ~ ByteStream> = [tcp, tls, file];
-```
-
-Each `? ~ ByteStream` packs a concrete handle and its ByteStream evidence.
-
-Map/set syntax differs from record shorthand:
-
-```etas
-let user = { name, email };              // record shorthand
-let scores = { "alice" => 10, "bob" => 8 }; // Map<string, i32>
-let users = #{ alice, bob };             // Set<User>
-```
-
-Empty record, map, and set literals need type context:
-
-```etas
-let config: Config = {};
-let counts: Map<string, i32> = {};
-let seen: Set<string> = #{};
 ```
 
 Sequences use checked `Index`; map keys/set elements require `Hash` (including
@@ -742,7 +684,7 @@ let pos: i32 = find_position(items);
 let item = items[pos];
 ```
 
-Conceptually, `items[pos]` lowers to a checked indexing operation. It does not require converting `pos` to `usize` at the source level. Map lookup is different: `Map<K, V>.get(key)` accepts a key of type `K`, not `Index`.
+Conceptually, `items[pos]` lowers to a checked indexing operation. It does not require converting `pos` to `usize` at the source level. Map lookup is different: `map.get(key)` accepts a key of type `K`, not `Index`.
 
 Ranges support two literal forms:
 
@@ -754,8 +696,8 @@ let right_closed = (0, n];  // contains x iff 0 < x <= n
 Other boundary modes should use named constructors rather than additional literal forms:
 
 ```etas
-Range.closed(i, j);         // [i, j]
-Range.open(i, j);           // (i, j)
+Range::closed(i, j);         // [i, j]
+Range::open(i, j);           // (i, j)
 ```
 
 Slices use range bounds directly after the sequence:
@@ -832,8 +774,8 @@ value semantics; lazy adapters defer callbacks/effects until consumption.
 
 ### 7.2 Scoped Injection
 
-For an omitted field or parameter `name: T`, `@inject` requests `Inject<T>.get("name")`.
-`@inject(Auth.current_user)` uses a qualified, zero-argument action resolved
+For an omitted field or parameter `name: T`, `@inject` requests `Inject<T>::get("name")`.
+`@inject(Auth::current_user)` uses a qualified, zero-argument action resolved
 at the declaration site and returning an assignable value. The [short action
 form](06-effect-system-and-inference.md#action-name-resolution) is unavailable
 in this annotation. Neither executes at declaration time. Infer T
@@ -847,16 +789,12 @@ from ordinary type arguments/context, never by searching installed providers.
 
 | Dependency arm | Expansion |
 |---|---|
-| `name => expr;` | `Inject<T>.get("name") => { resume expr; }`; infer T from expr. |
-| `name: T => expr;` | Same request, with explicit expected T, including existential packing. |
-| `name,` or final `name` | `name => name;`; the right name is a lexical value, not a new binding. |
-| `T => expr;` | `Inject<T>.get(_) => { resume expr; }`; type-wide fallback. |
+| `name;` | `name => name;` using the lexical value. |
+| `name => expr;` | `Inject<T>::get("name") => expr;`; infer T from expr. |
+| `name: T => expr;` | Same key; check against T, including existential packing. |
+| `_: T => expr;` | `Inject<T>::get(_) => expr;` for any label of T. |
 
-Both `handler { ... }` and anonymous `with { ... }` accept these arms, separated
-by comma/semicolon; only final shorthand may omit one. A type-name head selects
-the type form; other identifiers label fields, with `name: T` forcing that form.
-Reject other non-type heads. Provider expressions run per request and implicitly
-resume like ordinary action tails, never implicitly finish. No arm-level `return`.
+In `handler` and `with`, bare heads always label dependencies, regardless of imports or case. Action arms require parentheses. Separate providers with commas or semicolons; only final shorthand may omit one. Evaluate per request; ordinary tail resumption applies, never implicit finish or arm-level return.
 
 | Rule | Contract |
 |---|---|
@@ -892,10 +830,7 @@ type Session = {
 }
 ```
 
-`impl T` defines ordinary `flow` methods. Plain `self` reads a value; updates
-return a new value or use restricted [`var self`](#32-restricted-updating-receivers).
-Private access is module-scoped. Target kind restricts members: ordinary types
-accept flows, effects accept actions, agents accept checked methods/member tools.
+In `impl T`, call a receiverless flow as `T::make()` and a method as `value.m()`. Plain `self` reads; updates return a new value or use [`var self`](#32-restricted-updating-receivers). Private access is module-scoped. Types accept flows; effects accept actions; agents accept methods and member tools.
 These kinds cannot be mixed; active receiver rules remain in
 [Agents](03-agents-tools-prompts-memory.md#13-operational-intuition).
 
@@ -1046,13 +981,7 @@ public import std.io.{println, eprintln};
 public import std.prelude.*;
 ```
 
-An import without `public` is private to the current module. `public import`
-re-exports the imported public names as part of the current module's public API.
-Wildcard import only imports public names; it never exposes private declarations
-from the imported module.
-
-Wildcard imports are legal because they are useful for application modules and
-prelude-style modules. The compiler should still keep them analyzable:
+Imports are private unless re-exported with `public import`. Wildcards select only public names. Resolve `fs` in `fs.open(...)` lexically: a local value shadows a module alias, with no fallback by signature. Use `import std.fs as files;` and `files.open(...)` to disambiguate.
 
 - local declarations and explicit imports have priority over wildcard imports;
 - if a name is provided by more than one wildcard import, an unqualified use is
@@ -1064,7 +993,7 @@ prelude-style modules. The compiler should still keep them analyzable:
 
 Importing a name does not perform effects. For example, importing
 `std.io.println` only brings the stdlib flow into scope; calling it is what
-contributes `Console.stdout_write` to effect inference.
+contributes `Console::stdout_write` to effect inference.
 
 ### 10.4 Visibility
 
@@ -1110,7 +1039,7 @@ callable API of the type:
 ```etas
 impl Session {
     public flow start(var self) -> Result<unit, SessionError> {
-        return self.transit_to(SessionState.Started);
+        return self.transit_to(SessionState::Started);
     }
 
     private flow transit_to(var self, to: SessionState) -> Result<unit, SessionError> {

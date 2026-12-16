@@ -10,7 +10,7 @@ a revision improves an agent's behavior.
 |---|---|
 | Language | Prefix `^` reflects code without executing or constructing it. |
 | Compiler-recognized std | Typed descriptors preserve the original static contract; ordinary field access cannot forge it. |
-| Standard API | `std.compiler` exposes parsing, checking and compilation, including the `Code.compile` action. |
+| Standard API | `std.compiler` exposes parsing, checking and compilation, including the `Code::compile` action. |
 
 The checked paths are:
 
@@ -43,10 +43,10 @@ For `normalize: (string) -> string ![]`, reflection infers
 |---|---|
 | `^A` | Agent declaration; no instance construction. |
 | `^current` | Agent/flow revision referenced by the binding, not necessarily the original source. |
-| `^A.run` | Selected method; member selection binds before reflection. |
+| `^A::run` | Selected method; member selection binds before reflection. |
 | `(^A).signature`, `(^A).body` | Explicit `run` signature/body, absent when no such method exists; never the state-field block. |
 | `^f` | Ordinary flow's typed definition. |
-| `^A.run(input)` | Rejected: neither execution nor quotation of an arbitrary call. |
+| `^A::run(input)` | Rejected: neither execution nor quotation of an arbitrary call. |
 
 Accessible methods and values referring to definitions or compiled revisions
 are reflectable. Snapshots are immutable; inspecting or editing one neither
@@ -86,7 +86,7 @@ identity model and distinguish methods selected through different specs.
 Dependency information does not embed secret values, live connections, or
 arbitrary captured execution state.
 
-When `run` exists, `(^A).signature = Some((^A.run).signature)`; the other
+When `run` exists, `(^A).signature = Some((^A::run).signature)`; the other
 callable fields also refer to the same implementation, not independent copies.
 
 | Agent Definition | `signature` | `body` |
@@ -121,7 +121,7 @@ is no longer available to the caller. There is no inverse implicit conversion.
 | Descriptor Form | Intended Use | Editing And Compilation |
 |---|---|---|
 | `CallableDef<F>` | Reflect an ordinary flow while retaining its static callable contract. | Supports `with_body`, `check`, and `compile`; compilation returns `F`. |
-| `CallableDef` | Inspect heterogeneous flow or method definitions, including `AgentDef<A>.methods`. | Read-only metadata; not accepted by `with_body`, `check`, or `compile`. |
+| `CallableDef` | Inspect heterogeneous definitions, including `(^A).methods`. | Read-only; no `with_body`, `check` or `compile`. |
 
 Method enumeration and direct method reflection retain the read-only
 `CallableDef` view. Reflecting an additional method selects its own definition,
@@ -130,9 +130,7 @@ compilation; it does not install methods, detach an agent-scoped method into a
 free flow, or expose a flow as a model-callable tool. Default agent-body revision
 continues to use `AgentDef<A>`.
 
-A callable always has a signature, so `signature` is not optional on either
-callable descriptor form. `AgentDef<A>.signature` is optional because an agent
-need not have a default callable entry. Both callable descriptor forms expose:
+Both callable descriptors require a signature. `(^A).signature` is optional because an agent may lack a default entry. Callable fields:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -247,7 +245,7 @@ The API signatures are in section 6.1.
 |---|---|
 | `parse_body(source)` | Pure; accepts body contents without enclosing braces and returns `Result<SyntaxBlock, ParseError>`. Parsing does not establish names, types or spec conformance. |
 | `definition.with_body(syntax)` | Pure; returns a new descriptor of the same family and target type, with `body = Some(syntax)`. Retains identity, signature, frozen contract and dependency environment. Accepts `SyntaxBlock`, not `string`. |
-| `compile(AgentDef<A>)` | Fresh scoped, empty-state, non-Autonomous `A`; records `Agentic.create<A>`. No method execution/live replacement. Defaulted/injected fields still count as state and are rejected here. |
+| `compile(AgentDef<A>)` | Fresh scoped, empty-state, non-Autonomous `A`; records `Agentic::create<A>`. No method execution/live replacement. Defaulted/injected fields still count as state and are rejected here. |
 | `compile(CallableDef<F>)` | Returns the original ordinary callable type `F`, inferred from the input descriptor. Missing required source is a rejection, not an executable placeholder. |
 
 Fielded and Autonomous agents remain reflectable/checkable. This API supplies
@@ -308,7 +306,7 @@ does not transfer state, children, receiver access or running continuations.
 
 ## 6. Effectful Compilation
 
-`Code.check` and `Code.compile` accept the typed descriptor families below,
+`Code::check` and `Code::compile` accept the typed descriptor families below,
 never erased `CallableDef`. Their default handlers consume the request and
 retain requested/default-handled metadata. Operational failure raises
 `Error<CompileError>`; invalid code is a rejected report from `check` and a
@@ -334,10 +332,10 @@ implemented standard-library symbols.
 |---|---|---|
 | `std.compiler.parse_body(source: string)` | `Result<SyntaxBlock, ParseError>` | Parse body contents without enclosing braces and locate syntax errors. Pure for in-memory input; parsing alone proves neither name resolution nor typing. |
 | `std.compiler.format(syntax)` | `string` | Produce stable readable source from syntax. Pure; formatting does not authorize execution or resolve new dependencies. |
-| `std.compiler.check<A>(definition: AgentDef<A>)` | `CheckReport` | Check names, visibility, types, effects, handlers, specs, limits, and determinism without producing an executable candidate. Invalid code is a rejected report; service failure raises `Error<CompileError>`. Wraps `Code.check`; `A` is inferred. |
-| `std.compiler.compile<A>(definition: AgentDef<A>)` | `A` | Check and compile a fresh empty-state, non-Autonomous instance of `A` in the managed caller scope. Preserve frozen contract; wrap `Code.compile` and record creation. Failures use `Error<CompileError>`; infer `A`. |
-| `std.compiler.check<F>(definition: CallableDef<F>)` | `CheckReport` | Check an edited ordinary flow against its frozen contract without executing it. Wraps `Code.check`; rejection/report and service-error rules are the same as for agents. |
-| `std.compiler.compile<F>(definition: CallableDef<F>)` | `F` | Check and compile an ordinary flow under its frozen contract. Wraps `Code.compile`; checking/compilation failures use `Error<CompileError>`, and `F` is inferred. |
+| `std.compiler.check<A>(definition: AgentDef<A>)` | `CheckReport` | Check names, visibility, types, effects, handlers, specs, limits, and determinism without producing an executable candidate. Invalid code is a rejected report; service failure raises `Error<CompileError>`. Wraps `Code::check`; `A` is inferred. |
+| `std.compiler.compile<A>(definition: AgentDef<A>)` | `A` | Check and compile a fresh empty-state, non-Autonomous instance of `A` in the managed caller scope. Preserve frozen contract; wrap `Code::compile` and record creation. Failures use `Error<CompileError>`; infer `A`. |
+| `std.compiler.check<F>(definition: CallableDef<F>)` | `CheckReport` | Check an edited ordinary flow against its frozen contract without executing it. Wraps `Code::check`; rejection/report and service-error rules are the same as for agents. |
+| `std.compiler.compile<F>(definition: CallableDef<F>)` | `F` | Check and compile an ordinary flow under its frozen contract. Wraps `Code::compile`; checking/compilation failures use `Error<CompileError>`, and `F` is inferred. |
 | `std.compiler.diff(old, new)` | `ChangeReport` | Compare available source and analysis metadata of immutable snapshots. Pure; it is not a proof of behavioral equivalence or improvement. |
 
 

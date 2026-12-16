@@ -4,7 +4,7 @@ API contracts follow the [five-layer model](01-overview.md#4-language-and-librar
 
 **API Index**
 
-Method rows omit self; owner generics are inferred, method generics explicit. Grouped names share contracts. Opaque types use private representations/controlled constructors; omitted layouts are not `type T;`.
+Tables distinguish module flows (`std.fs.open(...)`), associated functions (`Type::new()`) and methods (`value.method()`). Owner generics may be inferred. Opaque types require controlled construction, not `type T;`.
 
 | Area | Owning Module | API Reference |
 |---|---|---|
@@ -186,7 +186,7 @@ Normalization is NFC/NFD/NFKC/NFKD. Use [UAX #29](https://www.unicode.org/report
 | `std.char` | `c.is_control()` | `bool`; Unicode General_Category Cc |
 | `std.char` | `c.is_ascii_digit()` | `bool`; ASCII `0` through `9` only |
 | `std.char` | `c.to_u32()` | `u32`; scalar numeric value |
-| `std.char` | `char.from_u32(value)` | `Option<char>`; reject surrogates and values beyond U+10FFFF |
+| `std.char` | `char::from_u32(value)` | `Option<char>`; reject surrogates and values beyond U+10FFFF |
 | `std.codec.text` | `utf8_encode(s: string)` | `bytes`; UTF-8 encoding with no external action |
 | `std.codec.text` | `utf8_decode(body: bytes, malformed: MalformedInput)` | `Result<string, TextCodecError>`; explicit rejection or U+FFFD replacement for malformed input |
 
@@ -262,20 +262,18 @@ flow Prefix(input: string) -> Result<string, TextError> {
 
 ### 1.13 Incremental Text And Byte Builders
 
-`std.text.TextBuilder` and `std.bytes.BytesBuilder` are ordinary opaque
-value types, not shared mutable buffers. The table shows updating receivers
-explicitly; they require a direct local `var` and cannot suspend.
+`std.text.TextBuilder` and `std.bytes.BytesBuilder` are opaque values, not shared buffers. Append, push and clear use `var self`: direct local `var` only, no suspension.
 
 | Owner / API | Result | Contract |
 |---|---|---|
-| `TextBuilder.new()` / `BytesBuilder.new()` | Respective builder `![]` | Empty value; no host action. |
-| `TextBuilder.append(var self, part: string)` | `unit ![]` | Append exact UTF-8 text; no normalization or implicit formatting. |
-| `TextBuilder.append_char(var self, value: char)` | `unit ![]` | Append the scalar's UTF-8 encoding. |
-| `BytesBuilder.append(var self, part: bytes)` | `unit ![]` | Append exact bytes. |
-| `BytesBuilder.push(var self, value: u8)` | `unit ![]` | Append one byte. |
+| `TextBuilder::new()` / `BytesBuilder::new()` | Respective builder `![]` | Empty value; no host action. |
+| `text_builder.append(part: string)` | `unit ![]` | Append exact UTF-8 text; no normalization or implicit formatting. |
+| `text_builder.append_char(value: char)` | `unit ![]` | Append the scalar's UTF-8 encoding. |
+| `byte_builder.append(part: bytes)` | `unit ![]` | Append exact bytes. |
+| `byte_builder.push(value: u8)` | `unit ![]` | Append one byte. |
 | Each builder's `len_bytes()`, `is_empty()` | `usize`, `bool`, both `![]` | Constant-time logical observations. |
-| Each builder's `clear(var self)` | `unit ![]` | Clear this binding; previously copied builders/results are unchanged. |
-| `TextBuilder.build()` / `BytesBuilder.build()` | `string ![]` / `bytes ![]` | Materialize an immutable value without consuming or clearing the builder. |
+| Each builder's `clear()` | `unit ![]` | Clear this binding; previously copied builders/results are unchanged. |
+| `text_builder.build()` / `byte_builder.build()` | `string ![]` / `bytes ![]` | Materialize an immutable value without consuming or clearing the builder. |
 
 | Builder Boundary | Rule |
 |---|---|
@@ -285,7 +283,7 @@ explicitly; they require a direct local `var` and cannot suspend.
 | Limits | Check length arithmetic before commit; allocation faults and inherited execution-limit handling apply. No silent truncation or byte-to-text conversion. |
 
 ```etas
-var output = std.text.TextBuilder.new();
+var output = std.text.TextBuilder::new();
 output.append("Result: ");
 output.append("accepted");
 let text = output.build();
@@ -344,7 +342,7 @@ Async requires a managed scope, not a new authority root or I/O permission. Alia
 |---|---|---|
 | `std.task.run(body, implementation = DefaultScheduler)` | Callback result `R` | Fresh policy/queue state; install handlers, call body(scheduler), join children and clean up. Owned tasks, continuations, scheduler or capturing handlers cannot escape in R. |
 | `std.task.start<T, effect E>(job: () -> T ![E])` | `Task<T, E>` | Schedule owned child without waiting; preserve effects, requested/trace facts and inherited context. |
-| `std.task.await<T, effect E>(task: Task<T, E>)` | `T` | Perform Async.await; deliver result/failure without blocking the scheduler thread. |
+| `std.task.await<T, effect E>(task: Task<T, E>)` | `T` | Perform Async::await; deliver result/failure without blocking the scheduler thread. |
 | `scheduler.requeue(k, value)` | `never` | Consume owned live continuation, attach its action-result-typed value, enqueue runnable work and transfer out of this arm. |
 | `scheduler.park(task, k)` | `never` | Consume matching await continuation; atomically register completion, delivering result/failure/cancellation without lost wakeups. |
 | `std.task.scheduler.handlers(scheduler: SchedulerHandle)` | `![Async => []]` | Pure construction of scope-bound yield/await adapter; application uses checked transfer and the handle's policy. |
@@ -437,11 +435,11 @@ import std.task.Async;
 
 public flow handlers(scope: SchedulerHandle) -> ![Async => []] {
     return handler {
-        Async.yield() as k => {
+        Async::yield() as k => {
             scope.requeue(k, ());
         }
 
-        Async.await(job) as k => {
+        Async::await(job) as k => {
             scope.park(job, k);
         }
     };
@@ -494,7 +492,7 @@ Both APIs have ![] and explicit Err values, not Error actions or special ? handl
 
 ### 4.1 Purpose And Ownership
 
-`Agentic.step<C, O>` performs one generation without executing tools, retrying or repairing output. The full `Agentic.infer<C, O>` controller combines step, checked tool invocation and conversation assembly.
+`Agentic::step<C, O>` performs one generation without executing tools, retrying or repairing output. The full `Agentic::infer<C, O>` controller combines step, checked tool invocation and conversation assembly.
 
 `std.agent` exports the wrapper and transparent protocol types below, reusing `Conversation`, `Prompt`, compiler-derived `Schema<O>` and standard JSON. `std.tool.reference/invoke` use the same types. Bound member tools retain protected receivers that `ToolRef` fields cannot forge. These are std APIs, not keywords.
 
@@ -569,7 +567,7 @@ public type Usage = {
 | `C` | Checked method identity/revision/tool surface and upper-bound summary; not a string, grant or certification of transparent records. |
 | `ToolRef` | Reflection-compatible package/module/item id and revision; construction/editing neither registers tools nor grants authority. |
 | Resolution | step resolves against C; unknown names yield Stopped(InvalidToolCall). invoke rechecks arguments/authority even for caller-built records. |
-| `AssistantTurn` | Protocol turn, not Message<T> provenance. Requests exist only in StepDecision.CallTools. |
+| `AssistantTurn` | Protocol turn, not Message<T> provenance. Requests exist only in StepDecision::CallTools. |
 | `provider_data` | Public continuation data, not host-only objects; cannot override profile/tools/policy/budget. |
 | Content | Text/JSON does not imply complete multimodal support. |
 | Final / CallTools | Produced Final passes Schema<O>; CallTools contains nonempty unexecuted requests, never a simultaneous final answer. Reject empty batches/invalid transitions. Caller records prove no model execution. |
@@ -585,7 +583,7 @@ Results are not implicit ![] bounds; section 4.4 preserves inferred errors/behav
 |---|---|---|
 | `perform infer<O>(prompt: Prompt)` | `O` | Agent-method API; compiler supplies checked identity and schema. |
 | `perform infer<O>(data: T, system: Trusted<string>)` | `O` | Infer `T ~ PromptEncode`; build system/data channels and request the same action. Both overloads infer O when omitted; see [inference rules](06-effect-system-and-inference.md#12-agentic-runtime-actions). |
-| `std.agent.step<C, O>(conversation: Conversation, schema: Schema<O>)` | `StepResult<C, O>` | One Agentic.step in current context with this output schema; no tools/repair calls. |
+| `std.agent.step<C, O>(conversation: Conversation, schema: Schema<O>)` | `StepResult<C, O>` | One Agentic::step in current context with this output schema; no tools/repair calls. |
 | `std.tool.reference(tool)` | `ToolRef` | Pure description of resolved Etas/imported native tool and revision; no flow/raw-name substitute. |
 | `std.tool.invoke<C>(call: ToolCall<C>)` | `ToolResult<C>` | Resolve/check tool, dispatch Etas body/declared primitive, validate/encode result and correlate call_id. |
 | `std.agent.conversation.from_prompt(prompt: Prompt)` | `Conversation` | Pure in-memory construction preserving channels/trust; no persistent-history I/O. |
@@ -598,7 +596,7 @@ Before provider access validate the next conversation state, including pending r
 
 ### 4.4 Effects, Execution Checks, And Failures
 
-Default step handling retains requested/default Agentic.step facts and NonDeterministic behavior. Inherit model/tool configuration, trace specs, policy, limits, cancellation and replay; conversation/schema/records grant none of these.
+Default step handling retains requested/default Agentic::step facts and NonDeterministic behavior. Inherit model/tool configuration, trace specs, policy, limits, cancellation and replay; conversation/schema/records grant none of these.
 
 Checked invocation proceeds in this order:
 
@@ -610,7 +608,7 @@ Checked invocation proceeds in this order:
 | Validation | Effective types, exact authority/approval, sandbox/limits, then receiver access. Injected identities are data, not proof. |
 | Execution | After binding/validation, dispatch and validate/encode output. Separate provider actions from tool execution. |
 
-Source calls may override injection under normal rules; model invoke cannot. Non-schema providers retain scope/capture/secret checks. Binding failures prevent body entry without provider rollback. Boundary diagnostics may become Err(StepDiagnostic), not a blanket catch of provider/body Error<E>. Stopped is a model outcome, not transport/cancellation/budget/policy failure. ? captures one Error family; ToolResult.result is already a Result.
+Source calls may override injection under normal rules; model invoke cannot. Non-schema providers retain scope/capture/secret checks. Binding failures prevent body entry without provider rollback. Boundary diagnostics may become Err(StepDiagnostic), not a blanket catch of provider/body Error<E>. Stopped is a model outcome, not transport/cancellation/budget/policy failure. ? captures one Error family; `result` on `ToolResult` is already a `Result`.
 
 `invoke<C>` conservatively unions exposed tools' binding/body effects, requested actions,
 determinism, captures and temporal summaries. Selection narrows the actual call,
@@ -636,13 +634,13 @@ public spec Autonomous ~ Active {
 |---|---|
 | `Active` | Evidence generated for nominal agent types only; preserved through role entailment and existential erasure. |
 | `Autonomous` | Explicit opt-in to one structured `main` task after initialization; retain its access/effects in startup summaries. Owner exit cancels/joins it; no restart. |
-| `A { fields }` | `Agentic.create<A>`; complete supplied/defaulted/injected fields before Autonomous startup. No implicit child defaults. Fresh children belong here; existing references do not. |
-| `a.method(args)` | Same-task checked invocation, recorded as default-handled `Agentic.call<A.method>`; no mailbox, implicit future or conflicting-call queue. |
+| `A { fields }` | `Agentic::create<A>`; complete supplied/defaulted/injected fields before Autonomous startup. No implicit child defaults. Fresh children belong here; existing references do not. |
+| `a.method(args)` | Same-task checked invocation, recorded as default-handled `Agentic::call<A::method>`; no mailbox, implicit future or conflicting-call queue. |
 | `std.task.start/await` | Explicit task concurrency and completion; preserve instance-access summaries. |
 | Member tool dispatch | Bind an immutable state copy at the model/step boundary, not live receiver access. Calls through stored agent references still require access checks. |
 
 [`@inject`](02-general-programming-constructs.md#72-scoped-injection) uses prelude
-`Inject<T>.get(name: string) -> T` or an explicit action. Fields resolve at
+`Inject<T>::get(name: string) -> T` or an explicit action. Fields resolve at
 construction, omitted parameters at calls. Name/type arms are ordinary handler
 sugar; no default provider, registry, cache or grant is implied.
 
@@ -801,7 +799,7 @@ public type RoundRobinResult<S> = {
 
 | Boundary | Required Step |
 |---|---|
-| Entry | Reject an empty roster with `Error<GroupError>.raise(EmptyParticipants)`. |
+| Entry | Reject an empty roster with `Error<GroupError>::raise(EmptyParticipants)`. |
 | Initial state | Set `state = initial`, `turns = 0`; test `stop_when` once. Success returns `PredicateSatisfied` with zero turns. |
 | Each allowed turn | Call index `turns % participants.len()`; after success replace state and increment turns once. |
 | After each turn | Test `stop_when`; success wins even on the final allowed turn. |
@@ -864,7 +862,7 @@ public enum SecurityError {
 | `std.security.declassify` API | Return Type | Contract |
 |---|---|---|
 | `sanitize<T, U>(value: Untrusted<T>, strategy: SanitizationStrategy<T, U>)` | `Sanitized<U> ![Error<SecurityError>]` | Execute the validated typed strategy and retain its processing provenance. |
-| `declassify<T, U>(value: Secret<T>, strategy: DeclassificationStrategy<T, U>, reason: string)` | `Sanitized<U> ![Error<SecurityError>]` | Standard handling consumes `Secret.declassify`; retain it in requested/default metadata, authorize release and preserve provenance. |
+| `declassify<T, U>(value: Secret<T>, strategy: DeclassificationStrategy<T, U>, reason: string)` | `Sanitized<U> ![Error<SecurityError>]` | Standard handling consumes `Secret::declassify`; retain it in requested/default metadata, authorize release and preserve provenance. |
 
 | Strategy / Value | Contract |
 |---|---|
@@ -893,7 +891,7 @@ public enum SecurityError {
 | Authorize exact strategy before payload access | Denied: `Denied`; inherited trace specs and approvals still apply. |
 | Execute and validate | Rejection: `Rejected`; success: `Sanitized<U>` with release provenance. |
 
-The operation requests a new checked action `Secret.declassify` on the existing
+The operation requests a new checked action `Secret::declassify` on the existing
 Secret owner. Its inferred signature binders carry `T` and `U`, with zero static
 selectors. Its payload carries the secret wrapper, typed strategy and reason.
 
@@ -910,7 +908,7 @@ impl std.effects.Secret {
 The default handler enforces strategy-scoped grants, current trace specs and
 approvals, then performs the protected transformation. The residual public row
 is `![Error<SecurityError>]`; authorization follows requested
-`Secret.declassify`, not a fabricated escaping `Secret` tag. A raw perform with
+`Secret::declassify`, not a fabricated escaping `Secret` tag. A raw perform with
 no covering handler also carries that action in its escaping row.
 Custom handler support must preserve the
 protected release check before any secret access or result-wrapper creation.
@@ -950,9 +948,9 @@ Costs count elements, excluding iterator, hashing, comparison, callback and elem
 | `Eq` | Type spec | Evidence that the existing value equality is reflexive, symmetric and transitive. It does not introduce an overload of `==`. |
 | `Hash ~ Eq` | Behavioral type spec | Requires `hash(self, state: Hasher) -> Hasher ![]`. Feed the value into a value-semantic hash state; equal values must produce the same final hash from the same initial state. |
 | `Order` | Behavioral type spec | Requires `compare(self, other: Self) -> i32 ![]`; negative, zero and positive mean less, equivalent and greater. Comparison defines a stable total order and equivalence relation. |
-| `Hasher.new(seed: u64 = 0)` | `Hasher ![]` | Create an empty deterministic non-cryptographic state. The default constructor performs no implicit entropy or host action. |
-| `Hasher.write(data: bytes)` | `Hasher ![]` | Return a state extended by these bytes, preserving the input state. Processing is linear in input bytes. |
-| `Hasher.finish()` | `u64 ![]` | Observe the current digest without changing the state. Hash values are not a persistent encoding, signature, or cryptographic digest. |
+| `Hasher::new(seed: u64 = 0)` | `Hasher ![]` | Create an empty deterministic non-cryptographic state. The default constructor performs no implicit entropy or host action. |
+| `hasher.write(data: bytes)` | `Hasher ![]` | Return a state extended by these bytes, preserving the input state. Processing is linear in input bytes. |
+| `hasher.finish()` | `u64 ![]` | Observe the current digest without changing the state. Hash values are not a persistent encoding, signature, or cryptographic digest. |
 
 | Equality / Hash / Order Rule | Requirement |
 |---|---|
@@ -975,91 +973,91 @@ the pure iterator in order without first making a second complete input copy.
 
 | Owner / API | Return Type | Behavior And Cost |
 |---|---|---|
-| `Array<T>.new()` | `Array<T>` | Empty array; `O(1)`. |
-| `Array<T>.from_iter(items: Iter<T>)` | `Array<T>` | Bulk construction; `O(n)` excluding iterator work. |
-| `Array<T>.init<effect E>(count: usize, f: usize -> T ![E])` | `Array<T> ![E]` | Call f once per index from 0 to count-1 in order; O(count) plus callback work. Zero calls none. Failure stops later callbacks; no partial array returned. |
-| `Array<T>.repeat(count: usize, value: T)` | `Array<T>` | Value copies in every position; O(count). T must permit repetition; this cannot clone an affine handle or introduce a shared mutable object. |
-| `Array<T>.split_at<I ~ Index>(index: I)` | `(Slice<T>, Slice<T>) ![Error<IndexError>]` | Views before/from index; 0 and len are valid; O(1) construction. |
-| `Array<T>.retain<effect E>(predicate: T -> bool ![E])` | `Array<T> ![E]` | Return a filtered value, not receiver mutation; input-order callbacks once per item, O(n) plus callback work. |
-| `Array<T>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `Array<T>.get<I ~ Index>(index: I)` | `Option<T>` | Optional access; `O(1)`. |
-| `Array<T>.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked access; `O(1)`. |
-| `Array<T>.first()`, `last()` | `Option<T>` | First/last element; `None` on empty; `O(1)`. |
-| `Array<T>.push(value: T)` | `Array<T>` | Append; amortized `O(1)` with reusable backing. |
-| `Array<T>.pop()` | `(Array<T>, Option<T>)` | Remove the last element; `O(1)` with reusable backing. Empty returns an empty array and `None`; do not rebuild the prefix by traversal. |
-| `Array<T>.extend(values: Array<T>)` | `Array<T>` | Append in argument order; amortized `O(m)` with reusable backing. |
-| `Array<T>.set<I ~ Index>(index: I, value: T)` | `Array<T> ![Error<IndexError>]` | Replace an existing element; `O(1)` with reusable backing. |
-| `Array<T>.insert<I ~ Index>(index: I, value: T)` | `Array<T> ![Error<IndexError>]` | Insert before the index; `len()` is allowed; `O(n)`. |
-| `Array<T>.remove<I ~ Index>(index: I)` | `(Array<T>, T) ![Error<IndexError>]` | Remove an existing index and return its old value; `O(n)`. |
-| `Array<T>.reverse()` | `Array<T>` | Reversed value; `O(n)`. |
-| `Array<T>.clear()` | `Array<T>` | Empty value; old snapshots remain valid. |
-| `Array<T>.iter()` | `Iter<T>` | Lazy element-order snapshot; `O(1)` construction. |
-| `List<T>.new()`, `from_iter(items: Iter<T>)` | `List<T>` | Empty / ordered bulk construction; `O(1)` / `O(n)`. |
-| `List<T>.len()`, `is_empty()` | `usize`, `bool` respectively | `len` is `O(n)`; emptiness is `O(1)`. |
-| `List<T>.head()`, `tail()` | `Option<T>`, `Option<List<T>>` respectively | `None` on empty; otherwise observe head/tail; `O(1)`. |
-| `List<T>.get<I ~ Index>(index: I)` | `Option<T>` | Traverse to the requested position; `O(n)` worst case. |
-| `List<T>.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked positional access; `O(n)` worst case. |
-| `List<T>.push(value: T)` | `List<T>` | Prepend, equivalent to `value :: self`; `O(1)`. |
-| `List<T>.pop()` | `(List<T>, Option<T>)` | Return tail and head; empty returns itself and `None`; `O(1)`. |
-| `List<T>.extend(prepended: List<T>)` | `List<T>` | Preserve the existing cons-oriented contract: `prepended` followed by `self`; `O(m)`, sharing the old tail. Unlike array `extend`, this prepends. |
-| `List<T>.reverse()` | `List<T>` | Reversed list; `O(n)`. |
-| `List<T>.clear()` | `List<T>` | Empty value; old snapshots remain valid. Releasing unshared nodes may take `O(n)`. |
-| `List<T>.iter()` | `Iter<T>` | Lazy head-to-tail snapshot; `O(1)` construction. |
-| `Slice<T>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `Slice<T>.get<I ~ Index>(index: I)` | `Option<T>` | Index relative to the view; `O(1)`. |
-| `Slice<T>.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked view-relative access; `O(1)`. |
-| `Slice<T>.first()`, `last()` | `Option<T>` | First/last view element; `O(1)`. |
-| `Slice<T>.to_array()` | `Array<T>` | Materialize this view, not its full source; `O(n)`. |
-| `Slice<T>.iter()` | `Iter<T>` | Lazy view-order snapshot; `O(1)` construction. |
+| `Array<T>::new()` | `Array<T>` | Empty array; `O(1)`. |
+| `Array<T>::from_iter(items: Iter<T>)` | `Array<T>` | Bulk construction; `O(n)` excluding iterator work. |
+| `Array<T>::init<effect E>(count: usize, f: usize -> T ![E])` | `Array<T> ![E]` | Call f once per index from 0 to count-1 in order; O(count) plus callback work. Zero calls none. Failure stops later callbacks; no partial array returned. |
+| `Array<T>::repeat(count: usize, value: T)` | `Array<T>` | Value copies in every position; O(count). T must permit repetition; this cannot clone an affine handle or introduce a shared mutable object. |
+| `array.split_at<I ~ Index>(index: I)` | `(Slice<T>, Slice<T>) ![Error<IndexError>]` | Views before/from index; 0 and len are valid; O(1) construction. |
+| `array.retain<effect E>(predicate: T -> bool ![E])` | `Array<T> ![E]` | Return a filtered value, not receiver mutation; input-order callbacks once per item, O(n) plus callback work. |
+| `array.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `array.get<I ~ Index>(index: I)` | `Option<T>` | Optional access; `O(1)`. |
+| `array.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked access; `O(1)`. |
+| `array.first()`, `last()` | `Option<T>` | First/last element; `None` on empty; `O(1)`. |
+| `array.push(value: T)` | `Array<T>` | Append; amortized `O(1)` with reusable backing. |
+| `array.pop()` | `(Array<T>, Option<T>)` | Remove the last element; `O(1)` with reusable backing. Empty returns an empty array and `None`; do not rebuild the prefix by traversal. |
+| `array.extend(values: Array<T>)` | `Array<T>` | Append in argument order; amortized `O(m)` with reusable backing. |
+| `array.set<I ~ Index>(index: I, value: T)` | `Array<T> ![Error<IndexError>]` | Replace an existing element; `O(1)` with reusable backing. |
+| `array.insert<I ~ Index>(index: I, value: T)` | `Array<T> ![Error<IndexError>]` | Insert before the index; `len()` is allowed; `O(n)`. |
+| `array.remove<I ~ Index>(index: I)` | `(Array<T>, T) ![Error<IndexError>]` | Remove an existing index and return its old value; `O(n)`. |
+| `array.reverse()` | `Array<T>` | Reversed value; `O(n)`. |
+| `array.clear()` | `Array<T>` | Empty value; old snapshots remain valid. |
+| `array.iter()` | `Iter<T>` | Lazy element-order snapshot; `O(1)` construction. |
+| `List<T>::new()`, `List<T>::from_iter(items: Iter<T>)` | `List<T>` | Empty / ordered bulk construction; `O(1)` / `O(n)`. |
+| `list.len()`, `is_empty()` | `usize`, `bool` respectively | `len` is `O(n)`; emptiness is `O(1)`. |
+| `list.head()`, `tail()` | `Option<T>`, `Option<List<T>>` respectively | `None` on empty; otherwise observe head/tail; `O(1)`. |
+| `list.get<I ~ Index>(index: I)` | `Option<T>` | Traverse to the requested position; `O(n)` worst case. |
+| `list.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked positional access; `O(n)` worst case. |
+| `list.push(value: T)` | `List<T>` | Prepend, equivalent to `value :: self`; `O(1)`. |
+| `list.pop()` | `(List<T>, Option<T>)` | Return tail and head; empty returns itself and `None`; `O(1)`. |
+| `list.extend(prepended: List<T>)` | `List<T>` | Preserve the existing cons-oriented contract: `prepended` followed by `self`; `O(m)`, sharing the old tail. Unlike array `extend`, this prepends. |
+| `list.reverse()` | `List<T>` | Reversed list; `O(n)`. |
+| `list.clear()` | `List<T>` | Empty value; old snapshots remain valid. Releasing unshared nodes may take `O(n)`. |
+| `list.iter()` | `Iter<T>` | Lazy head-to-tail snapshot; `O(1)` construction. |
+| `slice.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `slice.get<I ~ Index>(index: I)` | `Option<T>` | Index relative to the view; `O(1)`. |
+| `slice.at<I ~ Index>(index: I)` | `T ![Error<IndexError>]` | Checked view-relative access; `O(1)`. |
+| `slice.first()`, `last()` | `Option<T>` | First/last view element; `O(1)`. |
+| `slice.to_array()` | `Array<T>` | Materialize this view, not its full source; `O(n)`. |
+| `slice.iter()` | `Iter<T>` | Lazy view-order snapshot; `O(1)` construction. |
 
 Array/slice views take O(1) to construct, retain their source and follow existing range boundaries. Rebinding the source cannot change a view; constructors cannot forge out-of-bounds views. Releasing unshared storage, including clear, may take linear time.
 
 ### 9.4 Maps And Sets
 
-Map keys/set elements require `Hash ~ Eq`, including literals/generics; stored map values need no Hash. `new()` uses `Hasher.new()`; `with_hasher` starts each key hash from its independent stored base. Section 9.1 qualifies expected costs.
+Map keys/set elements require `Hash ~ Eq`, including literals/generics; stored map values need no Hash. `new()` uses `Hasher::new()`; `with_hasher` starts each key hash from its independent stored base. Section 9.1 qualifies expected costs.
 
 | Owner / API | Return Type | Behavior And Cost |
 |---|---|---|
-| `Map<K, V>.new()`, `with_hasher(base: Hasher)` | `Map<K, V>` | Empty map; `O(1)`. |
-| `Map<K, V>.from_entries(items: Iter<(K, V)>)` | `Map<K, V>` | Bulk build in iterator order; duplicate keys keep the last value and first position; expected `O(n)`. |
-| `Map<K, V>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `Map<K, V>.get(key: K)` | `Option<V>` | Missing is `None`; expected `O(1)`. |
-| `Map<K, V>.contains_key(key: K)` | `bool` | Membership; expected `O(1)`. |
-| `Map<K, V>.insert(key: K, value: V)` | `Map<K, V>` | Insert/replace, retaining an existing key's position; expected amortized `O(1)` with reusable backing. |
-| `Map<K, V>.remove(key: K)` | `Map<K, V>` | Remove if present; missing is unchanged; expected amortized `O(1)` with reusable backing. |
-| `Map<K, V>.take(key: K)` | `(Map<K, V>, Option<V>)` | Remove and return the old value; same bounds as `remove`. |
-| `Map<K, V>.update<effect E>(key: K, f: Option<V> -> Option<V> ![E])` | `Map<K, V> ![E]` | Call `f` once; `Some` inserts/replaces and `None` removes; no mutable entry reference escapes. |
-| `Map<K, V>.merge<effect E>(other: Map<K, V>, resolve: (K, V, V) -> V ![E])` | `Map<K, V> ![E]` | Visit `other` in iteration order; resolve only conflicts using key/left/right values. Retain left positions and append new right keys; expected `O(n + m)` plus callbacks. |
-| `Map<K, V>.iter()`, `keys()`, `values()` | `Iter<(K, V)>`, `Iter<K>`, `Iter<V>` respectively | Lazy insertion-order snapshots; traversal linear in live entries with amortized bounded tombstone work. |
-| `Map<K, V>.clear()` | `Map<K, V>` | Empty map retaining its hashing policy. |
-| `Set<T>.new()`, `with_hasher(base: Hasher)` | `Set<T>` | Empty set; `O(1)`. |
-| `Set<T>.from_iter(items: Iter<T>)` | `Set<T>` | Keep first occurrences in input order; expected `O(n)`. |
-| `Set<T>.from_list(items: List<T>)` | `Set<T>` | Compatibility convenience with the same semantics as `from_iter(items.iter())`. |
-| `Set<T>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `Set<T>.contains(value: T)` | `bool` | Membership; expected `O(1)`. |
-| `Set<T>.insert(value: T)`, `remove(value: T)` | `Set<T>` | Existing insert/missing remove leaves the logical value unchanged; expected amortized `O(1)` with reusable backing. |
-| `Set<T>.union(other: Set<T>)` | `Set<T>` | Left order, then previously absent right elements; expected `O(n + m)`. |
-| `Set<T>.intersection(other: Set<T>)`, `difference(other: Set<T>)` | `Set<T>` | Retain qualifying left elements in left order; expected `O(n + m)`. |
-| `Set<T>.symmetric_difference(other: Set<T>)` | `Set<T>` | Left-only elements, then right-only elements; expected `O(n + m)`. |
-| `Set<T>.is_subset(other: Set<T>)`, `is_disjoint(other: Set<T>)` | `bool` | Membership tests with short circuiting; expected `O(n + m)`. |
-| `Set<T>.iter()` | `Iter<T>` | Lazy insertion-order snapshot. |
-| `Set<T>.clear()` | `Set<T>` | Empty set retaining its hashing policy. |
+| `Map<K, V>::new()`, `Map<K, V>::with_hasher(base: Hasher)` | `Map<K, V>` | Empty map; `O(1)`. |
+| `Map<K, V>::from_entries(items: Iter<(K, V)>)` | `Map<K, V>` | Bulk build in iterator order; duplicate keys keep the last value and first position; expected `O(n)`. |
+| `map.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `map.get(key: K)` | `Option<V>` | Missing is `None`; expected `O(1)`. |
+| `map.contains_key(key: K)` | `bool` | Membership; expected `O(1)`. |
+| `map.insert(key: K, value: V)` | `Map<K, V>` | Insert/replace, retaining an existing key's position; expected amortized `O(1)` with reusable backing. |
+| `map.remove(key: K)` | `Map<K, V>` | Remove if present; missing is unchanged; expected amortized `O(1)` with reusable backing. |
+| `map.take(key: K)` | `(Map<K, V>, Option<V>)` | Remove and return the old value; same bounds as `remove`. |
+| `map.update<effect E>(key: K, f: Option<V> -> Option<V> ![E])` | `Map<K, V> ![E]` | Call `f` once; `Some` inserts/replaces and `None` removes; no mutable entry reference escapes. |
+| `map.merge<effect E>(other: Map<K, V>, resolve: (K, V, V) -> V ![E])` | `Map<K, V> ![E]` | Visit `other` in iteration order; resolve only conflicts using key/left/right values. Retain left positions and append new right keys; expected `O(n + m)` plus callbacks. |
+| `map.iter()`, `keys()`, `values()` | `Iter<(K, V)>`, `Iter<K>`, `Iter<V>` respectively | Lazy insertion-order snapshots; traversal linear in live entries with amortized bounded tombstone work. |
+| `map.clear()` | `Map<K, V>` | Empty map retaining its hashing policy. |
+| `Set<T>::new()`, `Set<T>::with_hasher(base: Hasher)` | `Set<T>` | Empty set; `O(1)`. |
+| `Set<T>::from_iter(items: Iter<T>)` | `Set<T>` | Keep first occurrences in input order; expected `O(n)`. |
+| `Set<T>::from_list(items: List<T>)` | `Set<T>` | Compatibility convenience with the same semantics as `Set::from_iter(items.iter())`. |
+| `set.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `set.contains(value: T)` | `bool` | Membership; expected `O(1)`. |
+| `set.insert(value: T)`, `remove(value: T)` | `Set<T>` | Existing insert/missing remove leaves the logical value unchanged; expected amortized `O(1)` with reusable backing. |
+| `set.union(other: Set<T>)` | `Set<T>` | Left order, then previously absent right elements; expected `O(n + m)`. |
+| `set.intersection(other: Set<T>)`, `difference(other: Set<T>)` | `Set<T>` | Retain qualifying left elements in left order; expected `O(n + m)`. |
+| `set.symmetric_difference(other: Set<T>)` | `Set<T>` | Left-only elements, then right-only elements; expected `O(n + m)`. |
+| `set.is_subset(other: Set<T>)`, `is_disjoint(other: Set<T>)` | `bool` | Membership tests with short circuiting; expected `O(n + m)`. |
+| `set.iter()` | `Iter<T>` | Lazy insertion-order snapshot. |
+| `set.clear()` | `Set<T>` | Empty set retaining its hashing policy. |
 
-`Map.from_entries(List<(K, V)>)` delegates to the iterator overload. Rehash/removal/compaction preserve survivor order; equal-key replacement retains the stored representative. Failed callbacks return no updated container and do not undo completed external actions.
+`Map::from_entries(List<(K, V)>)` delegates to the iterator overload. Rehash/removal/compaction preserve survivor order; equal-key replacement retains the stored representative. Failed callbacks return no updated container and do not undo completed external actions.
 
 ### 9.5 Stacks, Queues And Deques
 
 | Owner / API | Return Type | Behavior And Cost |
 |---|---|---|
-| `Stack<T>.new()`, `Queue<T>.new()`, `Deque<T>.new()` | Respective container | Empty value; `O(1)`. |
-| Each container's `from_iter(items: Iter<T>)` | Respective container | `O(n)` bulk build; iterator order is the subsequent pop order for stack/queue and front-to-back order for deque. |
+| `Stack<T>::new()`, `Queue<T>::new()`, `Deque<T>::new()` | Respective container | Empty value; `O(1)`. |
+| `C::from_iter(items: Iter<T>)` for each container C | Respective container | `O(n)` bulk build; iterator order is the subsequent pop order for stack/queue and front-to-back order for deque. |
 | Each container's `len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `Stack<T>.push(value: T)`, `Queue<T>.push(value: T)` | Respective container | Add to stack top / queue back; amortized `O(1)` with reusable backing. |
-| `Stack<T>.pop()`, `Queue<T>.pop()` | `(Container<T>, Option<T>)` | Remove stack top / queue front; `None` on empty; amortized `O(1)`. `Container` here denotes the respective owner, not a new type. |
-| `Stack<T>.peek()`, `Queue<T>.peek()` | `Option<T>` | Observe the next pop result without removing it; `O(1)`. |
-| `Deque<T>.push_front(value: T)`, `push_back(value: T)` | `Deque<T>` | Add at the selected end; amortized `O(1)`. |
-| `Deque<T>.pop_front()`, `pop_back()` | `(Deque<T>, Option<T>)` | Remove at the selected end; `None` on empty; amortized `O(1)`. |
-| `Deque<T>.peek_front()`, `peek_back()` | `Option<T>` | Observe an end without removal; `O(1)`. |
+| `stack.push(value: T)`, `queue.push(value: T)` | Respective container | Add to stack top / queue back; amortized `O(1)` with reusable backing. |
+| `stack.pop()`, `queue.pop()` | `(Container<T>, Option<T>)` | Remove stack top / queue front; `None` on empty; amortized `O(1)`. `Container` here denotes the respective owner, not a new type. |
+| `stack.peek()`, `queue.peek()` | `Option<T>` | Observe the next pop result without removing it; `O(1)`. |
+| `deque.push_front(value: T)`, `push_back(value: T)` | `Deque<T>` | Add at the selected end; amortized `O(1)`. |
+| `deque.pop_front()`, `pop_back()` | `(Deque<T>, Option<T>)` | Remove at the selected end; `None` on empty; amortized `O(1)`. |
+| `deque.peek_front()`, `peek_back()` | `Option<T>` | Observe an end without removal; `O(1)`. |
 | Each container's `iter()` | `Iter<T>` | Stack pop order / FIFO order / front-to-back order; linear traversal. |
 | Each container's `clear()` | Respective container | Empty value; retained snapshots remain unchanged. |
 
@@ -1074,28 +1072,28 @@ keys. Replacing an equivalent key retains its original representative.
 
 | Owner / API | Return Type | Behavior And Cost |
 |---|---|---|
-| `OrderedMap<K, V>.new()`, `new(compare: (K, K) -> i32 ![])` | `OrderedMap<K, V>` | Empty map; `O(1)`. |
-| `OrderedMap<K, V>.from_entries(items: Iter<(K, V)>)`, `from_entries(items: Iter<(K, V)>, compare: (K, K) -> i32 ![])` | `OrderedMap<K, V>` | Default/custom-order bulk build; last equivalent value wins while the first key representative is retained; `O(n log n)` comparisons or better. |
-| `OrderedMap<K, V>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `OrderedMap<K, V>.get(key: K)`, `contains_key(key: K)` | `Option<V>`, `bool` respectively | Ordered lookup; `O(log n)` comparisons. |
-| `OrderedMap<K, V>.insert(key: K, value: V)`, `remove(key: K)` | `OrderedMap<K, V>` | Balanced update; `O(log n)` comparisons/path work. Missing removal preserves the value. |
-| `OrderedMap<K, V>.take(key: K)` | `(OrderedMap<K, V>, Option<V>)` | Remove and return the old value; `O(log n)`. |
-| `OrderedMap<K, V>.first()`, `last()` | `Option<(K, V)>` | Least/greatest entry; `O(log n)` or better. |
-| `OrderedMap<K, V>.lower_bound(key: K)`, `upper_bound(key: K)` | `Option<(K, V)>` | First key greater than or equal to / strictly greater than the argument; `O(log n)`. |
-| `OrderedMap<K, V>.iter()`, `keys()`, `values()` | `Iter<(K, V)>`, `Iter<K>`, `Iter<V>` respectively | Ascending key order; `O(n)` traversal and `O(log n)` cursor state. |
-| `OrderedMap<K, V>.range(lower: Option<K>, upper: Option<K>, include_lower: bool = true, include_upper: bool = false)` | `Iter<(K, V)>` | Lazy bounded traversal; `None` is unbounded; `O(log n + k)` consumption. |
-| `OrderedSet<T>.new()`, `new(compare: (T, T) -> i32 ![])` | `OrderedSet<T>` | Empty set; `O(1)`. |
-| `OrderedSet<T>.from_iter(items: Iter<T>)`, `from_iter(items: Iter<T>, compare: (T, T) -> i32 ![])` | `OrderedSet<T>` | Default/custom-order bulk build; retain the first equivalent representative; `O(n log n)` comparisons or better. |
-| `OrderedSet<T>.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
-| `OrderedSet<T>.contains(value: T)` | `bool` | `O(log n)`. |
-| `OrderedSet<T>.insert(value: T)`, `remove(value: T)` | `OrderedSet<T>` | Balanced update; `O(log n)`. |
-| `OrderedSet<T>.first()`, `last()`, `lower_bound(value: T)`, `upper_bound(value: T)` | `Option<T>` | Corresponding ordered-map rule; `O(log n)` or better. |
-| `OrderedSet<T>.iter()` | `Iter<T>` | Ascending order; `O(n)` traversal. |
-| `OrderedSet<T>.range(lower: Option<T>, upper: Option<T>, include_lower: bool = true, include_upper: bool = false)` | `Iter<T>` | The same bound rules and `O(log n + k)` consumption. |
-| `OrderedSet<T>.union(other: OrderedSet<T>)`, `intersection(other: OrderedSet<T>)`, `difference(other: OrderedSet<T>)`, `symmetric_difference(other: OrderedSet<T>)` | `OrderedSet<T> ![Error<CollectionError>]` | Ascending merge, O(n + m) comparisons/output work; equivalent representatives prefer the left input. |
-| `OrderedSet<T>.is_subset(other: OrderedSet<T>)`, `is_disjoint(other: OrderedSet<T>)` | `bool ![Error<CollectionError>]` | Short-circuit ordered merge; O(n + m) comparisons or better. |
-| `OrderedMap<K, V>.split_at_key(key: K)` | `(OrderedMap<K, V>, OrderedMap<K, V>)` | Keys below / at-or-above key; same comparator; O(log n) tree-path work with sharing. |
-| `OrderedSet<T>.split_at_value(value: T)` | `(OrderedSet<T>, OrderedSet<T>)` | Same split rule for values. |
+| `OrderedMap<K, V>::new()`, `OrderedMap<K, V>::new(compare: (K, K) -> i32 ![])` | `OrderedMap<K, V>` | Empty map; `O(1)`. |
+| `OrderedMap<K, V>::from_entries(items: Iter<(K, V)>)`, `OrderedMap<K, V>::from_entries(items: Iter<(K, V)>, compare: (K, K) -> i32 ![])` | `OrderedMap<K, V>` | Default/custom-order bulk build; last equivalent value wins while the first key representative is retained; `O(n log n)` comparisons or better. |
+| `ordered_map.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `ordered_map.get(key: K)`, `contains_key(key: K)` | `Option<V>`, `bool` respectively | Ordered lookup; `O(log n)` comparisons. |
+| `ordered_map.insert(key: K, value: V)`, `remove(key: K)` | `OrderedMap<K, V>` | Balanced update; `O(log n)` comparisons/path work. Missing removal preserves the value. |
+| `ordered_map.take(key: K)` | `(OrderedMap<K, V>, Option<V>)` | Remove and return the old value; `O(log n)`. |
+| `ordered_map.first()`, `last()` | `Option<(K, V)>` | Least/greatest entry; `O(log n)` or better. |
+| `ordered_map.lower_bound(key: K)`, `upper_bound(key: K)` | `Option<(K, V)>` | First key greater than or equal to / strictly greater than the argument; `O(log n)`. |
+| `ordered_map.iter()`, `keys()`, `values()` | `Iter<(K, V)>`, `Iter<K>`, `Iter<V>` respectively | Ascending key order; `O(n)` traversal and `O(log n)` cursor state. |
+| `ordered_map.range(lower: Option<K>, upper: Option<K>, include_lower: bool = true, include_upper: bool = false)` | `Iter<(K, V)>` | Lazy bounded traversal; `None` is unbounded; `O(log n + k)` consumption. |
+| `OrderedSet<T>::new()`, `OrderedSet<T>::new(compare: (T, T) -> i32 ![])` | `OrderedSet<T>` | Empty set; `O(1)`. |
+| `OrderedSet<T>::from_iter(items: Iter<T>)`, `OrderedSet<T>::from_iter(items: Iter<T>, compare: (T, T) -> i32 ![])` | `OrderedSet<T>` | Default/custom-order bulk build; retain the first equivalent representative; `O(n log n)` comparisons or better. |
+| `ordered_set.len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
+| `ordered_set.contains(value: T)` | `bool` | `O(log n)`. |
+| `ordered_set.insert(value: T)`, `remove(value: T)` | `OrderedSet<T>` | Balanced update; `O(log n)`. |
+| `ordered_set.first()`, `last()`, `lower_bound(value: T)`, `upper_bound(value: T)` | `Option<T>` | Corresponding ordered-map rule; `O(log n)` or better. |
+| `ordered_set.iter()` | `Iter<T>` | Ascending order; `O(n)` traversal. |
+| `ordered_set.range(lower: Option<T>, upper: Option<T>, include_lower: bool = true, include_upper: bool = false)` | `Iter<T>` | The same bound rules and `O(log n + k)` consumption. |
+| `ordered_set.union(other: OrderedSet<T>)`, `intersection(other: OrderedSet<T>)`, `difference(other: OrderedSet<T>)`, `symmetric_difference(other: OrderedSet<T>)` | `OrderedSet<T> ![Error<CollectionError>]` | Ascending merge, O(n + m) comparisons/output work; equivalent representatives prefer the left input. |
+| `ordered_set.is_subset(other: OrderedSet<T>)`, `is_disjoint(other: OrderedSet<T>)` | `bool ![Error<CollectionError>]` | Short-circuit ordered merge; O(n + m) comparisons or better. |
+| `ordered_map.split_at_key(key: K)` | `(OrderedMap<K, V>, OrderedMap<K, V>)` | Keys below / at-or-above key; same comparator; O(log n) tree-path work with sharing. |
+| `ordered_set.split_at_value(value: T)` | `(OrderedSet<T>, OrderedSet<T>)` | Same split rule for values. |
 | Either container's `clear()` | Respective container | Empty value retaining the comparator. |
 
 Rows without an explicit effect have `![]`. Binary ordered-set operations
@@ -1116,8 +1114,8 @@ FIFO by insertion time, independently of physical slot reuse or compaction.
 
 | `PriorityQueue<T, P>` API | Return Type | Behavior And Cost |
 |---|---|---|
-| `new()`, `new(compare: (P, P) -> i32 ![])` | `PriorityQueue<T, P>` | Empty queue; `O(1)`. |
-| `from_entries(items: Iter<(P, T)>)`, `from_entries(items: Iter<(P, T)>, compare: (P, P) -> i32 ![])` | `PriorityQueue<T, P>` | Default/custom-order bulk heap construction; `O(n)` comparisons. Input order breaks ties. |
+| `PriorityQueue::new()`, `PriorityQueue::new(compare: (P, P) -> i32 ![])` | `PriorityQueue<T, P>` | Empty queue; `O(1)`. |
+| `PriorityQueue::from_entries(items: Iter<(P, T)>)`, `PriorityQueue::from_entries(items: Iter<(P, T)>, compare: (P, P) -> i32 ![])` | `PriorityQueue<T, P>` | Default/custom-order bulk heap construction; `O(n)` comparisons. Input order breaks ties. |
 | `len()`, `is_empty()` | `usize`, `bool` respectively | `O(1)`. |
 | `push(value: T, priority: P)` | `PriorityQueue<T, P>` | `O(log n)` comparisons; amortized logarithmic update work with reusable backing. |
 | `peek()`, `peek_entry()` | `Option<T>`, `Option<(P, T)>` respectively | Observe the next pop value/entry; `O(1)` after heap initialization. |
@@ -1170,8 +1168,8 @@ value semantics. Let w be its number of storage words and k its set-bit count.
 
 | API | Result | Contract / Cost |
 |---|---|---|
-| `BitSet.new(size: usize)` | `BitSet ![]` | All bits clear; zero-size universe is valid; O(w). |
-| `BitSet.from_indices(size: usize, indices: Iter<usize>)` | `BitSet ![Error<IndexError>]` | Insert checked indices; duplicates harmless; O(w + input count). |
+| `BitSet::new(size: usize)` | `BitSet ![]` | All bits clear; zero-size universe is valid; O(w). |
+| `BitSet::from_indices(size: usize, indices: Iter<usize>)` | `BitSet ![Error<IndexError>]` | Insert checked indices; duplicates harmless; O(w + input count). |
 | `universe_len()`, `count()`, `is_empty()` | `usize`, `usize`, `bool`, all `![]` | Universe size / set-bit count / no set bits; O(1) / O(w) or cached / O(w) or cached. |
 | `contains<I ~ Index>(index: I)` | `bool ![]` | False for invalid/out-of-universe indices; O(1). |
 | `insert<I ~ Index>(index: I)`, `remove<I ~ Index>(index: I)` | `BitSet ![Error<IndexError>]` | Checked value update; O(1) with reusable storage, up to O(w) with shared backing. |
@@ -1190,7 +1188,7 @@ capacity. This type is not implicitly interchangeable with Set<usize>.
 
 | API | Result | Contract |
 |---|---|---|
-| `BoundedDeque<T>.new(capacity: usize, overflow: OverflowPolicy = Reject)` | `BoundedDeque<T> ![Error<CollectionError>]` | Positive capacity; zero is InvalidCapacity. |
+| `BoundedDeque<T>::new(capacity: usize, overflow: OverflowPolicy = Reject)` | `BoundedDeque<T> ![Error<CollectionError>]` | Positive capacity; zero is InvalidCapacity. |
 | `push_front(value: T)`, `push_back(value: T)` | `(BoundedDeque<T>, Option<T>) ![Error<CollectionError>]` | If full, Reject raises Full; otherwise evict the selected old end before inserting, and return the evicted value. No eviction returns None. |
 | `pop_front()`, `pop_back()` | `(BoundedDeque<T>, Option<T>) ![]` | Empty returns unchanged value and None; normal deque order. |
 | `peek_front()`, `peek_back()` | `Option<T> ![]` | Observe without removal. |
@@ -1205,17 +1203,17 @@ a task or silently changes policy; backpressure belongs to stream/synchronizatio
 
 ### 10.1 Pure Lazy Iterator Contract
 
-`Iterable<T>.iter(self) -> Iter<T> ![]` produces a pure lazy snapshot. `Iter<T>.next() -> Option<(T, Iter<T>)> ![]` returns an item/remainder or None at exhaustion. Reuse repeats the observation, not a shared mutable cursor; captured bindings cannot violate this rule. Adapters defer callbacks/output until consumption; effectful callbacks use section 10.2. Finite inputs remain finite and inherited limits apply.
+`items::Iterable<T>::iter()` returns a pure lazy `Iter<T>` snapshot. `iter.next() -> Option<(T, Iter<T>)> ![]` returns an item/remainder or None at exhaustion. Reuse repeats the observation, not a shared mutable cursor; captured bindings cannot violate this rule. Adapters defer callbacks/output until consumption; effectful callbacks use section 10.2. Finite inputs remain finite and inherited limits apply.
 
 | `Iter<T>` API | Return Type | Contract |
 |---|---|---|
-| `empty()` | `Iter<T> ![]` | Empty iterator. |
-| `once(value: T)`, `repeat_n(value: T, count: usize)` | `Iter<T> ![]` | One item / a finite repeated value; preserve value-copy and affine restrictions; O(1) cursor state. |
-| `init(count: usize, f: usize -> T ![])` | `Iter<T> ![]` | Lazy indexed generation; no callback at construction, increasing indices when consumed. |
-| `unfold<S>(state: S, step: S -> Option<(T, S)> ![])` | `Iter<T> ![]` | Explicit state transition; None ends the sequence. Reusing an iterator repeats the same observation; no shared mutable cursor. |
+| `Iter::empty()` | `Iter<T> ![]` | Empty iterator. |
+| `Iter::once(value: T)`, `Iter::repeat_n(value: T, count: usize)` | `Iter<T> ![]` | One item / a finite repeated value; preserve value-copy and affine restrictions; O(1) cursor state. |
+| `Iter::init(count: usize, f: usize -> T ![])` | `Iter<T> ![]` | Lazy indexed generation; no callback at construction, increasing indices when consumed. |
+| `Iter::unfold<S>(state: S, step: S -> Option<(T, S)> ![])` | `Iter<T> ![]` | Explicit state transition; None ends the sequence. Reusing an iterator repeats the same observation; no shared mutable cursor. |
 | `peek()` | `Option<T> ![]` | Observe the next element without returning a different cursor. May recompute pure work; not an implicit memoization promise. |
 | `scan<A, U>(initial: A, step: (A, T) -> (A, U) ![])` | `Iter<U> ![]` | Thread explicit accumulator state, emitting one U per input; does not emit initial itself. |
-| `Iter<Iter<U>>.flatten()` | `Iter<U> ![]` | Concatenate in outer/inner order, equivalent to flat_map(identity). |
+| `iter.flatten()` | `Iter<U> ![]` | For `Iter<Iter<U>>`, concatenate in outer/inner order as `flat_map(identity)`. |
 | `next()` | `Option<(T, Iter<T>)> ![]` | One step with no update to another observer's iterator. |
 | `map<U>(f: T -> U ![])` | `Iter<U> ![]` | Apply a pure callback once per requested element. |
 | `filter(predicate: T -> bool ![])` | `Iter<T> ![]` | Yield matching elements in input order. |
@@ -1259,7 +1257,7 @@ Consumers call back sequentially, at most once per visited element per traversal
 |---|---|---|
 | `collect()`, `to_array()` | `Array<T> ![]` | Ordered bulk collection; `collect` is the array convenience form, not an unconstrained generic conversion. |
 | `to_list()` | `List<T> ![]` | Ordered bulk collection. |
-| `Iter<(A, B)>.unzip()` | `(Array<A>, Array<B>) ![]` | One traversal, preserving both component orders; O(n) work/storage. |
+| `iter.unzip()` | `(Array<A>, Array<B>) ![]` | Traverse `Iter<(A, B)>` once, preserving both orders; O(n) work/storage. |
 | `min_by_key<K ~ Order>(key: T -> K ![])`, `max_by_key<K ~ Order>(key: T -> K ![])` | `Option<T> ![]` | Compute each visited key once; first equivalent extremum, None on empty. |
 | `count()` | `usize ![]` | Number of elements. |
 | `nth<I ~ Index>(index: I)` | `Option<T> ![]` | Zero-based access by traversal; invalid/out-of-range is `None`; no shared cursor is advanced. |
@@ -1287,7 +1285,7 @@ flow Visit(values: Array<i32>) -> Array<i32> {
 }
 ```
 
-This retains `Error<IOError>` and requested `Console.stdout_write`, despite default console handling.
+This retains `Error<IOError>` and requested `Console::stdout_write`, despite default console handling.
 
 ### 10.3 Random Access
 
@@ -1361,7 +1359,7 @@ These `std.collections` flows preserve inputs. Sequential algorithms use Iter; i
 
 ### 11.3 Matching And Splitting
 
-These `std.collections` flows use Iter without collecting input; patterns are finite Array snapshots, positions are element ordinals. Predicate search uses Iter.find/position/any/all (section 10.2).
+These `std.collections` flows use Iter without collecting input; patterns are finite Array snapshots, positions are element ordinals. Predicate search uses iter.find/position/any/all (section 10.2).
 
 | API | Result | Contract |
 |---|---|---|
@@ -1399,30 +1397,30 @@ is `![]`. Each operation is `O(1)` plus callback/value-copy work.
 
 | Owner / API | Return Type | Contract |
 |---|---|---|
-| `Option<T>.is_some()`, `is_none()` | `bool` | Inspect the variant. |
-| `Option<T>.unwrap()` | `T` | `Some` payload; `None` calls non-returning `abort`. It is not an error handler or Result conversion. |
-| `Option<T>.unwrap_or(default: T)` | `T` | Payload or supplied value; ordinary eager argument evaluation applies. |
-| `Option<T>.unwrap_or_else<effect E>(fallback: () -> T ![E])` | `T ![E]` | Evaluate fallback only on `None`. |
-| `Option<T>.map<U, effect E>(f: T -> U ![E])` | `Option<U> ![E]` | Transform only `Some`. |
-| `Option<T>.and_then<U, effect E>(f: T -> Option<U> ![E])` | `Option<U> ![E]` | Bind only `Some`; do not introduce a nested Option. |
-| `Option<T>.filter<effect E>(predicate: T -> bool ![E])` | `Option<T> ![E]` | Keep `Some` only if its predicate succeeds. |
-| `Option<T>.or_else<effect E>(fallback: () -> Option<T> ![E])` | `Option<T> ![E]` | Call fallback only on `None`. |
-| `Option<T>.ok_or<F>(error: F)` | `Result<T, F>` | `Some` becomes `Ok`; `None` becomes `Err`. Error data is an eagerly evaluated argument. |
-| `Option<T>.ok_or_else<F, effect E>(error: () -> F ![E])` | `Result<T, F> ![E]` | Construct error data only on `None`. |
-| `Option<T>.zip<U>(other: Option<U>)` | `Option<(T, U)>` | `Some` only when both inputs are `Some`; argument evaluation is eager. |
-| `Option<Option<T>>.flatten()` | `Option<T>` | Remove one Option layer; either `None` becomes `None`. |
-| `Option<Result<T, F>>.transpose()` | `Result<Option<T>, F>` | `None` becomes `Ok(None)`; `Some(Ok(v))` becomes `Ok(Some(v))`; `Some(Err(e))` becomes `Err(e)`. |
-| `Result<T, F>.is_ok()`, `is_err()` | `bool` | Inspect the variant. |
-| `Result<T, F>.unwrap()` | `T` | `Ok` payload; `Err` calls `abort`; it does not re-perform `Error<F>`. |
-| `Result<T, F>.unwrap_or(default: T)` | `T` | Payload or supplied value; argument evaluation is eager. |
-| `Result<T, F>.unwrap_or_else<effect E>(fallback: F -> T ![E])` | `T ![E]` | Call fallback with error data only on `Err`. |
-| `Result<T, F>.map<U, effect E>(f: T -> U ![E])` | `Result<U, F> ![E]` | Transform only `Ok`; preserve `Err`. |
-| `Result<T, F>.map_err<G, effect E>(f: F -> G ![E])` | `Result<T, G> ![E]` | Transform only `Err`; preserve `Ok`. |
-| `Result<T, F>.and_then<U, effect E>(f: T -> Result<U, F> ![E])` | `Result<U, F> ![E]` | Bind only `Ok`. |
-| `Result<T, F>.or_else<G, effect E>(f: F -> Result<T, G> ![E])` | `Result<T, G> ![E]` | Recover only `Err`. |
-| `Result<T, F>.ok()`, `err()` | `Option<T>`, `Option<F>` respectively | Keep the selected payload or return `None`. |
-| `Result<Result<T, F>, F>.flatten()` | `Result<T, F>` | Remove one Result layer with the same error type; preserve the first `Err`. |
-| `Result<Option<T>, F>.transpose()` | `Option<Result<T, F>>` | `Ok(None)` becomes `None`; `Ok(Some(v))` becomes `Some(Ok(v))`; `Err(e)` becomes `Some(Err(e))`. |
+| `opt.is_some()`, `is_none()` | `bool` | Inspect the variant. |
+| `opt.unwrap()` | `T` | `Some` payload; `None` calls non-returning `abort`. It is not an error handler or Result conversion. |
+| `opt.unwrap_or(default: T)` | `T` | Payload or supplied value; ordinary eager argument evaluation applies. |
+| `opt.unwrap_or_else<effect E>(fallback: () -> T ![E])` | `T ![E]` | Evaluate fallback only on `None`. |
+| `opt.map<U, effect E>(f: T -> U ![E])` | `Option<U> ![E]` | Transform only `Some`. |
+| `opt.and_then<U, effect E>(f: T -> Option<U> ![E])` | `Option<U> ![E]` | Bind only `Some`; do not introduce a nested Option. |
+| `opt.filter<effect E>(predicate: T -> bool ![E])` | `Option<T> ![E]` | Keep `Some` only if its predicate succeeds. |
+| `opt.or_else<effect E>(fallback: () -> Option<T> ![E])` | `Option<T> ![E]` | Call fallback only on `None`. |
+| `opt.ok_or<F>(error: F)` | `Result<T, F>` | `Some` becomes `Ok`; `None` becomes `Err`. Error data is an eagerly evaluated argument. |
+| `opt.ok_or_else<F, effect E>(error: () -> F ![E])` | `Result<T, F> ![E]` | Construct error data only on `None`. |
+| `opt.zip<U>(other: Option<U>)` | `Option<(T, U)>` | `Some` only when both inputs are `Some`; argument evaluation is eager. |
+| `opt.flatten()` | `Option<T>` | Flatten `Option<Option<T>>`; either None yields None. |
+| `opt.transpose()` | `Result<Option<T>, F>` | From `Option<Result<T, F>>`: None maps to Ok(None), Some(Ok(v)) to Ok(Some(v)), Some(Err(e)) to Err(e). |
+| `result.is_ok()`, `is_err()` | `bool` | Inspect the variant. |
+| `result.unwrap()` | `T` | `Ok` payload; `Err` calls `abort`; it does not re-perform `Error<F>`. |
+| `result.unwrap_or(default: T)` | `T` | Payload or supplied value; argument evaluation is eager. |
+| `result.unwrap_or_else<effect E>(fallback: F -> T ![E])` | `T ![E]` | Call fallback with error data only on `Err`. |
+| `result.map<U, effect E>(f: T -> U ![E])` | `Result<U, F> ![E]` | Transform only `Ok`; preserve `Err`. |
+| `result.map_err<G, effect E>(f: F -> G ![E])` | `Result<T, G> ![E]` | Transform only `Err`; preserve `Ok`. |
+| `result.and_then<U, effect E>(f: T -> Result<U, F> ![E])` | `Result<U, F> ![E]` | Bind only `Ok`. |
+| `result.or_else<G, effect E>(f: F -> Result<T, G> ![E])` | `Result<T, G> ![E]` | Recover only `Err`. |
+| `result.ok()`, `err()` | `Option<T>`, `Option<F>` respectively | Keep the selected payload or return `None`. |
+| `result.flatten()` | `Result<T, F>` | Flatten `Result<Result<T, F>, F>`, preserving the first Err. |
+| `result.transpose()` | `Option<Result<T, F>>` | From `Result<Option<T>, F>`: Ok(None) maps to None, Ok(Some(v)) to Some(Ok(v)), Err(e) to Some(Err(e)). |
 
 `Some`/`None` and `Ok`/`Err` remain the existing enum constructors. Empty
 escaping rows do not imply that `unwrap` returns on every input or that a
@@ -1447,17 +1445,17 @@ use Clock actions. Existing `WallTime(Duration)` limits use the same Duration.
 
 | `std.runtime.time` API | Result | Contract |
 |---|---|---|
-| `Duration.from_millis(value: u128)` | `Duration ![]` | Exact construction. |
-| `Duration.from_seconds(value: u128)` | `Result<Duration, TimeError> ![]` | Checked multiplication by 1000. |
-| `Duration.as_millis()`, `as_seconds()` | `u128 ![]` | Milliseconds / whole seconds rounded down. |
-| `Duration.checked_add(other: Duration)`, `checked_sub(other: Duration)`, `checked_mul(factor: u128)` | `Result<Duration, TimeError> ![]` | Overflow fails; negative subtraction is `InvalidOrder`. |
-| `Time.checked_add(duration: Duration)`, `checked_sub(duration: Duration)` | `Result<Time, TimeError> ![]` | Exact timestamp arithmetic or `Overflow`. |
-| `Time.since(earlier: Time)` | `Result<Duration, TimeError> ![]` | Nonnegative elapsed wall time; reversed order fails. Not suitable for timeout enforcement. |
-| `Instant.since(earlier: Instant)` | `Result<Duration, TimeError> ![]` | Reject different clock domains or reversed samples. |
-| `now()` | `Time ![Error<TimeError>]` | Request/default-handle `Clock.now`; wall time may move backwards. |
-| `monotonic()` | `Instant ![Error<TimeError>]` | Request/default-handle `Clock.monotonic`; samples do not decrease within a domain. |
+| `Duration::from_millis(value: u128)` | `Duration ![]` | Exact construction. |
+| `Duration::from_seconds(value: u128)` | `Result<Duration, TimeError> ![]` | Checked multiplication by 1000. |
+| `duration.as_millis()`, `as_seconds()` | `u128 ![]` | Milliseconds / whole seconds rounded down. |
+| `duration.checked_add(other: Duration)`, `checked_sub(other: Duration)`, `checked_mul(factor: u128)` | `Result<Duration, TimeError> ![]` | Overflow fails; negative subtraction is `InvalidOrder`. |
+| `time.checked_add(duration: Duration)`, `checked_sub(duration: Duration)` | `Result<Time, TimeError> ![]` | Exact timestamp arithmetic or `Overflow`. |
+| `time.since(earlier: Time)` | `Result<Duration, TimeError> ![]` | Nonnegative elapsed wall time; reversed order fails. Not suitable for timeout enforcement. |
+| `instant.since(earlier: Instant)` | `Result<Duration, TimeError> ![]` | Reject different clock domains or reversed samples. |
+| `now()` | `Time ![Error<TimeError>]` | Request/default-handle `Clock::now`; wall time may move backwards. |
+| `monotonic()` | `Instant ![Error<TimeError>]` | Request/default-handle `Clock::monotonic`; samples do not decrease within a domain. |
 | `elapsed(start: Instant)` | `Duration ![Error<TimeError>]` | Read monotonic time and validate its relation to `start`. |
-| `sleep(duration: Duration)` | `unit ![Error<TimeError>]` | Request/default-handle `Clock.sleep`; suspend the current task without blocking the scheduler. |
+| `sleep(duration: Duration)` | `unit ![Error<TimeError>]` | Request/default-handle `Clock::sleep`; suspend the current task without blocking the scheduler. |
 
 | Time Boundary | Rule |
 |---|---|
@@ -1477,17 +1475,17 @@ sequence position, not a shared mutable source.
 |---|---|
 | `Rng` | Opaque ordinary value holding algorithm/version and state; no live host resource. |
 | `RandomError` | Enum: `InvalidRange`, `Unavailable`, `Host(string)`. |
-| `Random.entropy(count: usize) -> bytes` | Standard action for protected platform entropy. It is not a Time or Secret action, and adds no source keyword. |
+| `Random::entropy(count: usize) -> bytes` | Standard action for protected platform entropy. It is not a Time or Secret action, and adds no source keyword. |
 
 | `std.random` API | Result | Contract |
 |---|---|---|
-| `Rng.new(seed: u64)` | `Rng ![]` | Deterministic seed initialization; no implicit clock/entropy request. |
-| `Rng.next_u64()` | `(Rng, u64) ![]` | Return successor state and the next 64-bit pseudorandom word. |
-| `Rng.next_f64()` | `(Rng, f64) ![]` | Uniform choice from the 53-bit grid in [0, 1); never one. |
-| `Rng.int_range<I ~ std.math.Integer>(lower: I, upper: I)` | `Result<(Rng, I), RandomError> ![]` | Uniform half-open interval by rejection sampling; reject `lower >= upper`. Do not use biased modulo reduction. |
-| `Rng.choose<T>(values: Array<T>)` | `(Rng, Option<T>) ![]` | Uniform index; empty input returns unchanged state and `None`. |
-| `Rng.shuffle<T>(values: Array<T>)` | `(Rng, Array<T>) ![]` | Value-preserving unbiased permutation; preserve original input; linear swaps/draws in expectation. |
-| `secure_bytes(count: usize)` | `bytes ![Error<RandomError>]` | Request/default-handle `Random.entropy`; exact byte count from the platform cryptographic source, or failure. Zero returns empty without requesting entropy. |
+| `Rng::new(seed: u64)` | `Rng ![]` | Deterministic seed initialization; no implicit clock/entropy request. |
+| `rng.next_u64()` | `(Rng, u64) ![]` | Return successor state and the next 64-bit pseudorandom word. |
+| `rng.next_f64()` | `(Rng, f64) ![]` | Uniform choice from the 53-bit grid in [0, 1); never one. |
+| `rng.int_range<I ~ std.math.Integer>(lower: I, upper: I)` | `Result<(Rng, I), RandomError> ![]` | Uniform half-open interval by rejection sampling; reject `lower >= upper`. Do not use biased modulo reduction. |
+| `rng.choose<T>(values: Array<T>)` | `(Rng, Option<T>) ![]` | Uniform index; empty input returns unchanged state and `None`. |
+| `rng.shuffle<T>(values: Array<T>)` | `(Rng, Array<T>) ![]` | Value-preserving unbiased permutation; preserve original input; linear swaps/draws in expectation. |
+| `secure_bytes(count: usize)` | `bytes ![Error<RandomError>]` | Request/default-handle `Random::entropy`; exact byte count from the platform cryptographic source, or failure. Zero returns empty without requesting entropy. |
 
 | Randomness Boundary | Rule |
 |---|---|
@@ -1518,7 +1516,7 @@ sequence position, not a shared mutable source.
 | Alias | Copies share resource identity and access rules; closure invalidates all aliases. |
 | Release order | Children finish/cancel first; release in reverse acquisition order respecting dependencies. Explicit release is not repeated. |
 | Wrapping | TLS admission atomically transfers TCP ownership and invalidates raw aliases. Handshake failure closes it; pre-admission validation/Busy leaves it unchanged. |
-| Normal return | Release everything; cleanup failure raises `ResourceError.CleanupFailed`. |
+| Normal return | Release everything; cleanup failure raises `ResourceError::CleanupFailed`. |
 | Failure / finish / cancellation | Preserve the primary outcome, continue cleanup and attach cleanup failures as trace diagnostics. |
 | Authority | Recheck actions/provenance/specs; deny unauthorized remote flush/protocol work but still dispose locally and record denial. |
 | Observability | Scope summaries include requested close/flush actions and failures, including implicit cleanup. |
@@ -1531,8 +1529,8 @@ sequence position, not a shared mutable source.
 |---|---|
 | `std.stream.ByteLimit` | Record `{ bytes: usize }`; zero allowed; counts bytes, not tokens. |
 | `std.stream.Timeout` | Alias of `std.runtime.time.Duration`; `None` preserves parent deadlines. |
-| `std.net.tcp.Host` | Opaque hostname/IP. `Host.parse(text: string) -> Result<Host, NetworkError> ![]` rejects empty input, schemes, paths and embedded ports without DNS. `to_string() -> string ![]` returns canonical spelling. |
-| `std.net.tcp.Port` | Opaque port. `Port.new(value: u16) -> Result<Port, NetworkError> ![]` accepts 1..65535; `value() -> u16 ![]`. |
+| `std.net.tcp.Host` | Opaque hostname/IP. `Host::parse(text: string) -> Result<Host, NetworkError> ![]` rejects empty input, schemes, paths and embedded ports without DNS. `to_string() -> string ![]` returns canonical spelling. |
+| `std.net.tcp.Port` | Opaque port. `Port::new(value: u16) -> Result<Port, NetworkError> ![]` accepts 1..65535; `value() -> u16 ![]`. |
 | `std.tls.Host` | Re-export of `std.net.tcp.Host`, not a distinct nominal type. |
 | `std.net.tcp.NetworkError` | Record `{ code: string, message: string }`; redacted diagnostic message. Stable codes: invalid_input, resolve_failed, refused, timed_out, unavailable, host. |
 | `std.tls.TlsError` | Same record shape; codes: invalid_config, busy, certificate, hostname, protocol, timed_out, host. Never fall back to plaintext. |
@@ -1545,9 +1543,9 @@ Connect/handshake default to `DefaultTcpOptions`/`DefaultTlsConfig`; DNS/connect
 
 | Additional `std.stream` API | Result | Requested Action / Contract |
 |---|---|---|
-| `read_exact<S ~ ByteStream>(stream: S, count: usize, timeout: Option<Timeout> = None)` | `bytes ![Error<StreamError>]` | `Stream.read<S>`; exactly count or `UnexpectedEof`, without restoring consumed bytes. Zero checks open/readable, then skips I/O. |
-| `write_all<S ~ ByteStream>(stream: S, body: bytes, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream.write<S>`; whole-write deadline, no rollback on partial failure. |
-| `flush<S ~ ByteStream>(stream: S, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream.flush<S>`; bounded adapter flush, not remote acknowledgment/durability. |
+| `read_exact<S ~ ByteStream>(stream: S, count: usize, timeout: Option<Timeout> = None)` | `bytes ![Error<StreamError>]` | `Stream::read<S>`; exactly count or `UnexpectedEof`, without restoring consumed bytes. Zero checks open/readable, then skips I/O. |
+| `write_all<S ~ ByteStream>(stream: S, body: bytes, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::write<S>`; whole-write deadline, no rollback on partial failure. |
+| `flush<S ~ ByteStream>(stream: S, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::flush<S>`; bounded adapter flush, not remote acknowledgment/durability. |
 
 `StreamError` adds `UnexpectedEof`, `Busy`, `UnsupportedOperation` (including file-mode violations). `ByteStream` promises neither both access modes nor unchecked casts/subtyping.
 
@@ -1577,14 +1575,14 @@ Below, `R ~ std.fs.Region`; path guards and residual `Error<IOError>` apply.
 
 | `std.fs` API | Result | Requested Action / Contract |
 |---|---|---|
-| `open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)` | `FileStream<R> ![Error<IOError>]` | Perform one `Fs.open<R>`. Its required filesystem authority depends on the mode as specified below. |
-| `read_bytes_limited<R ~ Region>(path: WorkspacePath<R>, max_bytes: usize)` | `bytes ![Error<IOError>]` | `Fs.read<R>`; inclusive cap despite stat/read races; excess raises LimitExceeded, not truncation. |
-| `list_limited<R ~ Region>(path: WorkspacePath<R>, max_entries: usize, max_bytes: usize)` | `List<WorkspacePath<R>> ![Error<IOError>]` | `Fs.list<R>`; cap entry count and UTF-8 bytes of relative names; no successful partial listing. |
-| `create_dir<R ~ Region>(path: WorkspacePath<R>, recursive: bool = false)` | `unit ![Error<IOError>]` | `Fs.create_dir<R>`; existing directory succeeds, other targets fail; nonrecursive needs existing parents. |
-| `rename<R ~ Region>(source: WorkspacePath<R>, destination: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs.rename<R>`; same region, no destination replacement/cross-device copy fallback. |
-| `remove_file<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs.remove_file<R>`; unlink file/link, not its target; missing raises NotFound. |
-| `remove_dir<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs.remove_dir<R>`; empty directories only; recursive deletion needs explicit checked traversal. |
-| `sync<R ~ Region>(file: FileStream<R>)` | `unit ![Error<IOError>]` | `Fs.sync<R>`; request backend stable-storage synchronization or Unsupported, not merely flush user buffers. |
+| `open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)` | `FileStream<R> ![Error<IOError>]` | Perform one `Fs::open<R>`. Its required filesystem authority depends on the mode as specified below. |
+| `read_bytes_limited<R ~ Region>(path: WorkspacePath<R>, max_bytes: usize)` | `bytes ![Error<IOError>]` | `Fs::read<R>`; inclusive cap despite stat/read races; excess raises LimitExceeded, not truncation. |
+| `list_limited<R ~ Region>(path: WorkspacePath<R>, max_entries: usize, max_bytes: usize)` | `List<WorkspacePath<R>> ![Error<IOError>]` | `Fs::list<R>`; cap entry count and UTF-8 bytes of relative names; no successful partial listing. |
+| `create_dir<R ~ Region>(path: WorkspacePath<R>, recursive: bool = false)` | `unit ![Error<IOError>]` | `Fs::create_dir<R>`; existing directory succeeds, other targets fail; nonrecursive needs existing parents. |
+| `rename<R ~ Region>(source: WorkspacePath<R>, destination: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::rename<R>`; same region, no destination replacement/cross-device copy fallback. |
+| `remove_file<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::remove_file<R>`; unlink file/link, not its target; missing raises NotFound. |
+| `remove_dir<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::remove_dir<R>`; empty directories only; recursive deletion needs explicit checked traversal. |
+| `sync<R ~ Region>(file: FileStream<R>)` | `unit ![Error<IOError>]` | `Fs::sync<R>`; request backend stable-storage synchronization or Unsupported, not merely flush user buffers. |
 
 | Open / Mutation Boundary | Rule |
 |---|---|
@@ -1608,21 +1606,21 @@ action open<R ~ std.fs.Region>(path: std.fs.WorkspacePath<R>, mode: std.fs.FileM
 // In module std.fs
 public flow open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)
     -> FileStream<R> ![Error<IOError>] {
-    return perform std.effects.Fs.open<R>(path, mode);
+    return perform std.effects.Fs::open<R>(path, mode);
 }
 ```
 
-`R` selects a static region; `mode` is payload. The nearest matching `Fs.open<R>` arm handles all its modes, may branch on mode, resume an exact-mode handle, finish or fail. Other actions/regions do not intercept it. Only unmatched requests automatically use the default; forwarding retains admission checks.
+`R` selects a static region; `mode` is payload. The nearest matching `Fs::open<R>` arm handles all its modes, may branch on mode, resume an exact-mode handle, finish or fail. Other actions/regions do not intercept it. Only unmatched requests automatically use the default; forwarding retains admission checks.
 
 | Actual mode | Authority required for this region |
 |---|---|
-| `Read` | `Fs.read<R>` |
-| `WriteTruncate`, `Append`, `CreateNew` | `Fs.write<R>` |
-| `ReadWrite` | Both `Fs.read<R>` and `Fs.write<R>` |
+| `Read` | `Fs::read<R>` |
+| `WriteTruncate`, `Append`, `CreateNew` | `Fs::write<R>` |
+| `ReadWrite` | Both `Fs::read<R>` and `Fs::write<R>` |
 
 | Open Boundary | Rule |
 |---|---|
-| Grants | The mode table supplies positive grants; `Fs.open<R>` alone grants neither right. Denial of open/any required right overrides broader grants. Check the same region, target and active policy before any open/create/truncate or publication; failed ReadWrite admission leaves the file untouched, with no partial/downgraded handle. |
+| Grants | The mode table supplies positive grants; `Fs::open<R>` alone grants neither right. Denial of open/any required right overrides broader grants. Check the same region, target and active policy before any open/create/truncate or publication; failed ReadWrite admission leaves the file untouched, with no partial/downgraded handle. |
 | Summaries / trace | One requested open plus required authority. Unknown modes conservatively need both rights statically; runtime uses actual mode, including direct perform. Record region/mode/rights/outcome; rights are admission facts, not byte-transfer events or evidence of transfers. |
 | Handles / failures | Check containment and section 14.1 registration before exposure. Handler results retain identity, region, owner and exactly the requested mode (Read cannot resume ReadWrite); later I/O rechecks mode/provenance/current boundary. Interpretation grants no authority. Denials retain existing diagnostics; host failures raise `Error<IOError>`. |
 
@@ -1642,8 +1640,8 @@ public flow open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)
 | `from_iter<T>(items: Iter<T>)` | `Source<T, E> ![]`, E empty | Adapt lazily to one managed cursor; original iterator stays pure. |
 | `chunks<S ~ ByteStream>(stream: S, size: usize, timeout: Option<Timeout> = None)` | `Source<bytes, E> ![Error<SourceError>, Error<StreamError>]` | E is residual read/close `Error<StreamError>`; positive size, items of 1..size bytes, end at EOF. |
 | `lines<S ~ ByteStream>(stream: S, max_line_bytes: usize, timeout: Option<Timeout> = None)` | `Source<string, E> ![Error<SourceError>, Error<StreamError>]` | Same E; positive bound, strict UTF-8. Strip LF/CRLF; permit empty lines and one final nonempty unterminated line. |
-| `Source<T, E>.next()` | `Option<T> ![E, Error<SourceError>]` | None means exhausted, not transport failure. Commit successor state before delivering an item. |
-| `Source<T, E>.close()` | `unit ![E, Error<SourceError>]` | Idempotent disposal; release at most once, without draining. |
+| `source.next()` | `Option<T> ![E, Error<SourceError>]` | None means exhausted, not transport failure. Commit successor state before delivering an item. |
+| `source.close()` | `unit ![E, Error<SourceError>]` | Idempotent disposal; release at most once, without draining. |
 | `map<U, effect F>(f: T -> U ![F])` | `Source<U, G> ![Error<SourceError>]` | Transfer idle open input; one callback per pulled item. |
 | `filter<effect F>(predicate: T -> bool ![F])` | `Source<T, G> ![Error<SourceError>]` | Same transfer; pull until a match/EOF, no unbounded prefetch. |
 | `take(count: usize)` | `Source<T, E> ![Error<SourceError>]` | Same transfer; close at bound. Zero skips pulls but still disposes when consumed/closed. |
@@ -1680,11 +1678,11 @@ All results retain `![Error<PtyError>]` under default handling. Corresponding `s
 
 | Public API / Method | Result | Requested Action | Contract |
 |---|---|---|---|
-| `start_pty(command: Command, sandbox: SandboxProfile, size: PtySize)` | `PtyHandle` | `Command.start_pty<S>` | Validate and initialize terminal/size before child execution (Unix: controlling terminal, all three standard descriptors attached). Section 14.1 governs registration/partial-failure cleanup. |
-| `PtyHandle.read(max_bytes: usize)` | `PtyEvent` | `Command.read_pty<S>` | Positive bound; await 1..max_bytes bytes, terminal state or failure. Stdout/stderr merge with echo/terminal transformations; no source-write boundaries. |
-| `PtyHandle.write(data: bytes)` | `unit` | `Command.write_pty<S>` | Accept all bytes, without newline; no child-processing acknowledgment. Partial failure is possible, never auto-resend. |
-| `PtyHandle.resize(size: PtySize)` | `unit` | `Command.resize_pty<S>` | Update dimensions/notify the foreground job as the platform requires, not promise redraw; distinguish invalid_input/closed/unsupported. |
-| `PtyHandle.stop()` | `unit` | `Command.stop_pty<S>` | Idempotent; success confirms job termination/reclamation, without consuming output or waiting for its reader. |
+| `start_pty(command: Command, sandbox: SandboxProfile, size: PtySize)` | `PtyHandle` | `Command::start_pty<S>` | Validate and initialize terminal/size before child execution (Unix: controlling terminal, all three standard descriptors attached). Section 14.1 governs registration/partial-failure cleanup. |
+| `pty.read(max_bytes: usize)` | `PtyEvent` | `Command::read_pty<S>` | Positive bound; await 1..max_bytes bytes, terminal state or failure. Stdout/stderr merge with echo/terminal transformations; no source-write boundaries. |
+| `pty.write(data: bytes)` | `unit` | `Command::write_pty<S>` | Accept all bytes, without newline; no child-processing acknowledgment. Partial failure is possible, never auto-resend. |
+| `pty.resize(size: PtySize)` | `unit` | `Command::resize_pty<S>` | Update dimensions/notify the foreground job as the platform requires, not promise redraw; distinguish invalid_input/closed/unsupported. |
+| `pty.stop()` | `unit` | `Command::stop_pty<S>` | Idempotent; success confirms job termination/reclamation, without consuming output or waiting for its reader. |
 
 | Boundary | Required Behavior |
 |---|---|
@@ -1723,15 +1721,15 @@ Types except StandardStream belong to std.terminal. DefaultTerminalOptions: Stdi
 
 | Full API | Result Under Standard Handling | Requested Action / Contract |
 |---|---|---|
-| `std.io.is_terminal(stream: StandardStream)` | `bool ![Error<IOError>]` | `Console.is_terminal`; non-mutating check; redirects return false, inspection failures raise. |
-| `std.terminal.open(options: TerminalOptions = DefaultTerminalOptions)` | `TerminalSession ![Error<TerminalError>]` | `Terminal.open`; admit, save modes, register per 14.1 before exposure; roll back partial setup. |
-| `std.terminal.close(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal.close`; idempotently wake waiters, restore and release; report restoration failure. |
-| `std.terminal.size(session: TerminalSession)` | `TerminalSize ![Error<TerminalError>]` | `Terminal.size`; query current cells, not pixel/font metrics. |
-| `std.terminal.capabilities(session: TerminalSession)` | `TerminalCapabilities ![Error<TerminalError>]` | `Terminal.capabilities`; observed support and enabled modes; no permission grant. |
-| `std.terminal.configure(session: TerminalSession, modes: TerminalModes)` | `unit ![Error<TerminalError>]` | `Terminal.configure`; preserve original snapshot. Suspended restores it, pauses decoding/releases active I/O, retaining owner registration. |
-| `std.terminal.read_event(session: TerminalSession, timeout: Option<std.runtime.time.Duration> = None)` | `Option<TerminalEvent> ![Error<TerminalError>]` | `Terminal.read_event`; None input waits indefinitely; zero polls. None result means local timeout only, never parent cancellation/deadline; EOF/close/failure raise. |
-| `std.terminal.write(session: TerminalSession, data: bytes)` | `unit ![Error<TerminalError>]` | `Terminal.write`; exact bytes to this endpoint, no newline; partial failure is possible, no automatic resend. |
-| `std.terminal.flush(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal.flush`; flush buffers, not proof of display completion or frame atomicity. |
+| `std.io.is_terminal(stream: StandardStream)` | `bool ![Error<IOError>]` | `Console::is_terminal`; non-mutating check; redirects return false, inspection failures raise. |
+| `std.terminal.open(options: TerminalOptions = DefaultTerminalOptions)` | `TerminalSession ![Error<TerminalError>]` | `Terminal::open`; admit, save modes, register per 14.1 before exposure; roll back partial setup. |
+| `std.terminal.close(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal::close`; idempotently wake waiters, restore and release; report restoration failure. |
+| `std.terminal.size(session: TerminalSession)` | `TerminalSize ![Error<TerminalError>]` | `Terminal::size`; query current cells, not pixel/font metrics. |
+| `std.terminal.capabilities(session: TerminalSession)` | `TerminalCapabilities ![Error<TerminalError>]` | `Terminal::capabilities`; observed support and enabled modes; no permission grant. |
+| `std.terminal.configure(session: TerminalSession, modes: TerminalModes)` | `unit ![Error<TerminalError>]` | `Terminal::configure`; preserve original snapshot. Suspended restores it, pauses decoding/releases active I/O, retaining owner registration. |
+| `std.terminal.read_event(session: TerminalSession, timeout: Option<std.runtime.time.Duration> = None)` | `Option<TerminalEvent> ![Error<TerminalError>]` | `Terminal::read_event`; None input waits indefinitely; zero polls. None result means local timeout only, never parent cancellation/deadline; EOF/close/failure raise. |
+| `std.terminal.write(session: TerminalSession, data: bytes)` | `unit ![Error<TerminalError>]` | `Terminal::write`; exact bytes to this endpoint, no newline; partial failure is possible, no automatic resend. |
+| `std.terminal.flush(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal::flush`; flush buffers, not proof of display completion or frame atomicity. |
 | `std.terminal.with_suspended<R, effect E>(session: TerminalSession, body: () -> R ![E])` | `R ![E, Error<TerminalError>, Error<std.resource.ResourceError>]` | Configure Suspended, run body in fresh resource scope, restore active modes while owner is live, otherwise clean up. Preserve primary failure/attach recovery failures; no extra action/authority. |
 
 std.effects.Terminal actions match wrapper parameters/results, without defaults. Standard handlers retain the shown errors. Handles/targets are payloads, not selectors. Suspended I/O fails Busy; reacquisition can fail on competing ownership. Redraw after resumption; never reactivate cancelled scopes.
@@ -1747,7 +1745,7 @@ std.effects.Terminal actions match wrapper parameters/results, without defaults.
 
 | Boundary | Required Rule |
 |---|---|
-| Exclusive use | One active session/reader per endpoint across aliases; competing Console input fails IOError.Busy. Waiting input cannot block output/size/close. Serialize whole session writes; other Etas output shares ordering or fails Busy. Redirect logs; external processes are outside this guarantee. |
+| Exclusive use | One active session/reader per endpoint across aliases; competing Console input fails IOError::Busy. Waiting input cannot block output/size/close. Serialize whole session writes; other Etas output shares ordering or fails Busy. Redirect logs; external processes are outside this guarantee. |
 | Decoding / bounds | Preserve partial UTF-8/escape/paste across read timeout/cancellation; escape timeout is separate. Invalid/oversized input and queue overflow fail explicitly. Only consecutive resize/motion samples may coalesce; never silently drop keys/buttons/paste. |
 | Protocol support | Negotiate reports; never invent unsupported release/repeat/gestures. Legacy paste may be keys; Esc is timing-dependent. Consume query replies internally, not as keys. |
 | Configuration failure | Validate first; restore prior active modes on failure. Failed restoration raises RestoreFailed and retains cleanup duties. |
@@ -1761,7 +1759,7 @@ Conformance covers redirects, all event kinds, bounds, concurrent I/O, partial d
 ### 14.7 Scoped Review of Foreground Commands
 
 `std.command.review(commands: Array<Command>) -> bool ![std.effects.Approval]` asks the Host
-to review one nonempty list of `Command.run` operations in the default command
+to review one nonempty list of `Command::run` operations in the default command
 sandbox. Run the review and its consumers in the same structured task scope.
 The official CLI uses the configured approval mode. In prompt mode it displays
 one numbered list with the resolved workspace, argv, environment and stdin of
@@ -1770,8 +1768,8 @@ any member's policy rejects the batch before a prompt or dispatch.
 
 ```etas
 let completed = std.task.run((scheduler: std.task.Scheduler) => {
-    let status = std.command.Command.new("/usr/bin/git", ["status", "--short"]);
-    let diff = std.command.Command.new("/usr/bin/git", ["diff", "--stat"]);
+    let status = std.command.Command::new("/usr/bin/git", ["status", "--short"]);
+    let diff = std.command.Command::new("/usr/bin/git", ["diff", "--stat"]);
     if !std.command.review([status, diff]) { return false; }
     let first = std.command.run(status);
     let second = std.command.run(diff);
@@ -1783,7 +1781,7 @@ For interactive applications, keep the session and draft, release the terminal
 reader, then call `review`. The CLI reads `yes` to approve the full list.
 Reacquire the reader and redraw the same view after either decision. On
 approval, run the existing tool scheduler. Bind the preview and execution to the same
-workspace with `Command.with_cwd`. Handle scope cancellation through the same
+workspace with `command.with_cwd`. Handle scope cancellation through the same
 terminal cleanup used for individual confirmations.
 
 The Host runtime matches the full command, authority and trace context. Each
@@ -1824,7 +1822,7 @@ The backend validates binding, generation, schema and retained operation state.
 | `ConfirmedOutcome<A, B>` | Enum `Committed(A)`, `NotCommitted(StorageOperationRef, B)`; no uncertain variant. |
 | `ReconcileResult<A, B>` | Enum `Found(ConfirmedOutcome<A, B>)`, `Unresolved`, `Expired`. Expired does not prove non-commit. |
 
-| `StorageError.code` | Meaning |
+| `code` on `StorageError` | Meaning |
 |---|---|
 | `invalid_request`, `unsupported` | Invalid option/token/query or an unsupported backend operation. |
 | `schema_mismatch`, `invalid_cursor` | Stored schema incompatible with the checked binding, or stale/foreign cursor. |
@@ -1845,16 +1843,16 @@ silently converted into missing data.
 |---|---|---|
 | `std.memory.region<S>(stable_id: string, store: string)` | `MemoryRegion<S> ![]` | Declare a binding; no connection or mutation at module initialization. Schema/store identity must resolve in deployment metadata. |
 | `std.memory.version(token: string)` | `MemoryVersion ![]` | Reconstruct token data only; backend validation remains mandatory. |
-| `Store<K, V>.get(key: K)` | `Option<V> ![Error<StorageError>]` | `Memory.read<R>`; None only for absent key, never backend failure. |
+| `store.get(key: K)` | `Option<V> ![Error<StorageError>]` | `Memory::read<R>`; None only for absent key, never backend failure. |
 | `get_entry(key: K)` | `Option<MemoryEntry<K, V>> ![Error<StorageError>]` | Value and version from the same read. |
 | `contains(key: K)` | `bool ![Error<StorageError>]` | Same existence/failure semantics as get. |
-| `page(cursor: Option<MemoryCursor>, page_size: u32)` | `MemoryPage<K, V> ![Error<StorageError>]` | `Memory.read<R>`; positive entry bound, None starts a scan. A changed snapshot invalidates the cursor rather than silently skipping/duplicating entries. |
+| `page(cursor: Option<MemoryCursor>, page_size: u32)` | `MemoryPage<K, V> ![Error<StorageError>]` | `Memory::read<R>`; positive entry bound, None starts a scan. A changed snapshot invalidates the cursor rather than silently skipping/duplicating entries. |
 | `keys()` | `List<K> ![Error<StorageError>]` | Bounded full scan under inherited storage limits; same snapshot rules as pages. Use page for large stores. |
 | `prepare_put(key: K, value: V, condition: WriteCondition)` | `MemoryWriteIntent<K, V> ![Error<StorageError>]` | Validate encoding/target and bind a fresh operation identity; no backend mutation. Retain execution-context identity, not an assumed pure constant. |
 | `prepare_delete(key: K, condition: WriteCondition)` | `MemoryWriteIntent<K, V> ![Error<StorageError>]` | Same preparation contract for deletion. |
-| `MemoryWriteIntent<K, V>.operation_ref()` | `StorageOperationRef ![]` | Observe the reference before submission so it can be retained for recovery. |
-| `MemoryWriteIntent<K, V>.commit()` | `WriteOutcome<MemoryWriteReceipt<K>, MemoryWriteRejection> ![Error<StorageError>]` | `Memory.write<R>`; atomically evaluate the condition and apply this one mutation. Reusing the same intent/reference reconciles/deduplicates, not a second write. |
-| `Store<K, V>.reconcile(operation: StorageOperationRef)` | `ReconcileResult<MemoryWriteReceipt<K>, MemoryWriteRejection> ![Error<StorageError>]` | `Memory.read<R>`; query retained evidence without submitting the mutation again. |
+| `intent.operation_ref()` | `StorageOperationRef ![]` | Observe the reference before submission so it can be retained for recovery. |
+| `intent.commit()` | `WriteOutcome<MemoryWriteReceipt<K>, MemoryWriteRejection> ![Error<StorageError>]` | `Memory::write<R>`; atomically evaluate the condition and apply this one mutation. Reusing the same intent/reference reconciles/deduplicates, not a second write. |
+| `store.reconcile(operation: StorageOperationRef)` | `ReconcileResult<MemoryWriteReceipt<K>, MemoryWriteRejection> ![Error<StorageError>]` | `Memory::read<R>`; query retained evidence without submitting the mutation again. |
 
 | Convenience Mutation On `Store<K, V>` | Condition / Outcome |
 |---|---|
@@ -1864,7 +1862,7 @@ silently converted into missing data.
 | `put_versioned(key: K, value: V, version: MemoryVersion)` | Match the exact version. |
 | `delete(key: K)` | Any; absent key is successful no-op. |
 | `delete_versioned(key: K, version: MemoryVersion)` | Match the exact version; a mismatch is not successful deletion. |
-| All rows above | Return `unit ![Error<StorageError>]`; prepare and commit once, preserving `Memory.write<R>` as requested metadata. Confirmed rejection becomes condition_conflict/rejected error; Unknown becomes outcome_unknown with its operation reference. |
+| All rows above | Return `unit ![Error<StorageError>]`; prepare and commit once, preserving `Memory::write<R>` as requested metadata. Confirmed rejection becomes condition_conflict/rejected error; Unknown becomes outcome_unknown with its operation reference. |
 | `clear()` | `unit ![Error<StorageError>]`; snapshot entries, then conditional per-key deletes. Records read and write actions; **not atomic**. Concurrent replacement causes a conflict instead of being silently deleted. Earlier deletes remain committed. |
 
 | Storage Boundary | Required Rule |
@@ -1876,17 +1874,17 @@ silently converted into missing data.
 | Cancellation / timeout | If commitment may have occurred, preserve the operation ref and reconcile; cancellation is not rollback. Crash-recoverable operation mode must durably record the ref before dispatch and reject admission if that record cannot be saved. Volatile mode promises in-run reconciliation only, not recovery after process loss. |
 | Durability | Receipt reports the achieved durability, never upgrades Volatile to Durable. |
 | Query ordering | Backend-selected but stable for a valid scan snapshot; not Map insertion order. Unsupported snapshot retention returns a clear error, not fabricated consistency. |
-| Cross-Store writes | `MemoryWriteBatch.new().add(first).add(next).commit()` submits a nonempty ordered set of prepared puts and deletes to one Memory backend. Members can use different Store types, regions and schemas. Each condition sees the effects of preceding members. A condition conflict or unchanged deletion rejects the batch and rolls back every member. |
-| Batch authority | The explicit `Memory.commit_batch(operation, intents)` action can be handled as a unit. Its default requires the batch grant and ordinary write authority and policy admission for each member’s exact region and Store path before any mutation. |
-| Batch identity and recovery | `new()` allocates a batch key. `operation_ref()` fingerprints the ordered member identities using BLAKE3 over the UTF-8 prefix `etas.memory.batch.v1` followed by each fixed-width operation key and fingerprint. Retain the prepared batch or its operation reference before dispatch. Resubmitting it returns the original confirmed outcome within the retention window. Reusing its key with different members or order is rejected. |
+| Cross-Store writes | `MemoryWriteBatch::new().add(first).add(next).commit()` submits a nonempty ordered set of prepared puts and deletes to one Memory backend. Members can use different Store types, regions and schemas. Each condition sees the effects of preceding members. A condition conflict or unchanged deletion rejects the batch and rolls back every member. |
+| Batch authority | The explicit `Memory::commit_batch(operation, intents)` action can be handled as a unit. Its default requires the batch grant and ordinary write authority and policy admission for each member’s exact region and Store path before any mutation. |
+| Batch identity and recovery | `MemoryWriteBatch::new()` allocates a batch key. `operation_ref()` fingerprints the ordered member identities using BLAKE3 over the UTF-8 prefix `etas.memory.batch.v1` followed by each fixed-width operation key and fingerprint. Retain the prepared batch or its operation reference before dispatch. Resubmitting it returns the original confirmed outcome within the retention window. Reusing its key with different members or order is rejected. |
 | Batch evidence | Success returns `MemoryWriteReceipt<bytes>` with the batch operation reference and the first member’s target and revision. Reconcile the batch on that Store. Successful member receipts are also available through their existing references. Conflicts are retained at batch scope. Duplicate members and already submitted member intents cannot start a new batch. After an uncertain acknowledgement, reconcile or resubmit the same batch. |
 
 For example, prepare an order and its audit record using their respective Store codecs, then submit both together.
 
 ```etas
-let order = Orders.Items.prepare_put(id, value, WriteCondition.Missing);
-let audit = History.Log.prepare_put(id, event, WriteCondition.Missing);
-let batch = MemoryWriteBatch.new().add(order).add(audit);
+let order = Orders.Items.prepare_put(id, value, WriteCondition::Missing);
+let audit = History.Log.prepare_put(id, event, WriteCondition::Missing);
+let batch = MemoryWriteBatch::new().add(order).add(audit);
 let outcome = batch.commit();
 ```
 
@@ -1898,12 +1896,12 @@ requested/error summaries through captures, imports and prompt encoding.
 
 | API | Result | Contract |
 |---|---|---|
-| `Store<K, V>.scan()` | `MemorySelection<V> ![]` | Describe a full scan without reading it yet. |
+| `store.scan()` | `MemorySelection<V> ![]` | Describe a full scan without reading it yet. |
 | `select(query: MemoryQuery<V>)`, `query(query: MemoryQuery<V>)` | `MemorySelection<V> ![Error<StorageError>]` | Validate the explicit query language/version against the bound store; query is an alias. Arbitrary Q is not accepted without query encoding. |
 | `related_to(query: MemoryQuery<V>)` | `MemorySelection<V> ![Error<StorageError>]` | Same explicit encoding contract for a registered similarity query/index. Missing support is unsupported, not an implicit model/embedding call. |
-| `MemorySelection<V>.take(count: usize)` | `MemorySelection<V> ![]` | At most count entries; zero selects none. Multiple entry bounds use the minimum. |
+| `selection.take(count: usize)` | `MemorySelection<V> ![]` | At most count entries; zero selects none. Multiple entry bounds use the minimum. |
 | `limit(bound: Limit)` | `MemorySelection<V> ![Error<StorageError>]` | Accept Tokens/ContextTokens as content budgets, not row counts. Other dimensions are invalid here; ordinary enclosing limits still apply. |
-| `collect()` | `Array<V> ![Error<StorageError>]` | Execute bounded retrieval, recording `Memory.read<R>`. Each call is a new observation unless explicitly replayed; no hidden cross-call cache. |
+| `collect()` | `Array<V> ![Error<StorageError>]` | Execute bounded retrieval, recording `Memory::read<R>`. Each call is a new observation unless explicitly replayed; no hidden cross-call cache. |
 | Prompt encoding of a selection | Inferred read/error summary | Materialize under the prompt's resolved measurement context. Missing tokenizer/measurement gives measure_unavailable; no implicit inference or summary generation. |
 
 ### 15.4 Session History And Context Publication
@@ -1924,18 +1922,18 @@ requested/error summaries through captures, imports and prompt encoding.
 
 | API | Result | Requested Action / Contract |
 |---|---|---|
-| `with_lease<R, effect E>(config: SessionConfig, body: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session.acquire/release`; acquire one exclusive routing lease, run body, release on completion/unwind. Lease cannot escape; existing grants still required. |
-| `handoff<R, effect E>(lease: SessionLease, next: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session.handoff`; consume the old generation, invoke next with its sole successor. May route that successor to an agent; no old-owner reuse. |
-| `history_page(config: SessionConfig, cursor: Option<SessionCursor>, page_size: u32)` | `SessionHistoryPage ![Error<StorageError>]` | `Session.read`; positive bounded page, no implicit session creation or model call. |
-| `Conversation.load(config: SessionConfig)` | `Conversation ![Error<StorageError>]` | Load selected history/published context; preserve fence and cursor. Do not catch storage failure and silently abort or create an empty conversation. |
-| `SessionConfig.prepare_context(fence: SessionHistoryFence, content: SessionContextContent)` | `StorageOperationRef ![Error<StorageError>]` | Bind exact config/fence/content to an operation; no publication or generated summary. |
-| `SessionConfig.publish_context(fence: SessionHistoryFence, content: SessionContextContent, operation: StorageOperationRef)` | `WriteOutcome<SessionContextReceipt, SessionContextRejection> ![Error<StorageError>]` | `Session.publish`; atomic generation/history/context-version validation and publication, or confirmed/unknown outcome. |
-| `SessionConfig.reconcile_context(operation: StorageOperationRef)` | `ReconcileResult<SessionContextReceipt, SessionContextRejection> ![Error<StorageError>]` | `Session.reconcile`; resolve evidence without regenerating or republishing content. |
+| `with_lease<R, effect E>(config: SessionConfig, body: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session::acquire`, `Session::release`; acquire one exclusive routing lease, run body, release on completion/unwind. Lease cannot escape; existing grants still required. |
+| `handoff<R, effect E>(lease: SessionLease, next: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session::handoff`; consume the old generation, invoke next with its sole successor. May route that successor to an agent; no old-owner reuse. |
+| `history_page(config: SessionConfig, cursor: Option<SessionCursor>, page_size: u32)` | `SessionHistoryPage ![Error<StorageError>]` | `Session::read`; positive bounded page, no implicit session creation or model call. |
+| `Conversation::load(config: SessionConfig)` | `Conversation ![Error<StorageError>]` | Load selected history/published context; preserve fence and cursor. Do not catch storage failure and silently abort or create an empty conversation. |
+| `config.prepare_context(fence: SessionHistoryFence, content: SessionContextContent)` | `StorageOperationRef ![Error<StorageError>]` | Bind exact config/fence/content to an operation; no publication or generated summary. |
+| `config.publish_context(fence: SessionHistoryFence, content: SessionContextContent, operation: StorageOperationRef)` | `WriteOutcome<SessionContextReceipt, SessionContextRejection> ![Error<StorageError>]` | `Session::publish`; atomic generation/history/context-version validation and publication, or confirmed/unknown outcome. |
+| `config.reconcile_context(operation: StorageOperationRef)` | `ReconcileResult<SessionContextReceipt, SessionContextRejection> ![Error<StorageError>]` | `Session::reconcile`; resolve evidence without regenerating or republishing content. |
 
 | Session Boundary | Rule |
 |---|---|
 | Lease failure | Confirmed transfer precedes successor invocation. Unwind releases or revokes the lease; uncertain backend outcomes fence use until reconciled or safely expired. Never assume release succeeded or repeat a handoff blindly. Failed transfer raises a non-resumable storage error. |
-| Lease cleanup | On scope exit, including unwinding, a confirmed current generation is released through `Session.release(lease)`. The nearest matching explicit Handler takes precedence over the runtime default. If the last transfer has an uncertain outcome, the host revokes the chain using its scope credential and records the outcome. |
+| Lease cleanup | On scope exit, including unwinding, a confirmed current generation is released through `Session::release(lease)`. The nearest matching explicit Handler takes precedence over the runtime default. If the last transfer has an uncertain outcome, the host revokes the chain using its scope credential and records the outcome. |
 | Lease scope | Standard move/escape checking follows lease values through methods and containers. Ordinary session/message arguments remain copyable; passing them alone is not exclusive handoff. Lease ownership does not alter agent-instance ownership or authorize session reads/writes. |
 | Effect coverage | `Session extends Memory`; read/reconcile require history-read authority, publication requires context-write authority. Concrete session ids are runtime payloads, not arbitrary static type selectors. |
 | Cursor / fence | A changed generation or incompatible history invalidates it; stale publication never overwrites newer context. |
@@ -1964,7 +1962,7 @@ protected values. A store view keeps its original resource identity.
 |---|---|---|
 | `codec<T ~ StorageData>()` | `StorageCodec<T> ![]` | Derive a value codec when structural representation is available; otherwise require an explicit codec. Missing derivation is a compile-time error, not a runtime abort. |
 | `key_codec<K ~ StorageKey>()` | `StorageCodec<K> ![]` | Derive canonical key encoding consistent with Eq, including order-independent map/set keys. |
-| `Store<K, V>.with_codecs(key: StorageCodec<K>, value: StorageCodec<V>)` | `Store<K, V> ![]` | Declarative view with checked callback evidence and the same persistent place; no connection, migration or authority change. It does not modify other views. |
+| `store.with_codecs(key: StorageCodec<K>, value: StorageCodec<V>)` | `Store<K, V> ![]` | Declarative view with checked callback evidence and the same persistent place; no connection, migration or authority change. It does not modify other views. |
 | `query<Q ~ StorageData, V>(language: string, version: u32, value: Q, codec: StorageCodec<Q> = std.memory.codec<Q>())` | `MemoryQuery<V> ![Error<StorageError>]` | Validate nonempty language/positive version, encode the payload and raise encoding failure. No backend query executes here; V is inferred from the receiving store. |
 
 | Encoding / Backend Boundary | Rule |
@@ -1976,7 +1974,7 @@ protected values. A store view keeps its original resource identity.
 | Round trip | Value codecs preserve representation, including float bits and sequence order. Key codecs preserve Eq identity and may normalize irrelevant map/set order. Invalid bytes return a typed storage error; size/depth validation precedes unbounded allocation. |
 | Custom code | Ordinary data with private representation can publish a codec from its defining module. Supplying one bypasses neither StorageData restrictions nor validation of decoded values. |
 | Query extension | An EDK/application adapter supplies a language/version encoder and matching backend decoder/executor for the declared store. Register this pair in the deployment binding; unknown language/version or wrong result schema is unsupported/schema_mismatch. |
-| Query safety | Validate payloads and parameterize database access. A language string or payload never grants raw SQL, network access, secret access or cross-region authority. Retrieval remains Memory.read on the original place. |
+| Query safety | Validate payloads and parameterize database access. A language string or payload never grants raw SQL, network access, secret access or cross-region authority. Retrieval remains Memory::read on the original place. |
 | Backend variation | Query languages/index features are explicitly adapter-specific; CRUD and canonical storage contracts remain portable. No implicit embedding/model request on an unsupported similarity query. |
 
 ## 16. Scope Boundaries

@@ -34,7 +34,7 @@ agent Coder = {
 impl Coder {
     public flow implement(var self, task: string) -> string {
         self.attempts = self.attempts + 1;
-        let prompt = Prompt.new().data(self.history).user(task);
+        let prompt = Prompt::new().data(self.history).user(task);
         return perform infer<string>(prompt);
     }
 
@@ -44,13 +44,9 @@ impl Coder {
 }
 ```
 
-Inside the agent method that performs inference, wrap the inference expression in
-`std.agent.try_infer(() => perform infer<string>(prompt))` to return
-`Result<string, std.agent.ModelFailure>` to the caller. The recovery scope
-belongs to the task that runs the inference. An application with an existing
-one-attempt handler can read the same value from `BudgetExceeded.model_failure`.
+Within an agent method, `std.agent.try_infer(() => perform infer<string>(prompt))` returns `Result<string, std.agent.ModelFailure>` in the inference task. A one-attempt handler can read `model_failure` on the `BudgetExceeded` value.
 
-`ModelFailure.category` is one of `http`, `unavailable`, `timeout`,
+The failure's `category` is one of `http`, `unavailable`, `timeout`,
 `invalid_response`, `truncated`, `refused`, `invalid_output`, and
 `invalid_tool_call`. The optional `http_status` carries the observed status
 when available, including 200 for a malformed response delivered over HTTP.
@@ -76,7 +72,7 @@ or made durable. Session and Store APIs retain their persistence contracts.
 | `^A` | Reflect the declaration without construction; a bare type name is not an instance. |
 
 Type/callable/trace specs constrain the type, methods and behavior respectively.
-No function-shaped agent declaration or generated `run` exists. `A.run` identifies
+No function-shaped agent declaration or generated `run` exists. `A::run` identifies
 a method in metadata; execution requires a receiver. Instance, declaration and
 revision identities remain distinct. Metadata cannot forge references; private
 state does not derive structural Eq/Hash.
@@ -93,14 +89,14 @@ A caller can observe a text inference with the ordinary scoped Handler. Import
 
 ```etas
 let answer = handle { writer.ask(prompt) } with {
-    ModelText.delta(request_id, text) => {
+    ModelText::delta(request_id, text) => {
         println(text);
         resume ();
     },
 };
 ```
 
-The default model backend can perform `ModelText.delta(request_id: u64, text: string) -> unit`
+The default model backend can perform `ModelText::delta(request_id: u64, text: string) -> unit`
 zero or more times during a text generation. Each delta is a new action with a
 single-shot continuation. Chunks retain their order within one Host request.
 Concurrent requests and later tool rounds have their own request IDs. The
@@ -110,7 +106,7 @@ delivered partial text. Typed output, tool arguments and provider reasoning
 are decoded privately. A provider that returns a complete response may emit
 zero deltas. The default for an unhandled delta returns unit.
 
-Explicit `Agentic.infer` and `Agentic.step` handlers retain precedence over
+Explicit `Agentic::infer` and `Agentic::step` handlers retain precedence over
 their defaults. Model dispatch, authorization, budgets and final accounting
 apply to the generation as a whole. The Host reads the transport and the
 interpreter dispatches each action in the issuing task's dynamic scope.
@@ -141,8 +137,8 @@ state, not the reference binding. Access evidence preserves this distinction.
 
 Agent methods may use ordinary control flow, call flows/tools/agents, construct
 context, and explicitly invoke inference or single-step model interaction.
-Inference is not mandatory. Default-handled `Agentic.create<A>`,
-`Agentic.call<A.method>`, `Agentic.infer<C, O>` and `Agentic.step<C, O>` remain
+Inference is not mandatory. Default-handled `Agentic::create<A>`,
+`Agentic::call<A::method>`, `Agentic::infer<C, O>` and `Agentic::step<C, O>` remain
 requested-action metadata; their handling does not erase callee errors,
 requested actions, trace obligations or cancellation.
 
@@ -170,7 +166,7 @@ as that active role.
 
 | Boundary | Contract |
 |---|---|
-| Model tools | `@tools([TechLead.ask_coder])` names a declared member tool; dispatch binds the current instance. The model supplies only ordinary schema-encodable arguments, never `self`. |
+| Model tools | `@tools([TechLead::ask_coder])` names a declared member tool; dispatch binds the current instance. The model supplies only ordinary schema-encodable arguments, never `self`. |
 | Member tools | Optional `self` is a checked immutable copy of the method state at the model/step boundary, not live receiver access. No reacquisition for this copy; calls through retained agent references still undergo access checks. |
 | Delegation | Tools may call other agents, directly or through helpers. Transitive effects, requested actions, lifetimes and budgets must be checked; a tool cannot directly use agent-scoped `infer`. |
 | Call context | Inherit caller handlers, restrictions, budgets, cancellation and trace links, conjoined with receiver restrictions. References grant no authority. |
@@ -237,10 +233,10 @@ effect AcademicSearch extends Network {
 }
 
 flow search(query: string) -> Array<string> {
-    return perform AcademicSearch.search(query);
+    return perform AcademicSearch::search(query);
 }
 
-tool search_papers(query: string) -> Array<string> ![AcademicSearch.search] {
+tool search_papers(query: string) -> Array<string> ![AcademicSearch::search] {
     return search(query);
 }
 ```
@@ -264,12 +260,12 @@ Console APIs are std flows over Console actions. Default handling retains `Error
 
 | API | Return Type | Requested / Default Action | Behavior |
 |---|---|---|---|
-| `std.io.print(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Exact stdout text. |
-| `std.io.println(text: string)` | `unit ![Error<IOError>]` | `Console.stdout_write` | Text plus LF; concurrent calls are not atomic. |
-| `std.io.eprint(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Exact stderr text. |
-| `std.io.eprintln(text: string)` | `unit ![Error<IOError>]` | `Console.stderr_write` | Text plus LF to stderr. |
-| `std.io.read_line()` | `string ![Error<IOError>]` | `Console.stdin_read_line` | Through LF/EOF, strip LF/preceding CR. Empty line returns ""; immediate EOF raises Eof; return final unterminated text once. |
-| `std.io.read_all()` | `string ![Error<IOError>]` | `Console.stdin_read_all` | Through EOF preserving endings; immediate EOF returns "". Inherited limits apply. |
+| `std.io.print(text: string)` | `unit ![Error<IOError>]` | `Console::stdout_write` | Exact stdout text. |
+| `std.io.println(text: string)` | `unit ![Error<IOError>]` | `Console::stdout_write` | Text plus LF; concurrent calls are not atomic. |
+| `std.io.eprint(text: string)` | `unit ![Error<IOError>]` | `Console::stderr_write` | Exact stderr text. |
+| `std.io.eprintln(text: string)` | `unit ![Error<IOError>]` | `Console::stderr_write` | Text plus LF to stderr. |
+| `std.io.read_line()` | `string ![Error<IOError>]` | `Console::stdin_read_line` | Through LF/EOF, strip LF/preceding CR. Empty line returns ""; immediate EOF raises Eof; return final unterminated text once. |
+| `std.io.read_all()` | `string ![Error<IOError>]` | `Console::stdin_read_all` | Through EOF preserving endings; immediate EOF returns "". Inherited limits apply. |
 
 Strict UTF-8 input raises InvalidUtf8 on malformed data. Failure/cancellation may follow partial I/O, without rollback or implicit error capture. An active terminal session excludes competing input; std.io reports Busy. Output to the same terminal follows session ordering or fails Busy.
 
@@ -292,7 +288,7 @@ Filesystem/runtime modules re-export this nominal IOError. `std.io.read_line()?`
 
 ### 2.5 Standard Substrate API Shape
 
-Std supplies orthogonal substrate; EDK builds on it without private host escapes. Both retain action/policy/sandbox/limit/cancellation/trace enforcement. [Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions) owns substrate signatures/provenance; [Standard Library](19-standard-library.md) owns public API contracts, not implementation status. API paths are lowercase (`std.net.tcp.connect`); effect owners uppercase (`Net.tcp_connect`), without a Std prefix.
+Std supplies orthogonal substrate; EDK builds on it without private host escapes. Both retain action/policy/sandbox/limit/cancellation/trace enforcement. [Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions) owns substrate signatures/provenance; [Standard Library](19-standard-library.md) owns public API contracts, not implementation status. API paths are lowercase (`std.net.tcp.connect`); effect owners uppercase (`Net::tcp_connect`), without a Std prefix.
 
 ---
 
@@ -341,7 +337,7 @@ impl Reviewer {
 |---|---|
 | `(Reviewer {}).run(draft)` | Explicitly constructs an empty-state instance and invokes its declared method. |
 | `reviewer.run(draft)` | Calls an existing instance; does not reconstruct it. |
-| `perform infer<O>(prompt)` / `perform infer<O>(data, system = instructions)` | Same `Agentic.infer<CurrentAgent.method, O>` action; `O` can be inferred. |
+| `perform infer<O>(prompt)` / `perform infer<O>(data, system = instructions)` | Same `Agentic::infer<CurrentAgent::method, O>` action; `O` can be inferred. |
 | Per-inference model | Append `model = id` to either inference form. The string expression is evaluated once after the prompt. It overrides the annotation for this request and its tool rounds. Concurrent tasks can select different IDs on the same Host. |
 | Per-request timeout | Append `timeout = duration` to either form, after the optional `model`. The expression has type `std.runtime.time.Duration` and is evaluated once. Each HTTP request, including each subsequent tool round, receives that duration. Omission imposes no default total request deadline. An earlier enclosing deadline or cancellation still applies. The checked action and handler arguments are unchanged. |
 | Prompt assembly | Data requires `PromptEncode`; the overload's system input requires `Trusted<string>`. Data never becomes system instructions. |
@@ -423,7 +419,7 @@ Agent-instance lifecycle ownership is unchanged. No handoff/message keyword is a
 
 ```etas
 flow ReviewPrompt(input: { draft: Draft, criteria: ReviewCriteria }) -> Prompt {
-    return Prompt.new()
+    return Prompt::new()
 .system(Trusted("You are a programming languages conference reviewer."))
 .data(input);
 }
@@ -441,7 +437,7 @@ PromptPart      = content that can be appended to one prompt channel
 T ~ PromptEncode = evidence that T can be encoded into PromptPart
 ```
 
-`Prompt.data(x)` and `Prompt.user(x)` require `T ~ PromptEncode`; encoding effects propagate to the caller, including through the `infer` overload.
+`prompt.data(x)` and `prompt.user(x)` require `T ~ PromptEncode`; encoding effects propagate to the caller, including through the `infer` overload.
 
 Default `PromptEncode` instances should be derivable for:
 
@@ -458,8 +454,8 @@ Trusted<T>, Untrusted<T>, Sanitized<T>, Public<T>
 Trust and channel rules are part of prompt encoding:
 
 ```text
-Prompt.system(x) requires trusted instruction content.
-Prompt.user(x) and Prompt.data(x) may accept untrusted data with provenance.
+prompt.system(x) requires trusted instruction content.
+prompt.user(x) and prompt.data(x) may accept untrusted data with provenance.
 Untrusted<T> must not flow into the system channel.
 Sanitized<T> may flow into user/data channels.
 ```
@@ -468,7 +464,7 @@ Users should customize prompt serialization by writing an explicit prompt builde
 
 ```etas
 flow DraftPromptPart(draft: Draft) -> PromptPart {
-    return PromptPart.data({
+    return PromptPart::data({
         title = draft.title,
         body = draft.body,
         citations = draft.citations
@@ -476,7 +472,7 @@ flow DraftPromptPart(draft: Draft) -> PromptPart {
 }
 
 flow ReviewPrompt(draft: Draft) -> Prompt {
-    return Prompt.new()
+    return Prompt::new()
 .system(Trusted("Review the draft."))
 .data(DraftPromptPart(draft));
 }
@@ -500,7 +496,7 @@ Therefore:
 
 ```etas
 flow BadPrompt(x: Untrusted<string>) -> Prompt {
-    return Prompt.new()
+    return Prompt::new()
 .system(x);   // compile-time error
 }
 ```

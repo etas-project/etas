@@ -4,8 +4,7 @@
 
 ### 1.1 Calls And Values
 
-Flows have inferred return/effect types; creation does not execute their bodies.
-Calls preserve latent behavior/captures; see
+Flows infer returns and effects. Creation runs no body; calls preserve latent behavior and captures. See
 [General Constructs](02-general-programming-constructs.md#4-flows-as-the-ordinary-callable-unit).
 
 ### 1.2 Stage Composition
@@ -153,10 +152,10 @@ Multiple limits are conjunctive; duplicate dimensions use the stricter bound.
 |---|---|
 | `for` reaches `Iterations(n)` | Normal bounded-prefix completion: process at most n elements. It does not claim to have exhausted the input. |
 | `while` exhausts iterations while its condition remains true | End the bounded loop and report `Error<BudgetExceeded>` outside that loop's limit boundary. |
-| Tokens, context, cost, wall time or attempts exhausted | Stop admission in the scope owning the exhausted bound, cancel its unfinished work and finish bounded cleanup. Then report `Error<BudgetExceeded>.raise(...)` to the surviving enclosing computation. |
+| Tokens, context, cost, wall time or attempts exhausted | Stop admission in the scope owning the exhausted bound, cancel its unfinished work and finish bounded cleanup. Then report `Error<BudgetExceeded>::raise(...)` to the surviving enclosing computation. |
 | Handler placement | Handlers inside the exhausted scope cannot suppress its shutdown. An enclosing handler or `?` around the bounded computation may capture the delivered error; the ordinary single-Error rule still applies. |
 | Declaration limits | Flow/tool/method bounds enclose each invocation and trailing handler. Agent annotations are method defaults, not automatically one aggregate lifetime budget. Put an enclosing bound around construction and use for that purpose; children retain applicable parent accounts. Handle exhaustion outside the failed scope. |
-| Recovery | `Error.raise` returns `never`; recovery uses `finish` or Result matching, not resumption of exhausted work. Handling the error neither refunds usage nor widens an inherited limit. |
+| Recovery | `Error::raise` returns `never`; recovery uses `finish` or Result matching, not resumption of exhausted work. Handling the error neither refunds usage nor widens an inherited limit. |
 | Error data versus budget state | An application may raise BudgetExceeded as ordinary error data; doing so does not change counters or cancel a scope. Only runtime enforcement establishes actual exhaustion before reporting the boundary error. |
 | Parent versus child | A child's own bound may fail while its parent remains live. Exhausting a shared parent bound ends the whole parent group, not merely one child. |
 | Effect inference | A checked `@limits(...)` scope that may exhaust its budget contributes `Error<BudgetExceeded>` at its boundary; explicit rows constrain this inferred result. Successful bounded `for` prefix completion alone does not add that error. |
@@ -172,7 +171,7 @@ Suspension/checkpoint restoration preserves remaining budgets.
 
 ### 2.1 Human Approval
 
-Human approval is a typed Agent/runtime support API, not a dedicated source expression. `approve(...)` is parsed as an ordinary flow call whose signature carries `![Approval.request]`.
+Human approval is a typed Agent/runtime support API, not a dedicated source expression. `approve(...)` is parsed as an ordinary flow call whose signature carries `![Approval::request]`.
 
 ```etas
 let approved = approve(
@@ -195,14 +194,14 @@ separate `+` declarations are needed for them.
 
 ```etas
 spec SafeAction: trace =
-    (Approval.request >> CompanyEmail.send<WorkAccount>)
-    & (Approval.request >> StripePayment.charge<BillingAccount>)
-    & (Approval.request >> WorkCalendar.write<WorkCalendar>);
+    (Approval::request >> CompanyEmail::send<WorkAccount>)
+    & (Approval::request >> StripePayment::charge<BillingAccount>)
+    & (Approval::request >> WorkCalendar::write<WorkCalendar>);
 ```
 
 If a flow attempts one of these actions without matching accepted approval
 evidence before it, the compiler or runtime rejects the action. Calling
-`Approval.request` alone is insufficient: denial, failure, or approval for an
+`Approval::request` alone is insufficient: denial, failure, or approval for an
 unrelated request does not open the gate. The implicit permissions cannot
 override an outer denial or runtime authority boundary.
 

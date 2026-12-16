@@ -2,10 +2,7 @@
 
 ## 1. Goal
 
-Package management is part of the Etas language specification at the project
-and tooling boundary. It should not add source-language keywords. Source files
-use logical `module` and `import` paths; package manifests, lockfiles, package
-metadata, and registry configuration decide where those logical paths come from.
+Package management adds no keywords. Source uses logical `module` and `import` paths; manifests, lockfiles, package metadata and registry configuration resolve those paths.
 
 This separation keeps source code stable across local packages, registries,
 GitHub dependencies, private registries, generated modules, and compiler-known
@@ -332,7 +329,7 @@ runtime configuration, or Etas secret references.
 A package may expose a bodyless tool signature:
 
 ```etas
-public tool search(query: SearchQuery) -> SearchResults ![AcademicSearch.search];
+public tool search(query: SearchQuery) -> SearchResults ![AcademicSearch::search];
 ```
 
 The signature is a typed source-level contract. A runnable application must still

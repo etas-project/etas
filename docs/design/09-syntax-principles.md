@@ -1,8 +1,6 @@
 # Source Grammar
 
-The EBNF describes source forms. Type, effect, scope and API contracts are
-specified in the linked chapters. Metavariables are not additional keywords.
-Source examples use four-space indentation.
+EBNF describes source syntax, not additional keywords. Linked chapters define semantics. Examples use four spaces.
 
 ## 1. Lexical Rules
 
@@ -44,16 +42,8 @@ AnnotationArg ::= Expr
                 | Ident "=" Expr
 
 ExportableItemDecl
-              ::= AliasDecl
-                | TypeDecl
-                | EnumDecl
-                | SpecDecl
-                | TopLevelLetDecl
-                | EffectDecl
-                | ToolDecl
-                | AgentDecl
-                | ProtocolDecl
-                | FlowDecl
+              ::= AliasDecl | TypeDecl | EnumDecl | SpecDecl | TopLevelLetDecl
+                | EffectDecl | ToolDecl | AgentDecl | ProtocolDecl | FlowDecl
 ```
 
 Imports, visibility, annotation placement and constant-argument checks follow [General Constructs](02-general-programming-constructs.md#10-modules-packages-and-imports).
@@ -81,24 +71,23 @@ SpecDecl     ::= "spec" Ident TypeParams? SpecKindAnn? SpecDeclTail
 SpecKindAnn  ::= ":" SpecKind
 SpecKind     ::= "type" | "callable" | "trace"
 SpecDeclTail ::= SpecEntailment? (";" | SpecBlock)
-                | TypeExpr "=>" TypeExpr EffectSuffix? ";"
+                | TypeExpr "=>" ArrowResult ";"
                 | "=" SpecExpr ";"
 SpecEntailment
               ::= "~" BoundList
 SpecBlock    ::= "{" SpecItem* "}"
 SpecItem     ::= Visibility? SpecFlowSig
-SpecFlowSig  ::= "flow" Ident TypeParams? ParamList ReturnType ";"
+SpecFlowSig  ::= "flow" Ident TypeParams? ParamList ReturnType EffectSuffix? ";"
 
 SpecExpr     ::= SpecOr
 SpecOr       ::= SpecAnd ("|" SpecAnd)*
 SpecAnd      ::= SpecUnary ("&" SpecUnary)*
-SpecUnary    ::= ("+" | "-") ActionPattern
+SpecUnary    ::= ("+" | "-") EffectPattern
                 | SpecTemporal
 SpecTemporal ::= SpecPrimary ((">>" | "<<") SpecPrimary)?
 SpecPrimary  ::= SpecRef
-                | ActionPattern
+                | EffectPattern
                 | "(" SpecExpr ")"
-ActionPattern::= Path StaticEffectArgs?
 
 ImplDecl      ::= TypeImplDecl | SpecImplDecl
 TypeImplDecl  ::= "impl" TypeParams? ImplTarget "{" ImplItem* "}"
@@ -111,11 +100,10 @@ ImplItem      ::= Annotation* Visibility? FlowDecl
                 | EffectActionDecl
 SpecImplItem ::= Annotation* Visibility? (FlowDecl | ToolDecl)
 
-TypeExpr      ::= HandlerType
-                | ArrowType
-
-ArrowType     ::= PrimaryType "->" ArrowType EffectSuffix?
-                | PrimaryType
+TypeExpr      ::= PrimaryType | ArrowType
+ArrowType     ::= (PrimaryType | "(" ")") "->" ArrowResult
+ArrowResult   ::= ArrowType | PrimaryType EffectSuffix?
+ReturnType    ::= "->" TypeExpr
 
 HandlerType   ::= "!" "[" EffectList HandlerTail? "]"
 HandlerTail   ::= HandlerProduced? HandlerResult?
@@ -124,7 +112,7 @@ HandlerProduced
 HandlerOutput ::= EffectList | "[" "]"
 HandlerResult ::= "for" TypeExpr
 
-PrimaryType   ::= PrimitiveType
+PrimaryType   ::= PrimitiveType | HandlerType
                 | ExistentialType
                 | Path TypeArgs?
                 | RecordType
@@ -142,10 +130,10 @@ RecordType    ::= "{" FieldDecl* "}"
 FieldDecl     ::= Visibility? Ident ":" TypeExpr ("=" Expr)? ","?
                 | InjectAnnotation Visibility? Ident ":" TypeExpr ","?
 InjectAnnotation
-              ::= "@" "inject" ("(" QualifiedActionRef ")")?
+              ::= "@" "inject" ("(" ActionRef ")")?
 Visibility    ::= "private" | "public"
 
-TupleType     ::= "(" TypeList ")"
+TupleType     ::= "(" TypeExpr "," TypeList? ")"
 TypeList      ::= TypeExpr ("," TypeExpr)* ","?
 TypeParams    ::= "<" TypeParam ("," TypeParam)* ","? ">"
 TypeParam     ::= Ident TypeParamBound?
@@ -168,15 +156,15 @@ EffectSuffix  ::= "!" EffectRow
 EffectRow     ::= "[" EffectList? "]"
 EffectList    ::= EffectRef ("," EffectRef)* ","?
 Effect        ::= Path StaticEffectArgs?
-EffectRef     ::= Effect ("." Ident StaticEffectArgs?)?
-QualifiedActionRef
-              ::= Effect "." Ident StaticEffectArgs?
+EffectRef     ::= Effect | ActionRef
+ActionRef     ::= Effect "::" Ident StaticEffectArgs?
 StaticEffectArgs
               ::= "<" StaticEffectArgList? ">"
 StaticEffectArgList
               ::= StaticEffectArg ("," StaticEffectArg)* ","?
 StaticEffectArg
               ::= TypeExpr
+                | Member
                 | Literal
                 | StableResourcePath
                 | ConstPath
@@ -187,10 +175,10 @@ StaticEffectArg
 EffectDecl    ::= "effect" Ident TypeParams? ("extends" Effect)? (";" | EffectBlock)
 EffectBlock   ::= "{" EffectActionDecl* "}"
 EffectActionDecl
-              ::= "action" Ident TypeParams? ParamList ReturnType ";"
+              ::= "action" Ident TypeParams? ParamList ReturnType EffectSuffix? ";"
 ```
 
-Kinds follow [Types](05-type-system-and-errors.md). Field defaults/injection are confined to nominal record/agent declarations, not structural type expressions. Omitted fields use [initialization rules](02-general-programming-constructs.md#7-composite-types); `@inject` uses [dependency requests](02-general-programming-constructs.md#72-scoped-injection).
+[Types](05-type-system-and-errors.md) defines kinds. Only nominal record/agent fields admit [defaults](02-general-programming-constructs.md#7-composite-types) or [injection](02-general-programming-constructs.md#72-scoped-injection).
 
 ### 2.3 Top-Level Bindings
 
@@ -200,17 +188,15 @@ TopLevelLetDecl
 TypeAnnot     ::= ":" TypeExpr
 ```
 
-Module bindings are immutable; their initialization cannot execute ordinary runtime actions. Declarative resource handles follow [Top-Level Bindings](02-general-programming-constructs.md#31-top-level-bindings).
+Immutable module bindings cannot run actions. See [Top-Level Bindings](02-general-programming-constructs.md#31-top-level-bindings).
 
 ### 2.4 Flows
 
 ```ebnf
-
-FlowDecl      ::= "flow" Ident TypeParams? ParamList ReturnType? FlowClause* FlowBody FlowHandler?
-FlowBody      ::= Block
-                | "=" Expr ";"?
+FlowDecl      ::= "flow" Ident TypeParams? FlowSignature FlowClause* FlowBody FlowHandler?
+FlowSignature ::= ParamList ("->" TypeExpr)? EffectSuffix?
+FlowBody      ::= Block | "=" Expr ";"?
 FlowHandler   ::= "with" HandlerArg
-ReturnType    ::= "->" TypeExpr EffectSuffix?
 
 ParamList     ::= "(" ParamListInner? ")"
 ParamListInner::= Param ("," Param)* ","?
@@ -223,12 +209,12 @@ ReceiverParam ::= "self" | "var" "self"
 FlowClause    ::= DeclarationConformance
 ```
 
-Parameter eligibility, defaults/injection and receiver modes follow [General Constructs](02-general-programming-constructs.md#41-default-and-injected-parameters); grammar reuse does not permit injected lambda/action parameters. Behavior summaries are not source clauses.
+[Flows](02-general-programming-constructs.md#4-flows-as-the-ordinary-callable-unit) infer result and row independently. Arrows associate right; only the nearest arrow at each depth takes a row. Group a returned arrow to bound the outer flow.
 
 ### 2.5 Tools, Agents, Persistent Resources
 
 ```ebnf
-ToolDecl      ::= "tool" Path ParamList "->" TypeExpr EffectSuffix? ToolClause* ToolBody
+ToolDecl      ::= "tool" Path ParamList ReturnType EffectSuffix? ToolClause* ToolBody
 ToolBody      ::= Block | ";"
 ToolClause    ::= DeclarationConformance
 
@@ -240,7 +226,7 @@ Agent blocks contain private fields only; methods are explicit `impl` members. B
 ### 2.6 Trace Specs And Protocols
 
 ```ebnf
-EffectPattern ::= Path EffectPatternArgs?
+EffectPattern ::= Path EffectPatternArgs? ("::" Ident EffectPatternArgs?)?
 EffectPatternArgs
               ::= "<" EffectPatternArgList? ">"
 EffectPatternArgList
@@ -248,13 +234,12 @@ EffectPatternArgList
 EffectPatternArg
               ::= Ident "~" BoundList
                 | StaticEffectArg
-                | "_"
 
 ProtocolDecl  ::= "protocol" Ident "{" ProtocolMsg* "}"
 ProtocolMsg   ::= Path "->" Path ":" TypeExpr ";"
 ```
 
-Action selectors are static, not captures of runtime arguments. Trace operators apply only to trace specs; protocols describe role/message exchange. See [Trace Specs](05-type-system-and-errors.md#154-trace-specs).
+[Trace specs](05-type-system-and-errors.md#154-trace-specs) use static selectors, not runtime payloads. Protocols describe role/message exchange.
 
 ### 2.7 Statements
 
@@ -262,26 +247,13 @@ Action selectors are static, not captures of runtime arguments. Trace operators 
 Block         ::= "{" Stmt* FinalExpr? "}"
 FinalExpr     ::= Expr
 
-Stmt          ::= LetStmt
-                | VarStmt
-                | AssignStmt
-                | IfStmt
-                | MatchStmt
-                | ForStmt
-                | WhileStmt
-                | RetryStmt
-                | ResumeStmt
-                | FinishStmt
-                | ReturnStmt
-                | BreakStmt
-                | ContinueStmt
-                | BlockStmt
-                | ExprStmt
+Stmt          ::= LetStmt | VarStmt | AssignStmt | IfStmt | MatchStmt
+                | ForStmt | WhileStmt | RetryStmt | ResumeStmt | FinishStmt
+                | ReturnStmt | BreakStmt | ContinueStmt | BlockStmt | ExprStmt
 
 LetStmt       ::= "let" Pattern TypeAnnot? "=" Expr ";"
 VarStmt       ::= "var" Pattern TypeAnnot? "=" Expr ";"
 AssignStmt    ::= Expr "=" Expr ";"
-TypeAnnot     ::= ":" TypeExpr
 
 HeadExpr      ::= Expr  // record expressions require grouping at head delimiter depth
 IfStmt        ::= "if" HeadExpr Block ("else" (IfStmt | Block))?
@@ -306,79 +278,58 @@ ContinueStmt  ::= "continue" ";"
 ExprStmt      ::= Expr ";"
 ```
 
-`resume` and `finish` are control statements; `?` does not replace a statement terminator. Only `@limits` attaches to loops/retry/blocks. See [Handlers](06-effect-system-and-inference.md) and [Resource Contracts](04-flows-human-gates-and-protocols.md#14-resource-contracts-and-budgeted-loops).
+`?` never replaces `;`. See [Handlers](06-effect-system-and-inference.md) and [limits](04-flows-human-gates-and-protocols.md#14-resource-contracts-and-budgeted-loops).
 
 ### 2.8 Expressions
 
 ```ebnf
-Expr          ::= Literal
-                | Path
-                | RecordExpr
-                | TupleExpr
-                | ArrayExpr
-                | ListExpr
-                | MapExpr
-                | SetExpr
-                | RangeExpr
-                | CallExpr
-                | MethodCallExpr
-                | SpecMethodCallExpr
-                | PerformExpr
-                | HandleExpr
-                | HandlerExpr
-                | StageComposeExpr
-                | PipelineExpr
-                | FieldExpr
-                | IndexExpr
-                | SliceExpr
-                | TryExpr
-                | UnaryExpr
-                | BinaryExpr
-                | IfExpr
-                | MatchExpr
-                | LambdaExpr
-                | AnnotatedBlock
-                | Block
+Expr          ::= Literal | ItemName | RecordExpr | TupleExpr | GroupExpr
+                | ArrayExpr | ListExpr | EmptySeq | EmptyBraces | MapExpr | SetExpr | RangeExpr
+                | CallExpr | MethodCallExpr | SpecMethodCallExpr | FieldExpr
+                | PerformExpr | HandleExpr | HandlerExpr | LambdaExpr
+                | StageComposeExpr | PipelineExpr | IndexExpr | SliceExpr
+                | TryExpr | UnaryExpr | BinaryExpr | IfExpr | MatchExpr
+                | Block | AnnotatedBlock
 
 CallExpr      ::= Expr TypeArgs? "(" ArgList? ")"
 MethodCallExpr::= Expr "." Ident TypeArgs? "(" ArgList? ")"
 SpecMethodCallExpr
-              ::= Expr "::" SpecRef "." Ident "(" ArgList? ")"
-ActionUse     ::= (Effect ".")? Ident StaticEffectArgs?
+              ::= Expr "::" SpecRef "::" Ident TypeArgs? "(" ArgList? ")"
+ActionUse     ::= ActionRef | Ident StaticEffectArgs?
 PerformExpr   ::= "perform" ActionUse "(" ArgList? ")"
 HandleExpr    ::= "handle" Expr "with" HandlerArg
                 | Expr "with" HandlerArg
-HandlerArg    ::= HandlerBlock | HandlerValueExpr
-HandlerValueExpr
-              ::= Expr  // must type-check as a handler value; a bare block is invalid
+HandlerArg    ::= HandlerBlock | Expr  // Handler value, not a bare block
 HandlerExpr   ::= "handler" HandlerBlock
 HandlerBlock  ::= "{" HandlerArm* Ident? "}"  // optional final dependency shorthand
 HandlerArm    ::= ActionUse "(" PatternList? ")" ContinuationBinder? "=>" HandlerArmBody
                 | InjectionHead "=>" Expr (";" | ",")
                 | Ident (";" | ",")
-InjectionHead ::= TypeExpr | Ident ":" TypeExpr  // bare Ident: type name or field label
+InjectionHead ::= Ident | (Ident | "_") ":" TypeExpr
 ContinuationBinder
               ::= "as" Ident
 HandlerArmBody
               ::= ResumeStmt | FinishStmt | Block | Expr ";"
-StageComposeExpr
-              ::= PipelineStage "|" PipelineStage ("|" PipelineStage)*
-PipelineExpr  ::= Expr "~>" Expr ("~>" Expr)*  // stage application or Handler nesting by operand types
-PipelineStage ::= Expr
-LambdaExpr    ::= ParamList "=>" (Expr | Block)
-                | Ident "=>" (Expr | Block)
+StageComposeExpr ::= Expr "|" Expr
+PipelineExpr  ::= Expr "~>" Expr
+LambdaExpr    ::= (Ident | "(" LambdaParams? ")") "=>" Expr
+LambdaParams  ::= LambdaParam ("," LambdaParam)* ","?
+LambdaParam   ::= Ident TypeAnnot?
 
 ArgList       ::= Arg ("," Arg)* ","?
 Arg           ::= Ident "=" Expr | Expr
 
-RecordExpr    ::= Path? "{" FieldInit* "}"  // type head: construct; record-value head: update
-FieldInit     ::= Ident ("=" Expr)? ","?
-TupleExpr     ::= "(" ArgList? ")"  // one unnamed expression without a comma is grouping
-ArrayExpr     ::= "[" CommaExprList? "]"
-ListExpr      ::= "[" SemiExprList? "]"
-                | Expr "::" Expr
-MapExpr       ::= "{" MapEntryList? "}"
-MapEntryList  ::= MapEntry ("," MapEntry)* ","?
+RecordExpr    ::= ItemName "{" Fields? "}" | "{" AnonFields "}"
+Fields        ::= FieldInit ("," FieldInit)* ","?
+FieldInit     ::= Ident ("=" Expr)?
+AnonFields    ::= Ident "=" Expr | FieldInit "," Fields?
+EmptyBraces   ::= "{" "}"
+GroupExpr     ::= "(" Expr ")"
+TupleExpr     ::= "(" ")" | "(" Expr "," CommaExprList? ")"
+EmptySeq      ::= "[" "]"
+ArrayExpr     ::= "[" CommaExprList "]"
+ListExpr      ::= "[" Expr ";" SemiExprList? "]" | Expr "::" Expr
+MapExpr       ::= "{" MapEntry ("," MapEntry)* ","? "}"
 MapEntry      ::= Expr "=>" Expr
 SetExpr       ::= "#{" CommaExprList? "}"
 RangeExpr     ::= "[" Expr "," Expr ")"
@@ -397,74 +348,61 @@ BinaryExpr    ::= Expr BinaryOp Expr
 IfExpr        ::= "if" HeadExpr Block "else" Block
 MatchExpr     ::= MatchStmt
 
-UnaryOp       ::= "!" | "-"
+UnaryOp       ::= "!" | "-" | "^"
 BinaryOp      ::= "==" | "!=" | "<" | "<=" | ">" | ">="
                 | "+" | "-" | "*" | "/" | "%" | "^"
                 | "&&" | "||"
 ```
 
-Only `perform` and action arms allow the effect qualifier to be omitted.
-For example, `perform check(draft)` and `check(text) => true;` both require
-one visible action named `check`. See [Action name resolution](06-effect-system-and-inference.md#action-name-resolution).
-Effect rows, trace specs and explicit `@inject(Auth.current_user)` requests
-keep the effect qualifier on action names. Bare effect tags remain valid
-where a contract permits them.
+Only `perform` and action arms permit [short actions](06-effect-system-and-inference.md#action-name-resolution) such as `check(draft)` when unique. Rows, trace specs and `@inject(Auth::current_user)` require qualified actions; effect tags remain distinct.
 
-Infix `^` computes the bitwise exclusive OR of two integers of the same type.
-It preserves their width and signedness and accepts type parameters bounded by
-`std.math.Integer`. It associates left, below addition and above comparisons,
-so `a ^ b == c` compares the XOR result with `c`. Prefix `^definition` denotes
-reflection.
+In expression position, `{x}` is a block; `{x,}`, `{x,y}` and `{x = e}` are records. An entry `=>` selects a map (`{x => y}`); group a lambda (`{(x => y)}`). In block-only positions and as an empty lambda or arm body, `{}` is a block. Otherwise `{}` needs record/map context; `[]` needs Array/List context. Group [records](02-general-programming-constructs.md#7-composite-types) in control heads. Resolve `P {x}` as construction or update by head kind; updates are not patterns.
 
-Arrows associate right; stage operators and consecutive `with` associate left.
-`+` binds tighter than `~>`, both tighter than `with`: `e with h1 + h2 ~> h3`
-means `e with ((h1 + h2) ~> h3)`. Binary `+` also merges Handler values;
-operands must be expressions (`handler { ... }`, not bare arm blocks).
-See [Handler composition](06-effect-system-and-inference.md#24-handler-composition),
-[arm completion](06-effect-system-and-inference.md#22-handler-scope) and
-[stages](04-flows-human-gates-and-protocols.md).
+**Operator precedence and associativity** (tightest first)
 
-At control-head delimiter depth, `{` begins the following block/arms; group
-record expressions in parentheses. Elsewhere the resolved head kind selects
-construction or update. Value-headed updates are expressions, not patterns; see
-[Composite Types](02-general-programming-constructs.md#7-composite-types).
+| Operators | Association | Meaning |
+|---|---|---|
+| `::` (qualified), `.`, calls, indexing, slicing, `?` | Left | Selection, application, Error to Result |
+| Prefix `!`, `-`, `^` | Right | Not, negate, [reflect](18-reflection-and-checked-code-generation.md) |
+| `*`, `/`, `%` | Left | Multiplicative |
+| `+`, `-` | Left | Arithmetic, concatenation, Handler merge |
+| `^` | Left | XOR, same `std.math.Integer` type in and out |
+| `<`, `<=`, `>`, `>=` | Left | Ordering |
+| `==`, `!=` | Left | Equality |
+| `&&` | Left | Short-circuit AND |
+| `\|\|` | Left | Short-circuit OR |
+| `\|` | Left | [Stage composition](04-flows-human-gates-and-protocols.md#12-stage-composition) |
+| `::` (cons) | Right | List construction |
+| `~>` | Left | Application or Handler nesting |
+| `with` | Left | Handler installation |
+| `=>` | Right | Lambda body |
+
+`e with h?` means `e with (h?)`; `(e with h)?` and `e with { ... }?` capture errors of the handled expression. See [arms](06-effect-system-and-inference.md#22-handler-scope) and [composition](06-effect-system-and-inference.md#24-handler-composition).
+
+Trace specs: unary `+`/`-` or non-chaining `>>`/`<<`, then `&`, then `|` (both left). `~` imposes a constraint. Outside expressions, `=>` separates arms, entries or callable spec input/output; `? ~ S` is existential.
 
 ### 2.9 Names And Patterns
 
 ```ebnf
 Path          ::= Ident ("." Ident)*
+Member        ::= (Path TypeArgs? | PrimitiveType) "::" Ident
+ItemName      ::= Path | Member
 PathList      ::= Path (";" Path)* ";"?
 
-Pattern       ::= Ident
-                | "_"
-                | LiteralPattern
-                | TuplePattern
-                | ListPattern
-                | RecordPattern
-                | VariantPattern
-
-LiteralPattern
-              ::= "true"
-                | "false"
-                | IntegerLiteral
-                | StringLiteral
-                | CharLiteral
-
-TuplePattern  ::= "(" Pattern ("," Pattern)* ","? ")"
+Pattern       ::= Ident | "_" | LiteralPattern | "(" Pattern ")"
+                | TuplePattern | ListPattern | RecordPattern | VariantPattern
+LiteralPattern::= "true" | "false" | IntegerLiteral | StringLiteral | CharLiteral
+TuplePattern  ::= "(" Pattern "," PatternList? ")"
 ListPattern   ::= "[" "]"
                 | PatternAtom "::" Pattern
 PatternAtom   ::= Ident | "_" | LiteralPattern | TuplePattern
                 | RecordPattern | VariantPattern | "[" "]"
 RecordPattern ::= Path? "{" PatternField* "}"
 PatternField  ::= Ident (":" Pattern)? ","?
-VariantPattern::= Path
-                | Path "(" PatternList? ")"
-                | Path "{" VariantPatternFields? "}"
-VariantPatternFields
-              ::= PatternFieldEntry ("," PatternFieldEntry)* ","?
-PatternFieldEntry
-              ::= Ident (":" Pattern)?
+VariantPattern::= ItemName ("(" PatternList? ")" | "{" PatternField* "}")?
 PatternList   ::= Pattern ("," Pattern)* ","?
 ```
 
-Literal patterns match constants; named-field patterns list each field once. Injection never supplies pattern fields. Match coverage, constructors and scope rules follow [Types](05-type-system-and-errors.md#112-algebraic-data-types-and-recursion).
+`.` selects module items or instance fields/methods. Use `::` for actions, explicit spec dispatch (`x::S::m()`), associated functions, member identities and enum variants. In expressions and patterns, resolve qualification by owner kind before list cons (`h :: t`), independent of whitespace. Unknown members are errors, not cons.
+
+[Pattern rules](05-type-system-and-errors.md#112-algebraic-data-types-and-recursion): literals match constants, fields occur once, no injection.

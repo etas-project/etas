@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Lambdas and Handlers share lexical capture, lifetime and task-affinity rules.
+Lambdas and handlers share capture, lifetime and task-affinity rules.
 
 ## 2. Binding Identity And Assignment
 
@@ -90,9 +90,9 @@ effect E { action tick() -> unit; }
 flow example() -> i32 {
     var n = 0;
     handle {
-        perform E.tick();
+        perform E::tick();
     } with {
-        E.tick() => {
+        E::tick() => {
             n = n + 1;
             resume ();
         }
@@ -109,7 +109,7 @@ pending receiver updates follow their separate commit/rollback contract.
 
 | Boundary | Rule |
 |---|---|
-| Logical task | Mutable captures stay task-local across suspension, thread migration and containers/callables. Agent calls and synchronous `run`/`Scope.enter` stay in the caller task; scheduler owner jobs add no capture boundary. |
+| Logical task | Mutable captures stay task-local across suspension, thread migration and containers/callables. Agent calls and synchronous `run`/`Scope::enter` stay in the caller task; scheduler owner jobs add no capture boundary. |
 | Child tasks | Check affinity for `start`, concurrent branches, inherited Handlers and task results. No captured-var sharing; use snapshots or checked shared resources. |
 | Agents | Reference copies retain aliases/lifetimes/access. Children cannot share `var self`/pending state; same-task handlers cannot bypass exclusivity. Capture fields first; member tools receive dispatch snapshots, not receiver aliases. |
 | Analysis | Higher-order calls, imports, containers and composition preserve read/write/affinity/environment constraints. Abstract provenance requires admission checks; type changes erase none. |
