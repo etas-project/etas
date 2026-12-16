@@ -103,6 +103,12 @@ impl ArtifactStdProvider {
         consumer: &etas_frontend::CheckedProgramData,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<Arc<etas_frontend::StandardLibrary>, DriverError> {
+        // The frontend has just dropped its type-checking workspaces. Reclaim
+        // free pages before decoding the executable SDK for the ABC backend.
+        #[cfg(feature = "abc")]
+        if consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc {
+            etas_optimizing::release_unused_pages();
+        }
         let Some(_) = &self.sdk.prepared_queries else {
             return self.executable_library(profile);
         };
