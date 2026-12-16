@@ -85,7 +85,13 @@ pub(super) struct CliModelConfig {
     typed_output_encoding: Option<OpenAiTypedOutputEncoding>,
     max_output_tokens: Option<u64>,
     max_context_tokens: Option<u64>,
-    timeout: TransportTimeoutPolicy,
+    timeout: ModelTimeout,
+}
+
+#[derive(Clone, Copy)]
+struct ModelTimeout {
+    connect_timeout_ms: u64,
+    request_deadline_ms: Option<u64>,
 }
 
 struct ModelAdapterConfig {
@@ -93,7 +99,7 @@ struct ModelAdapterConfig {
     base_url_override: Option<String>,
     auth: AuthConfig,
     retry: RetryPolicy,
-    timeout: TransportTimeoutPolicy,
+    timeout: ModelTimeout,
     private_resolution: PrivateResolutionPolicy,
     enable_thinking: Option<bool>,
     typed_output_encoding: Option<OpenAiTypedOutputEncoding>,
@@ -1415,15 +1421,7 @@ fn model_from_runtime_profile(
                 .unwrap_or_else(default_transport_retry),
         )?,
     )?;
-    let timeout = timeout_policy_from_env(
-        env,
-        "ETAS_HOST_MODEL_CONNECT_TIMEOUT_MS",
-        "ETAS_HOST_MODEL_REQUEST_DEADLINE_MS",
-        timeout_policy_from_profile(
-            profile.timeout.as_ref(),
-            current.map_or_else(TransportTimeoutPolicy::default, |model| model.timeout),
-        )?,
-    )?;
+    let timeout = model_timeout(env, profile.timeout.as_ref(), current)?;
     let private_resolution = private_resolution_from_env_override(
         env,
         "ETAS_HOST_MODEL_ALLOW_PRIVATE",
@@ -1493,12 +1491,7 @@ fn model_from_env_overrides(
             .map(|model| model.retry)
             .unwrap_or_else(default_transport_retry),
     )?;
-    let timeout = timeout_policy_from_env(
-        env,
-        "ETAS_HOST_MODEL_CONNECT_TIMEOUT_MS",
-        "ETAS_HOST_MODEL_REQUEST_DEADLINE_MS",
-        current.map_or_else(TransportTimeoutPolicy::default, |model| model.timeout),
-    )?;
+    let timeout = model_timeout(env, None, current)?;
     let private_resolution = private_resolution_from_env_override(
         env,
         "ETAS_HOST_MODEL_ALLOW_PRIVATE",
@@ -1618,20 +1611,20 @@ fn model_from_parts(
             )));
         }
     };
-    let adapter = match adapter {
-        CliModelAdapter::OpenAi(adapter) => CliModelAdapter::OpenAi(
-            adapter
-                .with_auth(auth.clone())
-                .with_retry(retry)
-                .with_timeout(timeout),
-        ),
-        CliModelAdapter::Anthropic(adapter) => CliModelAdapter::Anthropic(
-            adapter
-                .with_auth(auth.clone())
-                .with_retry(retry)
-                .with_timeout(timeout),
-        ),
+    let mut adapter = adapter;
+    let transport = match &mut adapter {
+        CliModelAdapter::OpenAi(a) => &mut a.transport,
+        CliModelAdapter::Anthropic(a) => &mut a.transport,
     };
+    // An explicit legacy profile limit still applies. A connection setting
+    // alone must not introduce a deadline for reading the model response.
+    let config = transport.clone().with_auth(auth.clone()).with_retry(retry);
+    *transport = match timeout.request_deadline_ms {
+        Some(ms) => TransportTimeoutPolicy::try_from_millis(timeout.connect_timeout_ms, ms)
+            .map(|policy| config.with_timeout(policy)),
+        None => config.try_with_connect_timeout_millis(timeout.connect_timeout_ms),
+    }
+    .map_err(|error| CliError::InvalidUsage(format!("invalid runtime model timeout: {error}")))?;
     let (adapter, capabilities, typed_output_encoding) =
         model_output::configure(adapter, typed_output_encoding)?;
     Ok(CliModelConfig {
@@ -1920,44 +1913,27 @@ fn default_transport_retry() -> RetryPolicy {
     }
 }
 
-fn timeout_policy_from_profile(
-    profile: Option<&RuntimeModelTimeoutProfile>,
-    base: TransportTimeoutPolicy,
-) -> Result<TransportTimeoutPolicy, CliError> {
-    let connect_timeout_ms = profile
-        .and_then(|profile| profile.connect_timeout_ms)
-        .unwrap_or(duration_millis(base.connect_timeout())?);
-    let request_deadline_ms = profile
-        .and_then(|profile| profile.request_deadline_ms)
-        .unwrap_or(duration_millis(base.request_deadline())?);
-    timeout_policy_from_parts(connect_timeout_ms, request_deadline_ms)
-}
-
-fn timeout_policy_from_env(
+fn model_timeout(
     env: &RuntimeEnvOverrides,
-    connect_name: &'static str,
-    request_name: &'static str,
-    base: TransportTimeoutPolicy,
-) -> Result<TransportTimeoutPolicy, CliError> {
-    let connect_timeout_ms = env
-        .optional(connect_name)
-        .map(|value| parse_timeout_millis(connect_name, &value))
-        .transpose()?
-        .unwrap_or(duration_millis(base.connect_timeout())?);
-    let request_deadline_ms = env
-        .optional(request_name)
-        .map(|value| parse_timeout_millis(request_name, &value))
-        .transpose()?
-        .unwrap_or(duration_millis(base.request_deadline())?);
-    timeout_policy_from_parts(connect_timeout_ms, request_deadline_ms)
-}
-
-fn timeout_policy_from_parts(
-    connect_timeout_ms: u64,
-    request_deadline_ms: u64,
-) -> Result<TransportTimeoutPolicy, CliError> {
-    TransportTimeoutPolicy::try_from_millis(connect_timeout_ms, request_deadline_ms)
-        .map_err(|error| CliError::InvalidUsage(format!("invalid runtime model timeout: {error}")))
+    profile: Option<&RuntimeModelTimeoutProfile>,
+    current: Option<&CliModelConfig>,
+) -> Result<ModelTimeout, CliError> {
+    let millis = |name| {
+        env.optional(name)
+            .map(|value| parse_timeout_millis(name, &value))
+            .transpose()
+    };
+    let connect_timeout_ms = millis("ETAS_HOST_MODEL_CONNECT_TIMEOUT_MS")?
+        .or_else(|| profile.and_then(|p| p.connect_timeout_ms))
+        .or_else(|| current.map(|m| m.timeout.connect_timeout_ms))
+        .unwrap_or(TransportTimeoutPolicy::DEFAULT_CONNECT_TIMEOUT_MILLIS);
+    let request_deadline_ms = millis("ETAS_HOST_MODEL_REQUEST_DEADLINE_MS")?
+        .or_else(|| profile.and_then(|p| p.request_deadline_ms))
+        .or_else(|| current.and_then(|m| m.timeout.request_deadline_ms));
+    Ok(ModelTimeout {
+        connect_timeout_ms,
+        request_deadline_ms,
+    })
 }
 
 fn parse_timeout_millis(name: &'static str, value: &str) -> Result<u64, CliError> {
@@ -1965,12 +1941,6 @@ fn parse_timeout_millis(name: &'static str, value: &str) -> Result<u64, CliError
         CliError::InvalidUsage(format!(
             "`{name}` must be an integer number of milliseconds: {source}"
         ))
-    })
-}
-
-fn duration_millis(duration: Duration) -> Result<u64, CliError> {
-    duration.as_millis().try_into().map_err(|_| {
-        CliError::InvalidUsage("runtime model timeout exceeds the supported range".to_owned())
     })
 }
 
@@ -2208,10 +2178,10 @@ fn retry_policy_json(policy: RetryPolicy) -> serde_json::Value {
     })
 }
 
-fn timeout_policy_json(policy: TransportTimeoutPolicy) -> serde_json::Value {
+fn timeout_policy_json(policy: ModelTimeout) -> serde_json::Value {
     serde_json::json!({
-        "connect_timeout_ms": policy.connect_timeout().as_millis(),
-        "request_deadline_ms": policy.request_deadline().as_millis(),
+        "connect_timeout_ms": policy.connect_timeout_ms,
+        "request_deadline_ms": policy.request_deadline_ms,
     })
 }
 
@@ -3139,8 +3109,8 @@ mod tests {
         );
         let model = model_from_runtime_profile(&profile, &env, None)
             .expect("bounded runtime model timeout should build");
-        assert_eq!(model.timeout.request_deadline(), Duration::from_secs(8));
-        assert_eq!(model.timeout.connect_timeout(), Duration::from_secs(2));
+        assert_eq!(model.timeout.request_deadline_ms, Some(8_000));
+        assert_eq!(model.timeout.connect_timeout_ms, 2_000);
 
         let invalid = RuntimeModelProfile {
             max_output_tokens: None,
