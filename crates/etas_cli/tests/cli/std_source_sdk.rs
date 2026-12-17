@@ -265,6 +265,75 @@ flow main(args: Array<string>) -> i32 {
 }
 
 #[test]
+fn installed_sdk_step_forwards_the_checked_history_and_resumes_the_handler() {
+    let _guard = lock_model_cli_e2e();
+    let (base_url, server) = spawn_openai_completion_server("step reply");
+    let project = package_fixture(
+        "agent-step-handler",
+        &[
+            (
+                "etas.toml",
+                &format!(
+                    r#"[package]
+name = "agent-step-handler"
+version = "0.1.0"
+edition = "2026"
+[runtime]
+default_profile = "local"
+[runtime.profiles.local.model]
+adapter = "openai"
+model = "step-test"
+base_url = "{base_url}"
+allow_private = true
+[runtime.profiles.local.policy]
+mode = "local-static"
+rules = ["agentic=allow", "model=allow"]
+[[bin]]
+name = "app"
+module = "app"
+flow = "main"
+"#
+                ),
+            ),
+            (
+                "src/app.es",
+                r#"module app;
+agent Writer = {};
+impl Writer {
+    public flow run(self) -> string {
+        return handle (perform infer<string>(Prompt::new().assistant("step history"))) with {
+            Agentic::step<Writer::run, string>(history, schema) => {
+                let step: std.agent.StepResult<Writer::run, string> =
+                    std.agent.step<Writer::run, string>(history, schema);
+                resume step;
+            };
+        };
+    }
+}
+flow main(args: Array<string>) -> i32 {
+    return if (Writer {}).run() == "step reply" { 0 } else { 1 };
+}
+"#,
+            ),
+        ],
+    );
+    let mut command = source_cli_command();
+    remove_legacy_runtime_host_env(&mut command);
+    command.env("XDG_STATE_HOME", project.join("state"));
+    let (exit, stdout, stderr) = run_process_with_command(
+        command,
+        ["--no-config", "--format", "json", "run", path(&project)],
+        "",
+    );
+    shutdown_mock_server(&base_url);
+    let request = server.join().expect("mock model response");
+    assert_eq!(exit, 0, "{stdout} {stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["value"]["value"], "0", "{report}");
+    assert!(request.contains("step history"), "{request}");
+}
+
+#[test]
 fn task_owner_callback_retains_managed_agent_contract() {
     check_task_owner_agent(false);
 }
