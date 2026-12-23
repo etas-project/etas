@@ -288,7 +288,11 @@ Filesystem/runtime modules re-export this nominal IOError. `std.io.read_line()?`
 
 ### 2.5 Standard Substrate API Shape
 
-Std supplies orthogonal substrate; EDK builds on it without private host escapes. Both retain action/policy/sandbox/limit/cancellation/trace enforcement. [Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions) owns substrate signatures/provenance; [Standard Library](19-standard-library.md) owns public API contracts, not implementation status. API paths are lowercase (`std.net.tcp.connect`); effect owners uppercase (`Net::tcp_connect`), without a Std prefix.
+Packages use public APIs for host access. Standard and package code remain
+subject to action, policy, sandbox, limit, cancellation and trace checks.
+[Minimal Standard Actions](06-effect-system-and-inference.md#11-minimal-standard-actions)
+defines action signatures, provenance and naming conventions.
+[Standard Library](19-standard-library.md) defines public API contracts.
 
 ---
 
@@ -373,7 +377,7 @@ let selection = SessionConfig {
 |---|---|
 | Selection | SummaryPlusRecent reads an existing summary plus recent turns. Without a summary, return recent turns and expose its absence. Selection never deletes source messages. |
 | Explicit APIs | `history_page` reads bounded history/fences; `prepare_context` binds caller content to an operation; `publish_context` conditionally installs it; `reconcile_context` resolves uncertain outcomes. |
-| Generation | Application/EDK owns triggers, model/tokenizer, prompt, validation and retries. Inference remains checked and accounted; no host maintenance summarizer. |
+| Generation | Callers choose triggers, model, tokenizer, prompt, validation and retries. Inference remains checked and accounted for. Host maintenance never generates summaries. |
 | Context bound | `ContextTokens` is a budget, not an instruction to generate a summary. Loading/publishing cannot silently invoke a model to fit it. |
 | Atomic publication | Validate session generation, history fence and context version together; reject stale content without overwriting newer state. |
 | Evidence | Preserve producer/history provenance and backend-confirmed receipt/durability. Publishing neither proves semantic accuracy nor upgrades trust. |

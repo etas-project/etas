@@ -1,9 +1,9 @@
 # Etas Language Specification
 
-Etas combines ordinary value-oriented programming with typed active agents,
-effect actions, scoped handlers and trace constraints. This SPEC defines source
-syntax and observable behavior, not compiler architecture or implementation
-status. The [index](README.md) identifies each contract's owning chapter.
+Etas combines value-oriented programming with typed active agents, effect
+actions, scoped handlers and trace constraints. This [specification](README.md)
+covers syntax and observable behavior. Compiler internals and implementation
+status are out of scope.
 
 ## 1. Core Constructs
 
@@ -55,16 +55,20 @@ Primitive type names are listed in [General Constructs](02-general-programming-c
 
 ## 4. Language And Library Boundaries
 
+`std` alone should support practical general-purpose programs and basic agents.
+The Etas Development Kit (EDK) is the official application development ecosystem.
+Its optional packages can independently provide algorithms, agent frameworks,
+database clients, browser automation and document processing tools.
+
 | Layer | Owns |
 |---|---|
 | Language | Grammar, kinds/types, binding/value rules, effects/handlers, agent access, scope and constraint semantics. |
 | Recognized standard contracts | Symbol-specific rules for literals/indexing, `Result`/`Error` with `?`, `Index`, `Eq`, numeric specs, annotations, resource identities, active/inference boundaries, structured tasks and reflection descriptors. |
-| Ordinary standard APIs | Public types, flows, codecs, collections and wrappers; their names alone confer no special privilege. |
-| Execution support | Observable action dispatch, resource cleanup, cancellation, budgets, sandbox checks and protected evidence. This SPEC does not prescribe internal modules, IR or memory representation. |
-| Application packages | Domain actions, provider handlers, HTTP clients, browser automation and other integrations built from public contracts. |
+| Ordinary standard APIs | Public types, flows, codecs, collections and wrappers. Names alone confer no privileges. |
+| Execution support | Observable action dispatch, resource cleanup, cancellation, budgets, sandbox checks and protected evidence. |
+| Application packages | Libraries and integrations built on public APIs under ordinary type and effect rules. |
 
-Recognition uses resolved symbol identity, preserved through imports and aliases,
-not matching text. In particular:
+Recognition uses resolved symbol identity, which imports and aliases preserve.
 
 | Contract | Required distinction |
 |---|---|
@@ -74,6 +78,4 @@ not matching text. In particular:
 | `std.task` / resource handles | Preserve task ownership, scope, capture and one-use transfer obligations through abstraction. |
 | Reflection descriptors | Runtime signature data is descriptive; it cannot forge a static callable type or bypass checked compilation. |
 
-An API's inclusion in this specification does not assert its availability in a
-particular implementation. Public signatures and failure semantics are defined
-in [Standard Library](19-standard-library.md).
+See [Standard Library](19-standard-library.md) for API signatures and failure semantics.

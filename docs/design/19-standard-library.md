@@ -307,7 +307,11 @@ These `std.text` algorithms measure single-line plain text using section 1.9's p
 | `std.text.column_to_byte(text: string, column: usize, bias: ColumnBias, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<usize, DisplayError>` | Require 0..width inclusive; Before/After chooses preceding/following cluster boundary, earliest/latest on zero-width ties. |
 | `std.text.expand_tabs(text: string, tab_width: usize, start_column: usize = 0, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Positive tab width; replace tabs with spaces to the next absolute tab stop, measuring other clusters with policy. |
 
-Reject Cc controls and line/paragraph separators; only expand_tabs accepts Tab. No normalization; checked column/length arithmetic; linear traversal in input/output bytes. Measurement, clipping and hit-testing share one policy. Rendering may differ: [UAX #11](https://www.unicode.org/reports/tr11/) is not a universal terminal-width specification. EDK owns multiline layout, styling and control escaping.
+Reject Cc controls and line/paragraph separators. Only `expand_tabs` accepts Tab.
+Skip normalization and check column and length arithmetic. Traversal time is
+linear in the combined input and output size in bytes. Measurement, clipping
+and hit-testing share one policy. Rendering may vary because
+[UAX #11](https://www.unicode.org/reports/tr11/) alone cannot determine terminal width.
 
 ## 2. Task And Scheduling APIs
 
@@ -460,7 +464,7 @@ The adapter owns completion/cancellation/lost-wakeup handling; implementations s
 
 ## 3. JSON Values
 
-std.json owns the shared transparent recursive JSON ADT and pure codecs; EDK reuses it rather than defining incompatible HTTP/model payload trees:
+`std.json` defines the shared transparent recursive JSON value type and its pure codecs.
 
 ```etas
 module std.json;
@@ -868,7 +872,7 @@ public enum SecurityError {
 |---|---|
 | Strategy handle | Immutable opaque reference issued through a trusted binding; carries implementation, revision and exact input/output types. |
 | Strategy body | May be checked Etas `T -> Result<U, SecurityError> ![]`; binding evidence associates it with the protected contract. |
-| Selection | Explicit argument on every call. Application/EDK helpers such as `sanitize.html` must define and select their own strategy. |
+| Selection | Every call requires an explicit strategy. Helpers such as `sanitize.html` must define and select their own. |
 | Result | `Sanitized<U>` records the processing contract, not universal safety. Preserve nested trust labels and data-channel placement; instruction-channel promotion needs separate evidence. |
 | Secret input | `Secret<T>` is a typed trust wrapper. It is not `std.secret.SecretValue<K>`, an opaque host-secret handle requiring its own authorized operations. |
 | Ownership | Import strategies/APIs from `std.security.declassify`; granting release uses the existing runtime authority mechanism. |
@@ -1463,7 +1467,7 @@ use Clock actions. Existing `WallTime(Duration)` limits use the same Duration.
 | Inheritance | Local timeouts only shorten the parent deadline. Partial progress/retry cannot reset the enclosing deadline or budget. |
 | Cancellation | Keeps structured unwind semantics; no successful timer completion is forged. Catching an incidental adapter error cannot uncancel the scope. |
 | Replay | Record clock observations and wake decisions; replay uses them, not current wall time. A saved wall timestamp cannot recreate a live Instant. |
-| Precision | Millisecond API precision does not promise millisecond scheduler latency. Calendar parsing, timezone and business-day arithmetic belong in separate packages. |
+| Precision | Millisecond API precision does not guarantee millisecond scheduler latency. These APIs exclude calendar parsing, time zones and business-day arithmetic. |
 
 ### 13.2 Seeded And Secure Randomness
 
@@ -1701,7 +1705,7 @@ Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.htm
 
 ### 14.6 Current Terminal Sessions
 
-`std.terminal` controls the user's terminal, not a child PTY; EDK owns ANSI encoding, layout, widgets, diffs and animation.
+`std.terminal` controls the user's current terminal. For child PTYs, see [Managed PTY Sessions](#145-managed-pty-sessions).
 
 | Public Type | Definition / Contract |
 |---|---|
@@ -1752,7 +1756,7 @@ std.effects.Terminal actions match wrapper parameters/results, without defaults.
 | Lifetime | Return/error/finish/cooperative cancellation restore saved OS modes and undo managed protocol changes. No promise for unknowable prior VT state or SIGKILL/crash. Close interrupts I/O and releases input claims even on failure. |
 | Suspension | Atomically pause input, wake pending reads with Busy and preserve queued/partial input; body resources close before reacquisition. No invented suspended-period events. Raw Ctrl-C is a key, not termination; external cancellation persists. |
 | Privacy / safety | Protected opt-in raw recording. Paste is data, not execution. Escape untrusted text controls; raw VT output is not a clipboard/security isolation boundary. |
-| Animation | Monotonic deadlines plus read_event remaining-frame timeout; check even during event bursts. Reuse Clock/Async, not Tick. EDK owns batching/diffs/gestures; supported synchronized updates are not transactions. |
+| Animation | Use `Clock` and `Async` for monotonic frame deadlines. There is no `Tick` action. Pass the remaining time to `read_event` and check deadlines even during event bursts. Synchronized updates provide no transaction guarantees. |
 
 Conformance covers redirects, all event kinds, bounds, concurrent I/O, partial decoding/timeouts, ordering and restoration. References: [Crossterm](https://docs.rs/crossterm/latest/crossterm/event/index.html), [keyboard protocols](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), [Windows VT](https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences).
 
@@ -1973,7 +1977,7 @@ protected values. A store view keeps its original resource identity.
 | Schema compatibility | Codec format/version, nominal schema and representation fingerprint are part of the persistent binding. A different view cannot reinterpret existing bytes without compatibility validation or explicit migration. |
 | Round trip | Value codecs preserve representation, including float bits and sequence order. Key codecs preserve Eq identity and may normalize irrelevant map/set order. Invalid bytes return a typed storage error; size/depth validation precedes unbounded allocation. |
 | Custom code | Ordinary data with private representation can publish a codec from its defining module. Supplying one bypasses neither StorageData restrictions nor validation of decoded values. |
-| Query extension | An EDK/application adapter supplies a language/version encoder and matching backend decoder/executor for the declared store. Register this pair in the deployment binding; unknown language/version or wrong result schema is unsupported/schema_mismatch. |
+| Query extension | A store adapter pairs an encoder for a query language and version with a matching backend decoder and executor. Register the pair in the deployment binding. Unknown languages or versions yield `unsupported` and wrong result schemas yield `schema_mismatch`. |
 | Query safety | Validate payloads and parameterize database access. A language string or payload never grants raw SQL, network access, secret access or cross-region authority. Retrieval remains Memory::read on the original place. |
 | Backend variation | Query languages/index features are explicitly adapter-specific; CRUD and canonical storage contracts remain portable. No implicit embedding/model request on an unsupported similarity query. |
 
@@ -1990,6 +1994,6 @@ implicitly include further operations.
 | External lifecycle | Pipe-process APIs beyond PTY, reconnect/detach, secret rotation and complete browser event deadlines/cancellation. |
 | Synchronization | Locks, semaphores and atomics. |
 | Persistence | General transaction callbacks, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |
-| Domain libraries | HTTP clients, databases, vector search, email and browser automation belong to packages over public std primitives. |
+| Domain libraries | HTTP clients, database clients, vector search, email and browser automation. |
 
 These boundaries do not authorize private host shortcuts or implicit authority.

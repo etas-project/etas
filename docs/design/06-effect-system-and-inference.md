@@ -35,11 +35,10 @@ summaries. This is not value subtyping.
 | `Human` | Requests human input, approval, notification, or UI-mediated decisions |
 | `Error<E>` | Raises a typed recoverable failure |
 
-Session history reads and context publication are memory operations. Generating
-a summary through a model is an explicit application/EDK computation that records
-its own `Agentic::infer` requested action under the ordinary default-handler
-rules; it must not be hidden inside a memory read, publication, or retention
-operation. Selecting an existing summary does not itself request inference.
+Session history reads and context publication are memory operations. Model
+summarization requires an explicit `Agentic::infer` request recorded under
+the ordinary default-handler rules. Reads, publication and retention cannot
+implicitly trigger inference. Selecting an existing summary makes no model request.
 See [Sessions And Conversations](03-agents-tools-prompts-memory.md#33-sessions-and-conversations).
 
 Effect actions identify fine-grained authority. Rows, trace specs and runtime policies use static action references:
@@ -129,7 +128,7 @@ These substrate contracts do not imply backend availability:
 |---|---|---|
 | `std.task` | `Async` and recognized task-execution contracts | Structured start/wait, scoped scheduler handles, single-shot transfer, cancellation, and cleanup |
 | `std.host.command`, re-exported by `std.command` | `Command` | Sandboxed processes and [managed PTY sessions](19-standard-library.md#145-managed-pty-sessions); no terminal renderer or new effect root |
-| `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output; EDK owns TUI rendering |
+| `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output |
 | `std.net.tcp` | `Net extends Network` | TCP connect, socket identity, cancellation, timeout metadata |
 | `std.stream` | `Stream` | Bounded byte-stream read, write, flush, close, EOF, timeout, and cancellation over typed stream handles |
 | `std.tls` | `Tls extends Network` | TLS client session setup, server-name binding, certificate validation, TLS errors |
@@ -142,7 +141,9 @@ These substrate contracts do not imply backend availability:
 
 Stream operations retain their origin: TCP/TLS under Network, files under FileIO. Trace specs may also target `Stream::read<_>` or `Stream::write<_>` regardless of origin.
 
-Browser extends Network, whose trace specs/policies cover its transport; narrower attach/send/recv/screenshot patterns remain available. Profiles/sessions are payloads, not `<...>` captures. High-level EdkBrowser navigation/click/DOM actions belong in EDK.
+`Browser` extends `Network`, so network trace specs and policies cover browser
+transport. They can also target attach, send, recv and screenshot individually.
+Profiles and sessions are payloads and cannot occur in `<...>` captures.
 
 The source naming convention is:
 
@@ -299,9 +300,7 @@ public enum HttpCodecFailureKind {
 | Incomplete input | `NeedMore` only when more bytes could complete the message. At `end_of_stream = true`, incompleteness is `UnexpectedEof`. |
 | `Complete(value, consumed)` | Keep `input[consumed, input.len())` for the next message; do not silently discard over-read bytes. |
 | Resource bounds | Callers bound accumulated input/header/body sizes; codec allocations obey inherited limits. Repeated whole-prefix decoding does not promise linear cumulative work. |
-| HTTP scope | These are wire-level values, not EDK request/response types. Request-aware HEAD/CONNECT, upgrades, streaming state and bounded decoder options remain open contracts in the API coverage table. |
-
-EDK explicitly translates its high-level values to/from these wire types.
+| HTTP scope | The codec operates on wire values. Request-aware HEAD/CONNECT, upgrades, streaming state and bounded decoder options remain outside this contract. |
 
 `StreamRead` distinguishes ordinary EOF from data and errors:
 
@@ -342,12 +341,7 @@ std API calls, but they are effectful through `Secret::use<K>`; public
 deterministic crypto over non-secret `bytes`, such as hashing or constant-time
 comparison, remains pure.
 
-High-level production integrations should still be provided by EDK or other
-packages, not by core `std`. This includes HTTP clients, web search, workspace
-convenience APIs, databases, vector indexes, browser automation, email,
-calendars, queues, object stores, payments, identity, deployment, package
-registries, observability backends, and business APIs. Such packages may still
-define effects that extend core roots:
+Packages can define effects that extend core roots.
 
 ```etas
 effect CompanyEmail extends Network {
@@ -360,11 +354,8 @@ effect ProjectWorkspace extends FileIO {
 }
 ```
 
-The language treats package-defined actions exactly like minimal standard
-actions for inference, trace-spec checking, runtime-policy checking, trace,
-replay, and handler dispatch. The difference is ownership: domain and platform
-actions are package-defined authority boundaries, not core standard-library
-commitments.
+Package-defined and standard actions follow the same rules for inference,
+trace specs, runtime policy, tracing, replay and handler dispatch.
 
 ### 1.2 Agentic Runtime Actions
 
