@@ -7,7 +7,7 @@ public flow main(args: Array<string>) -> i32 {
     var total: u128 = 0;
     let width_start = monotonic();
     while n < 256 {
-        total = total + usize.width().bits;
+        total = total + usize::width().bits;
         n = n + 1;
     }
     let width_ms = elapsed(width_start).as_millis().bits;
