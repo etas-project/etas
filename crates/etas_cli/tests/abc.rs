@@ -127,6 +127,71 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
     }
 }
 
+#[test]
+#[cfg(any(feature = "cli-pkg", not(feature = "forbid-legacy-std")))]
+fn named_arguments_follow_the_current_overload_in_every_optimization_level() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for level in ["-O0", "-O1", "-O2", "-O3"] {
+        let mut edited = None;
+        for (stage, params, mode) in [
+            ("base", "x:i32, y:i32", "auto"),
+            ("edit", "y:i32, x:i32", "auto"),
+            ("hit", "y:i32, x:i32", "auto"),
+            ("full", "y:i32, x:i32", "off"),
+        ] {
+            fs::write(root.join("app.es"), format!(
+                "flow choose(value:bool) -> i32 {{ return 0; }}\n\
+                 flow choose({params}) -> i32 {{ return x; }}\n\
+                 flow main(args:Array<string>) -> i32 {{ let m:i32=5; let n:i32=7; return choose(x=m, y=n); }}\n"
+            )).unwrap();
+            let result = invoke(
+                root,
+                &[
+                    "--cache",
+                    mode,
+                    "--cache-root",
+                    "cache",
+                    "compile",
+                    "--target",
+                    "abc",
+                    level,
+                    "-o",
+                    "app.abc",
+                    "app.es",
+                ],
+            );
+            if stage == "hit" {
+                assert_eq!(result["report"]["cache_hits"][0], "abc-source");
+            }
+            if stage != "base" {
+                let files = ["app.abc", "app.abc.map", "app.abc.manifest.json"]
+                    .map(|file| fs::read(root.join(file)).unwrap());
+                assert_eq!(
+                    edited.get_or_insert_with(|| files.clone()),
+                    &files,
+                    "{level} {stage}"
+                );
+            }
+            let execution = invoke(
+                root,
+                &[
+                    "--cache",
+                    "off",
+                    "exec",
+                    "app.abc",
+                    "--backend",
+                    "abc",
+                    "--engine",
+                    "interp",
+                    "--volatile",
+                ],
+            );
+            assert_eq!(execution["result"], 5, "{level} {stage}");
+        }
+    }
+}
+
 fn incremental_entry(root: &Path) {
     let args = [
         "--cache",

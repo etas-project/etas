@@ -61,11 +61,12 @@ fn check_entry(
     let response = if let Some(rev) = revision {
         let previous = rev.frontend.take();
         session
-            .check_entry_for_fir_incremental(
+            .check_entry_for_fir_incremental_profiled(
                 loaded.loaded.input,
                 timing,
                 previous.as_deref(),
                 rev.persist,
+                &options.profile,
             )
             .map(|(response, snapshot)| {
                 rev.frontend = snapshot;

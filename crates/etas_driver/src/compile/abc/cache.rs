@@ -18,12 +18,24 @@ pub(super) fn open(options: &DriverOptions) -> Option<compiler::cache::DiskCache
     if !access.can_write() && !path.join("v1").is_dir() {
         return None;
     }
-    Some(compiler::cache::DiskCache::indexed(
-        &path,
-        cache_integrity_key(access.can_write())?,
-        access.can_read(),
-        access.can_write(),
-    ))
+    // Disable individual revision layers for paired cost measurements.
+    // The regular cache mode still controls all reads and writes.
+    let (frontend, fir) = match std::env::var("ETAS_ABC_REVISION_CACHE").as_deref() {
+        Ok("frontend") => (true, false),
+        Ok("fir") => (false, true),
+        Ok("none") => (false, false),
+        _ => (true, true),
+    };
+    Some(
+        compiler::cache::DiskCache::indexed(
+            &path,
+            cache_integrity_key(access.can_write())?,
+            access.can_read(),
+            access.can_write(),
+        )
+        .with_revision_layers(frontend, fir)
+        .with_profile(options.profile.clone()),
+    )
 }
 
 #[derive(Clone, Copy)]
