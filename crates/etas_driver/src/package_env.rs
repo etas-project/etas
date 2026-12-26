@@ -350,6 +350,7 @@ fn dedup_external_module(
 
 /// Builtin std already comes from the selected SDK. Only external packages
 /// can introduce source overlays after the metadata-only discovery step.
+#[cfg(feature = "abc")]
 pub(crate) fn needs_source_overlay(environment: &etas_package::PackageEnvironmentMetadata) -> bool {
     environment
         .dependencies
