@@ -471,7 +471,9 @@ fn checked_sdk_view_is_reused_without_reusing_the_generic_consumer_link() {
         checked
     };
     assert!(compile("return 5;").standard_library.is_none());
-    let first = compile("return echo(7);");
+    // Both types select the same definition closure. An integer would also
+    // require its std.core.Index witness and intentionally miss this view.
+    let first = compile("if echo(true) { return 7; } return 0;");
     let second = compile(r#"if echo("ok") == "ok" { return 1; } return 0;"#);
     let a = &first.standard_library.as_ref().unwrap().program;
     let b = &second.standard_library.as_ref().unwrap().program;
