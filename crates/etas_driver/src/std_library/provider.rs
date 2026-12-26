@@ -50,7 +50,10 @@ impl ArtifactStdProvider {
             validation: Default::default(),
             ..self.interface.as_ref().clone()
         });
-        interface.restore_installed_validation(&self.registry);
+        interface.restore_installed_queries(
+            &self.registry,
+            self.interface.installed_fingerprint(&interface.descriptors),
+        );
         Ok(interface)
     }
 
@@ -383,7 +386,7 @@ impl StdProvider {
                 interface.signature_fallback = Some(fallback);
             }
             let interface = queries.interface.clone();
-            interface.restore_installed_validation(&registry);
+            interface.restore_installed_queries(&registry, queries.descriptor_fingerprint);
             let bootstrap_identity = queries.bootstrap_identity.clone();
             let identity = semantic_identity(&sdk.manifest)?;
             return Ok(Arc::new(ArtifactStdProvider {

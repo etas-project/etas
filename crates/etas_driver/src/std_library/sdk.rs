@@ -78,6 +78,8 @@ pub struct StdSdkManifest {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct PreparedStdQueries {
+    #[serde(default)]
+    pub descriptor_fingerprint: Option<etas_code::CodeFingerprint>,
     pub registry: Option<etas_std::StdRegistryImage>,
     pub interface: std::sync::Arc<etas_frontend::StandardLibraryInterface>,
     pub signatures: StdBundleFile,
@@ -113,6 +115,9 @@ impl StdLibraryBuildOutput {
         let (interface, signatures, imported_signatures, behaviors) =
             behaviors::publish(self, provider)?;
         let queries = PreparedStdQueries {
+            descriptor_fingerprint: Some(
+                etas_package_metadata::definition_descriptors_fingerprint(&interface.descriptors),
+            ),
             signatures,
             imported_signatures,
             behaviors,
