@@ -94,6 +94,16 @@ report materializes the complete operation list for that subtree in memory.
 
 ## Model request timing
 
+For native OpenAI-compatible and Anthropic calls, a JSON execution report or
+trace includes `model_metrics.invocations` in completion order. Match records
+by `request_id`, including when requests overlap. Each record reports elapsed
+milliseconds, request body bytes and BLAKE3 digest after stream options are
+applied, HTTP status, token counts and numeric provider usage details. Missing
+counts stay null. Tool calls include the tool name and a digest of the decoded
+arguments. The metrics omit prompts, headers, output text and raw arguments.
+Ordinary runs without a JSON report or trace skip observation. Collecting a
+trace uses temporary disk space proportional to its events and model calls.
+
 Capture a native model call with `etas run . --trace-out trace.json`. Each
 `host_request_finished` event for a model has a `model_timing` object. Join
 it to `host_request_started` using `id`. Offsets are monotonic microseconds

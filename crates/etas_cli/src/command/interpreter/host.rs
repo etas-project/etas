@@ -39,6 +39,7 @@ pub(super) struct CliHost {
     terminal_probe: etas_host::console::terminal::ProbePolicy,
     clipboard: Option<etas_host::LocalClipboardClient>,
     model: Option<CliModelConfig>,
+    metrics: Option<super::lifecycle::EventJournal>,
     tool: CliToolRouter,
     memory: Option<CliMemoryClient>,
     session: Option<CliSessionClient>,
@@ -80,6 +81,7 @@ impl CliHost {
             terminal_probe: Default::default(),
             clipboard: None,
             model: None,
+            metrics: None,
             tool: CliToolRouter::default(),
             memory: None,
             session: None,
@@ -155,6 +157,7 @@ impl CliHost {
                 ..HostServiceAvailability::default()
             },
             model: config.model,
+            metrics: None,
             tool,
             memory,
             session,
@@ -493,14 +496,26 @@ impl HostServices for CliHost {
                     "model provider differs from the authorized profile provider",
                 ));
             }
-            match &config.adapter {
+            let observation = self
+                .metrics
+                .as_ref()
+                .map(|_| super::model_metrics::Invocation::start(&request, &config.adapter));
+            let operation = match &observation {
+                Some(call) => operation.with_model_observation(call.transport.clone()),
+                None => operation,
+            };
+            let result = match &config.adapter {
                 CliModelAdapter::OpenAi(adapter) => {
                     adapter.complete_scoped(request, &operation).await
                 }
                 CliModelAdapter::Anthropic(adapter) => {
                     adapter.complete_scoped(request, &operation).await
                 }
+            };
+            if let (Some(call), Some(journal)) = (observation, &self.metrics) {
+                journal.record_model(call.finish(&result));
             }
+            result
         })
     }
 
@@ -1094,7 +1109,7 @@ pub(crate) fn run_runtime(
                 .to_owned(),
         ));
     }
-    let host = if dry_run {
+    let mut host = if dry_run {
         CliHost::dry_run(profile.clone())
     } else {
         CliHost::console(
@@ -1104,6 +1119,7 @@ pub(crate) fn run_runtime(
             profile.clone(),
         )?
     };
+    host.metrics = journal.has_history().then(|| journal.clone());
     let host = super::compiler::compose_host(
         host,
         compiler,
@@ -1163,12 +1179,13 @@ pub(crate) fn resume_runtime(
     let checked = plan.runtime_program();
     let active_trace_specs = active_trace_specs_for_entry(checked, checkpoint.entry_item());
     let trace_spec_facts = trace_spec_facts_for_entry(checked, checkpoint.entry_item());
-    let host = CliHost::console(
+    let mut host = CliHost::console(
         config.clone(),
         active_trace_specs.clone(),
         trace_spec_facts.clone(),
         profile.clone(),
     )?;
+    host.metrics = journal.has_history().then(|| journal.clone());
     let host = super::compiler::compose_host(
         host,
         compiler,

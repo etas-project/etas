@@ -17,12 +17,12 @@ fn hir_lowers_fixture_into_symbols_scopes_and_resolved_paths() {
     let kinds = hir
         .symbols
         .iter()
-        .map(|symbol| (&symbol.name, symbol.kind))
+        .map(|symbol| (symbol.name.as_str(), symbol.kind))
         .collect::<Vec<_>>();
-    assert!(kinds.contains(&(&"Draft".to_string(), SymbolKind::TypeAlias)));
-    assert!(kinds.contains(&(&"Writer".to_string(), SymbolKind::Agent)));
-    assert!(kinds.contains(&(&"main".to_string(), SymbolKind::Flow)));
-    assert!(kinds.contains(&(&"draft".to_string(), SymbolKind::Local)));
+    assert!(kinds.contains(&("Draft", SymbolKind::TypeAlias)));
+    assert!(kinds.contains(&("Writer", SymbolKind::Agent)));
+    assert!(kinds.contains(&("main", SymbolKind::Flow)));
+    assert!(kinds.contains(&("draft", SymbolKind::Local)));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "etas_cli"
-version = "0.39.0"
+version = "0.39.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -11,6 +11,7 @@ name = "etas"
 path = "src/main.rs"
 
 [dependencies]
+blake3 = { workspace = true, optional = true }
 etas_core.workspace = true
 etas_driver = { workspace = true, optional = true }
 etas_effects = { workspace = true, optional = true }
@@ -57,7 +58,7 @@ default = [
 ]
 
 component-frontend = ["dep:etas_driver", "dep:etas_frontend"]
-component-runtime = ["dep:tempfile", "dep:libc", "dep:etas_effects", "dep:etas_host", "dep:etas_hir", "dep:etas_interpreter", "dep:etas_types", "dep:tokio"]
+component-runtime = ["dep:blake3", "dep:tempfile", "dep:libc", "dep:etas_effects", "dep:etas_host", "dep:etas_hir", "dep:etas_interpreter", "dep:etas_types", "dep:tokio"]
 component-ide = []
 
 cli-check = ["component-frontend"]

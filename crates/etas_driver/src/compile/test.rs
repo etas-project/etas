@@ -91,17 +91,17 @@ impl TestSuite {
                     .name
                     .as_ref()
                     .map(|path| ModulePath {
-                        segments: path.segments.iter().map(|s| s.name.clone()).collect(),
+                        segments: path.segments.iter().map(|s| s.name.to_string()).collect(),
                     });
                 let name = match &module {
                     Some(path) => format!("{}.{}", path.segments.join("."), symbol.name),
-                    None => symbol.name.clone(),
+                    None => symbol.name.to_string(),
                 };
                 entries.push(TestEntry {
                     name,
                     span: flow.span,
                     module,
-                    flow: symbol.name.clone(),
+                    flow: symbol.name.to_string(),
                 });
             }
             entries.sort_by(|a, b| a.name.cmp(&b.name));

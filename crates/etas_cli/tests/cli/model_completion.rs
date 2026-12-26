@@ -107,7 +107,7 @@ fn openai_null_optional_tool_fields_return_text_with_native_tools_enabled() {
     } = run_reply(
         serde_json::json!({
             "choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"finished","tool_calls":null,"function_call":null}}],
-            "usage":{"prompt_tokens":10,"completion_tokens":4},
+            "usage":{"prompt_tokens":10,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":6},"provider_text":"private-provider-text"},
         }),
         "single",
     );
@@ -115,6 +115,23 @@ fn openai_null_optional_tool_fields_return_text_with_native_tools_enabled() {
     assert_eq!(stdout, "finished\n");
     assert!(stderr.is_empty(), "{stderr}");
     assert_eq!(requests.len(), 1);
+    let metrics = &report["model_metrics"];
+    assert_eq!(metrics["schema"], "etas.native-model-metrics.v1");
+    let invocation = &metrics["invocations"][0];
+    assert_eq!(
+        invocation["provider_usage"]["prompt_tokens_details"]["cached_tokens"],
+        6
+    );
+    assert_eq!(invocation["usage"]["output_tokens"], 4);
+    assert_eq!(invocation["http_status"], 200);
+    assert_eq!(invocation["succeeded"], true);
+    let body = requests[0].to_string();
+    assert_eq!(invocation["request_bytes"], body.len());
+    assert_eq!(
+        invocation["request_fingerprint"],
+        blake3::hash(body.as_bytes()).to_hex().as_str()
+    );
+    assert!(!metrics.to_string().contains("private-provider-text"));
     let events = report["events"].as_array().unwrap();
     let started = events
         .iter()
@@ -170,6 +187,10 @@ fn openai_incomplete_completion_never_executes_the_next_stage_or_repairs() {
         assert!(stderr.contains("IncompleteResponse"), "{stderr}");
         assert!(stdout.is_empty(), "{stdout}");
         assert_eq!(requests.len(), 1, "incomplete response advanced/retried");
+        let metric = &report["model_metrics"]["invocations"][0];
+        assert_eq!(metric["error_code"], "IncompleteResponse");
+        assert_eq!(metric["provider_usage"]["total_tokens"], 14);
+        assert_eq!(metric["succeeded"], false);
         assert!(
             !serde_json::to_string(&report)
                 .unwrap()

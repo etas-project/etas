@@ -14,12 +14,15 @@ use std::{
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EventJournal(Arc<Journal>);
 
+type Spool = Mutex<Result<BufWriter<File>, io::Error>>;
+
 #[derive(Debug, Default)]
 struct Journal {
     termination: std::sync::OnceLock<etas_host::execution::SettledScope>,
     memory: Option<crate::command::memory_profile::MemoryProfile>,
     count: AtomicUsize,
-    spool: Option<Mutex<Result<BufWriter<File>, io::Error>>>,
+    spool: Option<Spool>,
+    model: std::sync::OnceLock<Spool>,
 }
 
 impl EventJournal {
@@ -44,7 +47,28 @@ impl EventJournal {
             count: AtomicUsize::new(0),
             spool: Some(Mutex::new(Ok(BufWriter::with_capacity(64 * 1024, file)))),
             termination: Default::default(),
+            model: Default::default(),
         })))
+    }
+
+    pub(crate) fn record_model(&self, summary: serde_json::Value) {
+        let spool = self
+            .0
+            .model
+            .get_or_init(|| Mutex::new(tempfile::tempfile().map(BufWriter::new)));
+        let mut locked = spool.lock().expect("model spool poisoned");
+        if let Ok(writer) = locked.as_mut() {
+            let result = (|| -> io::Result<()> {
+                if writer.stream_position()? != 0 {
+                    writer.write_all(b",")?;
+                }
+                serde_json::to_writer(writer, &summary)?;
+                Ok(())
+            })();
+            if let Err(error) = result {
+                *locked = Err(error);
+            }
+        }
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -124,18 +148,7 @@ impl EventJournal {
             if key == "events" && value.is_array() {
                 out.write_all(b"[")?;
                 if let Some(spool) = &self.0.spool {
-                    let mut locked = spool
-                        .lock()
-                        .map_err(|_| io::Error::other("event spool poisoned"))?;
-                    let writer = locked
-                        .as_mut()
-                        .map_err(|e| io::Error::other(e.to_string()))?;
-                    writer.flush()?;
-                    let file = writer.get_mut();
-                    file.rewind()?;
-                    let copied = io::copy(file, &mut out);
-                    file.seek(io::SeekFrom::End(0))?;
-                    copied?;
+                    copy_spool(spool, &mut out)?;
                 }
                 out.write_all(b"]")?;
             } else if key == "termination"
@@ -145,6 +158,13 @@ impl EventJournal {
             } else {
                 codec::write_json(&mut out, value)?;
             }
+        }
+        if let Some(spool) = self.0.model.get() {
+            out.write_all(
+                br#","model_metrics":{"schema":"etas.native-model-metrics.v1","invocations":["#,
+            )?;
+            copy_spool(spool, &mut out)?;
+            out.write_all(b"]}")?;
         }
         out.write_all(b"}\n")?;
         out.flush()
@@ -158,6 +178,22 @@ impl EventJournal {
         self.write_report(out, report)
             .map_err(|e| CliError::RuntimeState(format!("cannot write execution report: {e}")))
     }
+}
+
+fn copy_spool(spool: &Spool, out: &mut impl Write) -> io::Result<()> {
+    let mut locked = spool
+        .lock()
+        .map_err(|_| io::Error::other("report spool poisoned"))?;
+    let writer = locked
+        .as_mut()
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    writer.flush()?;
+    let file = writer.get_mut();
+    file.rewind()?;
+    let copied = io::copy(file, out);
+    file.seek(io::SeekFrom::End(0))?;
+    copied?;
+    Ok(())
 }
 
 fn write_termination(

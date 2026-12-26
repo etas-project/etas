@@ -7,6 +7,7 @@ mod host;
 mod host_config;
 mod host_tool;
 pub(crate) mod lifecycle;
+mod model_metrics;
 mod replay_keys;
 
 pub use checkpoint::checkpoint_path;

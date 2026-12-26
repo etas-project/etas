@@ -117,7 +117,7 @@ fn effects_report(
             Some(effect_item_report(
                 *id,
                 kind,
-                symbol.name.clone(),
+                symbol.name.to_string(),
                 summary,
                 &artifacts.registry,
                 output.types.as_ref().map(|types| types.store.as_ref()),

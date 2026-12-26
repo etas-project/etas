@@ -447,7 +447,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 [[package]]
 name = "etas_builtin"
 version = "0.1.1"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "etas_core",
  "etas_std",
@@ -457,7 +457,7 @@ dependencies = [
 [[package]]
 name = "etas_cache"
 version = "0.1.2"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "blake3",
  "etas_core",
@@ -467,8 +467,9 @@ dependencies = [
 
 [[package]]
 name = "etas_cli"
-version = "0.39.0"
+version = "0.39.1"
 dependencies = [
+ "blake3",
  "clap",
  "etas_core",
  "etas_driver",
@@ -494,7 +495,7 @@ dependencies = [
 [[package]]
 name = "etas_code"
 version = "0.6.2"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "blake3",
  "etas_core",
@@ -506,7 +507,7 @@ dependencies = [
 [[package]]
 name = "etas_core"
 version = "0.2.2"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "etas_memory_derive",
  "serde",
@@ -515,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "etas_driver"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "bincode",
  "blake3",
@@ -541,8 +542,8 @@ dependencies = [
 
 [[package]]
 name = "etas_effects"
-version = "0.12.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+version = "0.12.1"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "etas_builtin",
  "etas_code",
@@ -559,8 +560,8 @@ dependencies = [
 
 [[package]]
 name = "etas_frontend"
-version = "0.27.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+version = "0.27.1"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "bincode",
  "blake3",
@@ -584,21 +585,24 @@ dependencies = [
 
 [[package]]
 name = "etas_hir"
-version = "0.9.1"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+version = "0.9.2"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
+ "bincode",
  "etas_core",
  "etas_package_metadata",
  "etas_std",
  "etas_syntax",
  "etas_utils",
  "serde",
+ "tinystr",
+ "zstd",
 ]
 
 [[package]]
 name = "etas_hir_analysis"
 version = "0.4.2"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "etas_core",
  "etas_hir",
@@ -607,8 +611,8 @@ dependencies = [
 
 [[package]]
 name = "etas_host"
-version = "0.6.10"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+version = "0.6.11"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "arboard",
  "blake3",
@@ -618,7 +622,7 @@ dependencies = [
  "etas_code",
  "etas_core",
  "etas_std",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "landlock",
  "libc",
  "objc2",
@@ -640,8 +644,8 @@ dependencies = [
 
 [[package]]
 name = "etas_interpreter"
-version = "0.29.0"
-source = "git+https://github.com/etas-project/etas-interpreter.git#5b2d1ec6fc7e5fb3caec3b5c880256d8e20961ad"
+version = "0.29.1"
+source = "git+https://github.com/etas-project/etas-interpreter.git#035b672b966f044a723915668676f3af601e7c12"
 dependencies = [
  "bincode",
  "blake3",
@@ -666,10 +670,10 @@ dependencies = [
 [[package]]
 name = "etas_memory_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -680,7 +684,7 @@ dependencies = [
  "etas_code",
  "etas_package_metadata",
  "etas_std",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "libc",
  "prost",
  "reqwest",
@@ -694,7 +698,7 @@ dependencies = [
 [[package]]
 name = "etas_package_metadata"
 version = "0.6.2"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "blake3",
  "etas_code",
@@ -707,7 +711,7 @@ dependencies = [
 [[package]]
 name = "etas_std"
 version = "0.17.0"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "blake3",
  "etas_code",
@@ -719,7 +723,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax"
 version = "0.9.1"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "ariadne",
  "etas_core",
@@ -730,11 +734,11 @@ dependencies = [
 [[package]]
 name = "etas_syntax_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -756,8 +760,8 @@ dependencies = [
 
 [[package]]
 name = "etas_types"
-version = "0.12.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#c06e5b8a881379b3f1fe55a068e7de0ec58f2dd9"
+version = "0.12.1"
+source = "git+https://github.com/etas-project/etas-frontend.git#7f33ef73c9eb07204d14bdb8002f4399bceaa506"
 dependencies = [
  "blake3",
  "etas_code",
@@ -773,7 +777,7 @@ dependencies = [
 [[package]]
 name = "etas_utils"
 version = "0.1.3"
-source = "git+https://github.com/etas-project/etas-core.git#40b7098a06e39ec673a08a876cf556504c3abe02"
+source = "git+https://github.com/etas-project/etas-core.git#aa728df913139a2a81c961cb6cc1f2e4c1e9b01b"
 dependencies = [
  "etas_core",
  "serde",
@@ -922,18 +926,6 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
-dependencies = [
- "cfg-if",
- "libc",
- "r-efi 5.3.0",
- "wasip2",
-]
-
-[[package]]
-name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
@@ -941,7 +933,7 @@ dependencies = [
  "cfg-if",
  "js-sys",
  "libc",
- "r-efi 6.0.0",
+ "r-efi",
  "rand_core",
  "wasm-bindgen",
 ]
@@ -1637,12 +1629,6 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
-version = "5.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
-
-[[package]]
-name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
@@ -2323,15 +2309,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
-name = "wasip2"
-version = "1.0.1+wasi-0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0562428422c63773dad2c345a1882263bbf4d65cf3f42e90921f787ef5ad58e7"
-dependencies = [
- "wit-bindgen",
-]
-
-[[package]]
 name = "wasm-bindgen"
 version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2597,12 +2574,6 @@ dependencies = [
  "bitflags",
  "windows-sys 0.59.0",
 ]
-
-[[package]]
-name = "wit-bindgen"
-version = "0.46.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59"
 
 [[package]]
 name = "wl-clipboard-rs"
