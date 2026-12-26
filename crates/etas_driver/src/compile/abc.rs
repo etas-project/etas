@@ -1,9 +1,9 @@
 //! Explicit ABC target. The input must retain checked bodies and evidence.
 //! This path does not read or write interpreter application images.
 use super::{
-    DriverError, DriverOptions, LoadProjectRequest, SourceDependencyMode, StdLinkage, application,
-    compile_loaded_run, frontend_session_with_library, load_project, record_pipeline_profile,
-    session_options,
+    DriverError, DriverOptions, FrontendSessionOptions, LoadProjectRequest, SourceDependencyMode,
+    StdLinkage, application, compile_loaded_run, frontend_session_with_library, load_project,
+    record_pipeline_profile,
 };
 pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product, SourceMap, Training};
 use etas_frontend::{CheckedProject, ExecutionTarget, ProjectOutput, SnapshotDetailLevel};
@@ -52,8 +52,11 @@ fn check_entry(
         .response
         .output);
     }
-    let session =
-        frontend_session_with_library(options, StdLinkage::Executable, session_options(options)?)?;
+    let session = frontend_session_with_library(
+        options,
+        StdLinkage::Executable,
+        FrontendSessionOptions::memory_only(),
+    )?;
     let _span = options.profile.span_with_attrs(
         "frontend.check",
         "frontend",

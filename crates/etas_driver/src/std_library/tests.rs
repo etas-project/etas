@@ -479,7 +479,30 @@ fn checked_sdk_view_is_reused_without_reusing_the_generic_consumer_link() {
     let b = &second.standard_library.as_ref().unwrap().program;
     assert!(Arc::ptr_eq(a.hir.shared_program(), b.hir.shared_program()));
     assert!(!Arc::ptr_eq(a, b));
+    // Both plans built catalogs for the linked bodies. The next queries
+    // must hit the corresponding revision without mixing caller bindings.
+    for program in [a, b] {
+        let catalog = etas_frontend::code::definition::DefinitionCatalog::for_execution_profiled(
+            program,
+            &options.profile,
+        )
+        .unwrap();
+        assert!(Arc::ptr_eq(catalog.checked_program(), program));
+    }
     let report = options.profile.finish_report("ok").unwrap();
+    let mut catalogs = report
+        .spans
+        .iter()
+        .rev()
+        .filter(|s| s.name == "std.execution_catalog");
+    let second_catalog = catalogs.next().unwrap();
+    let first_catalog = catalogs.next().unwrap();
+    assert_eq!(first_catalog.attrs["reason"], "hit");
+    assert_eq!(second_catalog.attrs["reason"], "hit");
+    assert_ne!(
+        first_catalog.attrs["revision"],
+        second_catalog.attrs["revision"]
+    );
     assert_eq!(
         report
             .spans

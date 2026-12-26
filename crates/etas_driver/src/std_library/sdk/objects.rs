@@ -104,39 +104,69 @@ impl LoadedStdSdk {
             None
         };
         profile.counter("std.object_pack_cache_hit", cached.is_some() as u64);
-        // Borrow each module from one verified pack allocation on a hit.
-        // A cold read borrows the original individually verified bundle files.
-        let cold;
-        let bytes = if let Some(pack) = &cached {
-            pack.ranges
-                .iter()
-                .map(|range| &pack.bytes[range.clone()])
-                .collect::<Vec<_>>()
-        } else {
+        profile.counter("std.loaded_body_modules", selected.len() as u64);
+        // Transfer ownership into the decoder. The last object releases the
+        // verified pack before the checked HIR tree and binding indices grow.
+        if let Some(pack) = cached {
+            let bytes = Arc::new(pack.bytes);
+            let modules = pack
+                .ranges
+                .into_iter()
+                .map(|range| PackedObject {
+                    bytes: bytes.clone(),
+                    range,
+                })
+                .collect();
+            drop(bytes);
+            return assemble(index, definitions, profile, modules);
+        }
+        let cold = {
             let _read = profile.span("std.read_canonical_objects", "std");
-            cold = files
+            files
                 .iter()
                 .map(|file| self.load_bundle_file(file))
-                .collect::<Result<Vec<_>, _>>()?;
-            if access.can_write()
-                && let Some(path) = cache
-            {
-                let _publish = profile.span("std.publish_object_pack", "std");
-                let _ = write_pack(&path, &cold);
-            }
-            cold.iter().map(Vec::as_slice).collect()
+                .collect::<Result<Vec<_>, _>>()?
         };
-        profile.counter("std.loaded_body_modules", selected.len() as u64);
-        profile.counter(
-            "std.loaded_body_bytes",
-            bytes.iter().map(|bytes| bytes.len() as u64).sum(),
-        );
-        profile.counter("std.loaded_canonical_objects", bytes.len() as u64);
-        let (shared, modules) = bytes.split_first().expect("shared checked SDK object");
-        let _decode = profile.span("std.assemble_checked_objects", "std");
-        LibraryHirImage::from_checked_objects(shared, index, modules, definitions, profile)
-            .map_err(invalid)
+        if access.can_write()
+            && let Some(path) = cache
+        {
+            let _publish = profile.span("std.publish_object_pack", "std");
+            let _ = write_pack(&path, &cold);
+        }
+        assemble(index, definitions, profile, cold)
     }
+}
+
+struct PackedObject {
+    bytes: Arc<Vec<u8>>,
+    range: Range<usize>,
+}
+
+impl AsRef<[u8]> for PackedObject {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes[self.range.clone()]
+    }
+}
+
+fn assemble(
+    index: &LibraryObjectIndex,
+    definitions: &BTreeSet<HirItemId>,
+    profile: &etas_utils::ProfileHandle,
+    objects: Vec<impl AsRef<[u8]>>,
+) -> Result<LibraryHirImage, DriverError> {
+    profile.counter(
+        "std.loaded_body_bytes",
+        objects
+            .iter()
+            .map(|object| object.as_ref().len() as u64)
+            .sum(),
+    );
+    profile.counter("std.loaded_canonical_objects", objects.len() as u64);
+    let mut modules = objects.into_iter();
+    let shared = modules.next().expect("shared checked SDK object");
+    let _decode = profile.span("std.assemble_checked_objects", "std");
+    LibraryHirImage::from_checked_objects(shared, index, modules, definitions, profile)
+        .map_err(invalid)
 }
 
 // The pack contains the whole shared object and whole module objects, never
