@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.allow_search_reject_post;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

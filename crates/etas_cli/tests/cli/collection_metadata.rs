@@ -13,6 +13,7 @@ fn collection_functions_replay_generic_bounds_and_all_collection_families() {
                 "src/repro/api.es",
                 r#"
 module repro.api;
+import std.collections.{Deque, OrderedMap, OrderedSet, PriorityQueue, Queue, Stack};
 import std.collections;
 public flow array<T, I ~ Index>(xs: Array<T>, i: I) -> Option<T> { return std.collections.array_get(xs, i); }
 public flow list<T, I ~ Index>(xs: List<T>, i: I) -> Option<T> { return std.collections.list_get(xs, i); }
@@ -46,6 +47,7 @@ public flow unique_new<T>(compare: (T, T) -> i32 ![]) -> OrderedSet<T> { return 
                 "src/repro/consumer.es",
                 r#"
 module repro.consumer;
+import std.collections.{Deque, OrderedMap, OrderedSet, PriorityQueue, Queue, Stack};
 import repro.api;
 type Key = i32;
 type Rank = { value: i32 };
@@ -242,6 +244,7 @@ fn collection_entry_iteration_replays_generic_dependency_signatures() {
                 "src/repro/library.es",
                 r#"
 module repro.library;
+import std.collections.{OrderedMap, OrderedSet, PriorityQueue};
 public flow ordered<K, V>(entries: OrderedMap<K, V>) -> OrderedMap<K, V> { return entries; }
 public flow priorities<T, P>(entries: PriorityQueue<T, P>) -> PriorityQueue<T, P> { return entries; }
 public flow unique<T>(entries: OrderedSet<T>) -> OrderedSet<T> { return entries; }
@@ -263,6 +266,7 @@ public flow unique<T>(entries: OrderedSet<T>) -> OrderedSet<T> { return entries;
                 "src/repro/consumer.es",
                 r#"
 module repro.consumer;
+import std.collections.{OrderedMap, OrderedSet, PriorityQueue};
 import repro.library.{ordered, priorities, unique};
 flow main(args: Array<string>) -> i32 {
     let map = ordered(OrderedMap::new<string, i32>().insert("entry", 7));

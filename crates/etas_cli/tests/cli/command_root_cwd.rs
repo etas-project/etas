@@ -38,6 +38,7 @@ flow = "main"
                 "src/app/main.es",
                 r#"
 module app.main;
+import std.host.sandbox.DefaultCommandSandbox;
 import std.fs.{Region, path};
 import std.host.command.{command, with_cwd, run};
 type ProjectRoot;

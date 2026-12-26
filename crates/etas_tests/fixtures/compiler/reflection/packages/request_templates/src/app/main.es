@@ -1,4 +1,5 @@
 module app.main;
+import std.effects.Code;
 import std.compiler.{CompileError, compile};
 import requests.api.{build, apply, wrap};
 

@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.required_guard_is_denied;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

@@ -149,6 +149,7 @@ fn execute_source_with<C: CompilerClient + Sync>(
 module app;
 import std.compiler.check;
 import std.compiler.parse_body;
+import std.effects.Code;
 import std.compiler.CompileError;
 import std.io.println;
 agent Worker() -> i32 {{ return 1; }}

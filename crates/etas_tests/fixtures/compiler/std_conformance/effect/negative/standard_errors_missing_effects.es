@@ -4,6 +4,7 @@
 // status: blocked-by-impl
 // expect: every standard error raise must appear in the effect signature or be handled
 module tests.compiler.std_conformance.effect.standard_errors_missing_effects;
+import std.runtime.error.{EffectBoundaryViolation, HumanRejected, MissingCitation, PolicyDenied, PromptInjectionRisk, ProtocolViolation, SandboxViolation, ToolDenied, ToolTimeout, ValidationError};
 
 flow missing_validation() -> never {
     Error<ValidationError>::raise(ValidationError::InvalidValue);

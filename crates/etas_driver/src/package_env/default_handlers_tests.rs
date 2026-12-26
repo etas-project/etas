@@ -32,6 +32,7 @@ impl PackageFixture {
         let source = format!(
             r#"
 module compiler_api;
+import std.effects.Code;
 import std.compiler.check;
 import std.compiler.CompileError;
 import std.compiler.CheckReport;
@@ -104,6 +105,7 @@ fn replay(dependency: ResolvedDependency, body: &str) -> ProjectOutput {
         &format!(
             r#"
 module consumer;
+import std.effects.Code;
 import compiler_api.inspect;
 import std.compiler.CheckReport;
 import std.compiler.CompileError;

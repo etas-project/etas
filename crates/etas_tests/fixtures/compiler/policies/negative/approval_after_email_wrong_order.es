@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.approval_after_email_wrong_order;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

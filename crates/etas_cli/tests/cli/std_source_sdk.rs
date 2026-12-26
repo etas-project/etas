@@ -172,11 +172,7 @@ flow run_command(arg: string) -> bool {
 }
 flow allowlist_rejected() -> bool {
     return handle { run(Command::new("wc", ["-c"])); false } with {
-        Error<IOError>::raise(IOError::CommandFailed(failure)) => {
-            finish failure.code == "AuthorityDenied" && failure.program == "wc"
-                && failure.message == "command execution is not allowlisted"
-                && failure.started == Some(false);
-        }
+        Error<IOError>::raise(IOError::PermissionDenied) => { finish true; }
     };
 }
 flow main(args: Array<string>) -> i32 {

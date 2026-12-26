@@ -5,7 +5,7 @@ import std.json.JsonValue;
 import std.runtime.limits.Tokens;
 import std.core.{abort};
 import std.io.{println};
-import std.memory.{StorageError, version};
+import std.memory.{StorageError, Store, version};
 import std.runtime.{checkpoint};
 import std.task.{run, Scheduler};
 

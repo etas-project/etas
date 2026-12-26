@@ -15,6 +15,7 @@ fn hostless_run_preserves_cpu_worker_configuration() {
     }
     source.push_str(
         r#"
+import std.task.Scheduler;
 flow square(value: i32) -> i32 {
     return work12(value) * value;
 }
@@ -68,6 +69,7 @@ fn memory_task_trace_reports_resource_permits_without_exposing_keys() {
     let file = fixture(
         "memory-runtime-guards",
         r#"
+import std.memory.{MemoryRegion, Store};
 import std.task.{map_concurrent, run, Scheduler};
 alias Schema = MemoryRegion<{ Entries: Store<string, string> }>;
 let Memory = std.memory.region<Schema>(stable_id = "runtime_guards", store = "demo");

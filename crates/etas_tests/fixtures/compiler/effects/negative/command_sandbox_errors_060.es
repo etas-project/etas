@@ -1,5 +1,5 @@
 module tests.compiler.effects.negative.command_sandbox_errors_060;
-
+import std.host.sandbox.DefaultCommandSandbox;
 import std.io.{println};
 
 flow command_sandbox_errors_parity_needle_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]

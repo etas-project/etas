@@ -32,6 +32,30 @@ pub struct RunArgs {
 }
 
 #[derive(Args, Clone, Debug)]
+pub struct TestArgs {
+    #[cfg(feature = "abc")]
+    #[command(flatten)]
+    pub abc: super::abc::Runtime,
+
+    #[command(flatten)]
+    pub optimization: OptimizationArgs,
+
+    #[arg(value_name = "INPUT")]
+    pub input: Option<PathBuf>,
+
+    /// Check entries and list qualified names without executing any test.
+    #[arg(long)]
+    pub list: bool,
+
+    /// Select tests whose qualified name contains this string.
+    #[arg(long, value_name = "NAME")]
+    pub filter: Option<String>,
+
+    #[command(flatten)]
+    pub runtime: ExecutionArgs,
+}
+
+#[derive(Args, Clone, Debug)]
 pub struct ExecArgs {
     #[cfg(feature = "abc")]
     #[command(flatten)]

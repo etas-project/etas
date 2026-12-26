@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.audit_requires_prior_payment;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

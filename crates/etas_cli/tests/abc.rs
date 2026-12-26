@@ -182,6 +182,7 @@ fn memory_store(root: &Path) {
     fs::write(
         root.join("memory.es"),
         r#"
+import std.memory.{MemoryRegion, Store};
         type Session = { id: string, messages: Array<string>, label: string, active: bool };
         alias Schema = MemoryRegion<{ Selected: Store<string, Session>, Numbers: Store<i32, i32> }>;
         let Data = std.memory.region<Schema>(stable_id = "abc-test", store = "sessions");
@@ -471,4 +472,83 @@ fn abc_options_are_explicit_and_do_not_redirect_the_default_backend() {
     let failure: Value = serde_json::from_slice(&stderr).unwrap();
     assert_eq!(failure["diagnostic"]["code"], "EABC_LOAD");
     assert_eq!(failure["diagnostic"]["pass"], "load");
+}
+
+#[test]
+#[cfg(feature = "cli-pkg")]
+fn abc_test_target_settles_each_private_test_and_redacts_failure_payloads() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("assertions.es"),
+        r#"import std.test.{assert_true, assert_eq, fail};
+@test flow fails() -> unit { fail("private-marker"); }
+@test flow passes() -> unit { assert_true(true); assert_eq(1, 1); }
+"#,
+    )
+    .unwrap();
+    let list = invoke(
+        root,
+        &["test", "--backend", "abc", "--list", "assertions.es"],
+    );
+    assert_eq!(list["failed"], 0);
+    assert_eq!(list["tests"][0]["status"], "listed");
+    let report = expect_exit(
+        root,
+        &["test", "--backend", "abc", "--volatile", "assertions.es"],
+        3,
+    );
+    assert_eq!(report["failed"], 1);
+    assert_eq!(report["tests"][0]["name"], "fails");
+    assert_eq!(report["tests"][0]["status"], "FAILED");
+    assert_eq!(report["tests"][1]["status"], "ok");
+    assert!(!report.to_string().contains("private-marker"));
+}
+
+#[test]
+#[cfg(feature = "cli-pkg")]
+fn abc_test_target_reports_denied_grants_and_runs_the_next_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("permissions.es"),
+        r#"module permissions;
+@test flow denied() -> unit { std.io.println("private-marker"); }
+@test flow later() -> unit { return; }
+"#,
+    )
+    .unwrap();
+    let output = command(root)
+        .args([
+            "--format",
+            "json",
+            "test",
+            "--backend",
+            "abc",
+            "--volatile",
+            "permissions.es",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(!stderr.contains("private-marker"));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["failed"], 1, "{report}");
+    let denied = &report["tests"][0];
+    assert_eq!(denied["name"], "permissions.denied");
+    assert_eq!(denied["status"], "FAILED");
+    assert!(
+        denied["site"]
+            .as_str()
+            .unwrap()
+            .contains("permissions.es:2:")
+    );
+    assert_eq!(
+        denied["reason"],
+        "ABC Console requires --policy console=true"
+    );
+    assert_eq!(report["tests"][1]["name"], "permissions.later");
+    assert_eq!(report["tests"][1]["status"], "ok");
+    assert!(!report.to_string().contains("private-marker"));
 }

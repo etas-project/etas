@@ -54,7 +54,7 @@ pub(crate) fn run(
     )
 }
 
-enum RunInput {
+pub(super) enum RunInput<'a> {
     Source {
         all: bool,
         optimization_level: u8,
@@ -62,6 +62,10 @@ enum RunInput {
     Artifact(
         super::interpreter::CompiledRunInput,
         Option<super::interpreter::CheckpointArtifact>,
+    ),
+    Test(
+        super::interpreter::CompiledRunInput,
+        &'a mut Vec<etas_core::Span>,
     ),
 }
 
@@ -192,7 +196,7 @@ pub(crate) fn exec(
     )
 }
 
-fn execute(
+pub(super) fn execute(
     global: &GlobalOptions,
     args: ExecutionArgs,
     profile: &ProfileHandle,
@@ -201,7 +205,7 @@ fn execute(
     stderr: &mut dyn Write,
     flow: String,
     project_inputs: Vec<PathBuf>,
-    input: RunInput,
+    input: RunInput<'_>,
 ) -> Result<CliExit, CliError> {
     validate_run_args(&args)?;
     let host_config =
@@ -229,7 +233,12 @@ fn execute(
         })?;
         return Ok(CliExit::Success);
     }
+    let mut test_sites = None;
     let (mut compiled, all, command, artifact) = match input {
+        RunInput::Test(compiled, sites) => {
+            test_sites = Some(sites);
+            (compiled, false, "test", None)
+        }
         RunInput::Artifact(compiled, artifact) => (compiled, false, "exec", artifact),
         RunInput::Source {
             all,
@@ -312,6 +321,19 @@ fn execute(
             return report.render(global.format, stdout, stderr);
         }
     };
+    if let Some(sites) = test_sites {
+        // A test's error payload and runtime journal may contain private values.
+        // Return only source coordinates after the scope has settled.
+        for diagnostic in result
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == etas_core::Severity::Error)
+        {
+            sites.push(diagnostic.primary.span);
+            sites.extend(diagnostic.labels.iter().map(|label| label.span));
+        }
+        return Ok(super::interpreter::lifecycle::result_exit(&result));
+    }
     let source_paths = compiled
         .sources
         .iter()

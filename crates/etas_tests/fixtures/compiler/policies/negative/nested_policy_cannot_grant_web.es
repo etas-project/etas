@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.nested_policy_cannot_grant_web;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

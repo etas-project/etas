@@ -4,7 +4,7 @@
 // status: covered-positive
 module tests.compiler.std_conformance.interpreter.memory_version_conflict;
 
-import std.memory.{MemoryConflict, version};
+import std.memory.{MemoryConflict, MemoryRegion, Store, version};
 
 alias CaseId = string;
 type Case = { status: string };

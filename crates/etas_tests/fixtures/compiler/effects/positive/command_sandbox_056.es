@@ -1,5 +1,5 @@
 module tests.compiler.effects.positive.command_sandbox_056;
-
+import std.host.sandbox.DefaultCommandSandbox;
 
 flow command_sandbox_forge_forge_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {

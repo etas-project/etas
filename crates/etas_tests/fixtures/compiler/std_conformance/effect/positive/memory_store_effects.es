@@ -3,6 +3,7 @@
 // polarity: positive
 // status: covered-positive
 module tests.compiler.std_conformance.effect.memory_store_effects;
+import std.memory.{MemoryRegion, MemorySelection, Store};
 
 type PaperId = string;
 type Paper = { title: string, body: string };

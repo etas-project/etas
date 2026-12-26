@@ -88,6 +88,7 @@ pub struct CompileRunnableProjectResponse {
 pub mod abc;
 pub mod application;
 mod entry;
+pub mod test;
 pub use entry::{RunnableEntry, load_installed_runnable_entry, load_runnable_entry};
 
 #[derive(Clone, Copy)]

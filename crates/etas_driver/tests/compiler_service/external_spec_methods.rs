@@ -497,6 +497,7 @@ fn external_spec_method_type_arguments_preserve_nominal_and_structural_identity(
     let workspace = origin_metadata::workspace_with_source(
         r#"
 module library.api;
+import std.collections.Deque;
 public spec Convert<I, O>: callable I => O ![];
 public type First = bool;
 public type Second = bool;
@@ -531,6 +532,7 @@ public flow lookup() -> i32 { return 7; }
     let mut loaded = origin_metadata::consumer(&workspace, "dep");
     loaded.loaded.input.sources[0].text = r#"
 module app.main;
+import std.collections.Deque;
 import dep.library.api.{Worker as Remote, Convert as Contract, First as Primary, Second as Other, FirstAlias, Wrapped, Maybe};
 alias LocalAlias = Primary;
 flow main() -> bool {

@@ -35,6 +35,7 @@ rules = ["command=allow"]
                 "src/app/main.es",
                 r#"
 module app.main;
+import std.host.sandbox.DefaultCommandSandbox;
 import std.host.command.{CommandResult, command, run};
 import std.runtime.checkpoint;
 flow exit_value(value: CommandResult) -> i32 { return value.exit_code; }
@@ -172,6 +173,7 @@ rules = ["command=allow"]
                 "src/app/main.es",
                 r#"
 module app.main;
+import std.host.sandbox.DefaultCommandSandbox;
 import std.codec.text.utf8_encode;
 import std.host.command.{CommandEvent, close_stdin, command, id, read, reconnect, start, stop, write};
 

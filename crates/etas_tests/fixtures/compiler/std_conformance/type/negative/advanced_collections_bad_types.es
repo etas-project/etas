@@ -4,6 +4,7 @@
 // status: covered-negative
 // expect: collection element, key, and priority types must match
 module tests.compiler.std_conformance.type.advanced_collections_bad_types;
+import std.collections.{Deque, OrderedMap, OrderedSet, PriorityQueue, Queue, Stack};
 
 flow bad_deque_element() -> Deque<i32> {
     return Deque::new<i32>().push_back("wrong");

@@ -6,6 +6,7 @@
 // expect: Prompt.system requires trusted instruction content
 // expect: Sanitized<T> does not automatically become Trusted<T>
 module tests.compiler.std_conformance.effect.prompt_trust_secret_rejections;
+import std.security.trust.Secret;
 
 type Incident = { id: string, body: string };
 

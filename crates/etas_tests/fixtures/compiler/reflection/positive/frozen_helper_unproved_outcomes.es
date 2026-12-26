@@ -1,4 +1,5 @@
 module tests.reflection;
+import std.effects.Code;
 import std.compiler.{AgentDef, CompileError, check, compile, parse_body};
 
 agent Worker() -> i32 { return 7; }

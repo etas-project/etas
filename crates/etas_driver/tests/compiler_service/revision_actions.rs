@@ -55,6 +55,7 @@ fn compiler_action_forwarder_can_resume_with_a_report_from_the_parent_program() 
     assert_value(
         r#"
 module app;
+import std.effects.Code;
 import std.compiler.{check, compile, CheckReport, CompileError};
 agent Worker() -> i32 { return 1; }
 agent Checker() -> CheckReport ![Error<CompileError>] { return check(^Worker); }

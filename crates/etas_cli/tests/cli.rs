@@ -87,6 +87,8 @@ mod native_tool_handlers;
 mod native_tool_numbers;
 #[path = "cli/std_source_sdk.rs"]
 mod std_source_sdk;
+#[path = "cli/test_entries.rs"]
+mod test_entries;
 #[path = "cli/tool_rounds.rs"]
 mod tool_rounds;
 
@@ -4986,6 +4988,7 @@ fn run_with_memory_host_adapter_executes_memory_get_put() {
     let file = fixture(
         "memory-host-adapter",
         r#"module tests.cli.memory_host_adapter;
+import std.memory.{MemoryRegion, Store};
 
 alias ProjectMemorySchema = MemoryRegion<{
   Papers: Store<string, string>
@@ -5020,6 +5023,7 @@ fn run_with_sqlite_memory_host_persists_across_processes() {
         "sqlite-memory-writer",
         r#"module tests.cli.sqlite_memory_writer;
 
+import std.memory.{MemoryRegion, Store};
 import std.io.println;
 
 alias ProjectMemorySchema = MemoryRegion<{
@@ -5043,6 +5047,7 @@ flow main(args: Array<string>) -> i32 ![Memory::write<ProjectMemory>, Console, E
         "sqlite-memory-reader",
         r#"module tests.cli.sqlite_memory_reader;
 
+import std.memory.{MemoryRegion, Store};
 import std.io.println;
 import std.option.unwrap;
 
@@ -5105,20 +5110,20 @@ fn run_with_runtime_session_env_exposes_current_session() {
         r#"module tests.cli.runtime_session_current;
 
 import std.agent.session.current_session;
-import std.agent.session.SessionId;
+import std.agent.session.{SessionConfig, ContextPolicy, RetentionPolicy};
 import std.agent.message.Message;
 import std.io.println;
 
-flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
+flow main(args: Array<string>) -> i32 {
   let message = Message::new("hello");
-  let session = SessionConfig::continue_or_new(current_session());
-  let _scoped = Message::with_session(message, session);
+  let session = SessionConfig { id= current_session(), context= ContextPolicy::All, retention= RetentionPolicy::Forever };
+  let _scoped = message.with_session(session.id);
   println("session-ok");
   return 0;
 }
 "#,
     );
-    let mut command = crate::legacy_cli_command();
+    let mut command = crate::source_cli_command();
     command.env("ETAS_HOST_MEMORY", "memory");
     command.env("ETAS_HOST_SESSION_ID", "session-cli-42");
     let (code, stdout, stderr) =
@@ -5136,14 +5141,14 @@ fn run_with_sqlite_runtime_session_uses_persistent_session_backend() {
         r#"module tests.cli.runtime_session_sqlite_writer;
 
 import std.agent.session.current_session;
-import std.agent.session.SessionId;
+import std.agent.session.{SessionConfig, ContextPolicy, RetentionPolicy};
 import std.agent.message.Message;
 import std.io.println;
 
-flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
-  let message = Message::new("persist");
-  let session = SessionConfig::continue_or_new(current_session());
-  let _scoped = Message::with_session(message, session);
+flow main(args: Array<string>) -> i32 {
+  let message = Message::new(std.json.JsonValue::String("persist"));
+  let session = SessionConfig { id= current_session(), context= ContextPolicy::All, retention= RetentionPolicy::Forever };
+  let _scoped = std.agent.session.append(session, message);
   println("session-sqlite-ok");
   return 0;
 }
@@ -5154,12 +5159,12 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
         r#"module tests.cli.runtime_session_sqlite_reader;
 
 import std.agent.session.current_session;
-import std.agent.session.SessionId;
+import std.agent.session.{SessionConfig, ContextPolicy, RetentionPolicy};
 import std.agent.session.Conversation;
 import std.io.println;
 
-flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
-  let session = SessionConfig::continue_or_new(current_session());
+flow main(args: Array<string>) -> i32 {
+  let session = SessionConfig { id= current_session(), context= ContextPolicy::All, retention= RetentionPolicy::Forever };
   let conversation = Conversation::load(session);
   if conversation.messages.len() == 1 {
     println("session-loaded-one");
@@ -5175,9 +5180,39 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
         std::process::id(),
         NEXT_FILE.fetch_add(1, Ordering::Relaxed)
     ));
+    // Session administration is a host operation. The two guests may only
+    // append to and read an existing session.
+    {
+        use etas_host::{
+            AuthorityContext, ContextPolicy, HostRequestId, RetentionPolicy, SessionClient,
+            SessionConfig, SessionOperation, SessionRequest, SqliteSessionClient, TraceContext,
+            TraceId,
+        };
+        let client = SqliteSessionClient::open(&db_path).unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(client.execute(SessionRequest {
+                id: HostRequestId(1),
+                operation: SessionOperation::Resolve {
+                    config: SessionConfig {
+                        id: "session-cli-sqlite-42".into(),
+                        context: ContextPolicy::All,
+                        retention: RetentionPolicy::Forever,
+                    },
+                },
+                authority: AuthorityContext::deny_all(),
+                trace: TraceContext::root(TraceId(1)),
+                budget: Default::default(),
+            }))
+            .unwrap()
+            .result
+            .unwrap();
+    }
     let session_mode = format!("sqlite:{}", path(&db_path));
 
-    let mut command = crate::legacy_cli_command();
+    let mut command = crate::source_cli_command();
     command.env("ETAS_HOST_MEMORY", "memory");
     command.env("ETAS_HOST_SESSION_ID", "session-cli-sqlite-42");
     command.env("ETAS_HOST_SESSION", &session_mode);
@@ -5189,7 +5224,7 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Error<IOError>] {
     assert!(stderr.is_empty(), "{stderr}");
     assert!(db_path.exists(), "SQLite session database was not created");
 
-    let mut command = crate::legacy_cli_command();
+    let mut command = crate::source_cli_command();
     command.env("ETAS_HOST_MEMORY", "memory");
     command.env("ETAS_HOST_SESSION_ID", "session-cli-sqlite-42");
     command.env("ETAS_HOST_SESSION", &session_mode);
@@ -5294,6 +5329,7 @@ fn run_checkpoint_records_memory_resource_versions() {
         "checkpoint-memory-version",
         r#"module tests.cli.checkpoint_memory_version;
 
+import std.memory.{MemoryRegion, Store};
 import std.runtime.{checkpoint};
 
 alias ProjectMemorySchema = MemoryRegion<{

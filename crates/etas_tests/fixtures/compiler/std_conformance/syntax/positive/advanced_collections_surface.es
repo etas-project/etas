@@ -3,6 +3,7 @@
 // polarity: positive
 // status: covered-positive
 module tests.compiler.std_conformance.syntax.advanced_collections_surface;
+import std.collections.{Deque, OrderedMap, OrderedSet, PriorityQueue, Queue, Stack};
 
 flow main(args: Array<string>) -> i32 {
     let deque = Deque::new<i32>().push_front(1).push_back(2);

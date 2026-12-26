@@ -18,8 +18,8 @@ flow cast_review(message: Message<Review>) -> Option<Message<Review>> {
     return message.cast<Review>();
 }
 
-flow attach_session(message: Message<Review>, session: SessionConfig) -> Message<Review> ![Memory::write<SessionId>] {
-    return Message::with_session(message, session);
+flow attach_session(message: Message<Review>, session: SessionConfig) -> Message<Review> ![] {
+    return message.with_session(session.id);
 }
 
 flow main(args: Array<string>) -> i32 {

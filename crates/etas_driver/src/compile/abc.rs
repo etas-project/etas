@@ -134,14 +134,28 @@ pub fn compile(
     jobs: NonZeroUsize,
     training: Training,
 ) -> Result<Compilation, Vec<Diagnostic>> {
-    options.execution_target = ExecutionTarget::Abc;
-    options.residual_target = Some(Default::default());
-    options.method_layout_format = None;
-    options.std_provider.prepare_for_abc();
+    configure_target(&mut options);
     let mut request = request;
     request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
     let loaded = load_project(&options, request)
         .map_err(|e| vec![Diagnostic::new("EABC_INPUT", e.to_string())])?;
+    compile_loaded(options, loaded, emit, jobs, training)
+}
+
+pub(super) fn configure_target(options: &mut DriverOptions) {
+    options.execution_target = ExecutionTarget::Abc;
+    options.residual_target = Some(Default::default());
+    options.method_layout_format = None;
+    options.std_provider.prepare_for_abc();
+}
+
+pub(super) fn compile_loaded(
+    options: DriverOptions,
+    loaded: crate::LoadedDriverProject,
+    emit: Emit,
+    jobs: NonZeroUsize,
+    training: Training,
+) -> Result<Compilation, Vec<Diagnostic>> {
     let target = TargetProfile::default();
     let mut cache = if matches!(training, Training::Off) {
         cache::open(&options)

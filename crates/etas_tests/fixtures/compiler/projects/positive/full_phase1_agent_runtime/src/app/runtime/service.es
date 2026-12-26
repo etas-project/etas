@@ -1,7 +1,7 @@
 module app.runtime.service;
 
 import std.io.{println};
-import std.memory.{StorageError, version};
+import std.memory.{StorageError, Store, version};
 import std.runtime.{checkpoint};
 import std.task.{run, Scheduler};
 import app.runtime.agent.{RuntimePlanner, RuntimeReviewer};

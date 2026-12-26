@@ -1,4 +1,5 @@
 module requests.api;
+import std.effects.Code;
 import std.compiler.{AgentDef, CompileError, compile};
 
 public type Node = { next: Option<Node> };

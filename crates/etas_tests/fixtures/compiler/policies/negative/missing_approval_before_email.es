@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.missing_approval_before_email;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

@@ -6,6 +6,7 @@
 // expect: sandbox argument is required and participates in Command.run<sandbox>
 module tests.compiler.std_conformance.effect.command_reject_legacy_results;
 
+import std.host.sandbox.DefaultCommandSandbox;
 import std.host.command.{Command, CommandResult, run};
 
 flow bad_string(command: Command) -> string ![Command::run<DefaultCommandSandbox>] {

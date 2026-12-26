@@ -33,6 +33,7 @@ fn assert_confidential_roundtrip(case: &str, declarations: &str, body: &str) {
         format!(
             r#"
 module tests.cli.secret_checkpoint;
+import std.security.trust.Secret;
 import std.runtime.checkpoint;
 flow consume(value: Secret<string>) -> i32 {{
     if value == Secret("{MARKER}") {{ return 42; }}
@@ -172,6 +173,7 @@ fn sealed_file_rejects_missing_keys_tampering_and_plaintext_legacy_before_resume
         format!(
             r#"
 module tests.cli.sealed_checkpoint;
+import std.security.trust.Secret;
 import std.runtime.checkpoint;
 flow main(args: Array<string>) -> i32 {{
     let value = Secret("{MARKER}");

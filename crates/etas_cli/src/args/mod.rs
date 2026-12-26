@@ -97,6 +97,9 @@ pub enum Command {
     Std(std_library::StdArgs),
     #[cfg(feature = "cli-run")]
     Run(RunArgs),
+    /// Check and run each selected @test flow in a separate scope.
+    #[cfg(feature = "cli-run")]
+    Test(run::TestArgs),
     /// Check an application and save its prepared interpreter entry.
     #[cfg(feature = "cli-run")]
     Compile(run::CompileArgs),

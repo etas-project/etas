@@ -363,6 +363,7 @@ fn segmented_text_membership_and_order_survive_real_cli_checkpoint_resume() {
         "segmented-text-membership",
         r#"
 module tests.cli.segmented_text_membership;
+import std.collections.OrderedMap;
 import std.runtime.checkpoint;
 flow main(args: Array<string>) -> i32 {
     let prefix = "中😀";

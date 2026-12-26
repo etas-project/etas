@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.approval_only_one_branch;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

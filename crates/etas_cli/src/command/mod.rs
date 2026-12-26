@@ -38,6 +38,8 @@ pub mod resume;
 pub mod run;
 #[cfg(feature = "cli-pkg")]
 pub mod std_library;
+#[cfg(feature = "cli-run")]
+mod test;
 #[cfg(feature = "cli-watch")]
 pub mod watch;
 
@@ -178,6 +180,10 @@ pub(crate) fn dispatch_with_lifecycle(
         Command::Run(command) => {
             run::run(&args.global, command, &profile, lifecycle, stdout, stderr)
         }
+        #[cfg(feature = "cli-run")]
+        Command::Test(command) => {
+            test::run(&args.global, command, &profile, lifecycle, stdout, stderr)
+        }
         #[cfg(feature = "cli-replay")]
         Command::Replay(command) => replay::run(&args.global, command, stdout, stderr),
         #[cfg(feature = "abc")]
@@ -276,6 +282,8 @@ fn command_name(command: &Command) -> &'static str {
         Command::Std(_) => "std",
         #[cfg(feature = "cli-run")]
         Command::Run(_) => "run",
+        #[cfg(feature = "cli-run")]
+        Command::Test(_) => "test",
         #[cfg(feature = "cli-run")]
         Command::Compile(_) => "compile",
         #[cfg(feature = "cli-run")]

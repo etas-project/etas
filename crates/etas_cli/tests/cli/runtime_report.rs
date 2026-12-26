@@ -105,6 +105,7 @@ fn secret_message_and_checkpoint_state_do_not_enter_cli_reports_or_replay() {
         "secret-report",
         r#"
 module tests.cli.secret_report;
+import std.security.trust.Secret;
 import std.runtime.checkpoint;
 flow consume(value: Secret<string>) -> i32 { return 0; }
 flow main(args: Array<string>) -> i32 {

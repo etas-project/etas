@@ -3,6 +3,7 @@
 // polarity: positive
 // status: covered-positive
 module tests.compiler.std_conformance.effect.prompt_trust_secret_allowed_paths;
+import std.security.trust.Secret;
 
 type Incident = { id: string, body: string };
 

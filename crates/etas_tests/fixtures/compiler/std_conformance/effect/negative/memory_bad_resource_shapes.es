@@ -6,6 +6,7 @@
 // expect: memory resource handle must be an immutable std.memory.region resource
 // expect: upsert must require Memory.read and Memory.write
 module tests.compiler.std_conformance.effect.memory_bad_resource_shapes;
+import std.memory.MemoryRegion;
 
 type PaperId = string;
 type Paper = { title: string, body: string };

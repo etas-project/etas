@@ -13,6 +13,7 @@ fn ordered_comparisons_replay_generic_metadata_factories_then_run() {
                 "src/repro/ordered.es",
                 r#"
 module repro.ordered;
+import std.collections.{OrderedMap, OrderedSet};
 public flow map<K, V>(compare: (K, K) -> i32 ![]) -> OrderedMap<K, V> {
     return OrderedMap::new<K, V>(compare);
 }

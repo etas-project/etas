@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.handler_cannot_hide_denied_write;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

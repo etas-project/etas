@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.policy_requirement_cycle;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

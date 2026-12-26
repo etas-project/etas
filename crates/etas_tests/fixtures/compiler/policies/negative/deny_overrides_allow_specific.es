@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.deny_overrides_allow_specific;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

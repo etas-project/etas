@@ -1,5 +1,6 @@
 // adjusted policy positive fixture: public etas check currently supports this effect shape
 module tests.compiler.policies.positive.approval_before_email;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

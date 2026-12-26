@@ -65,6 +65,7 @@ pub fn load_project(
 }
 
 /// Files and locked package metadata shared by entry lookup and compilation.
+#[derive(Clone)]
 pub(crate) struct DiscoveredProject {
     pub(crate) loaded: LoadedProjectInput,
     pub(crate) package: LocalSourceProject,
@@ -90,12 +91,22 @@ pub(crate) fn discover_project(
     options: &DriverOptions,
     request: &LoadProjectRequest,
 ) -> Result<DiscoveredProject, DriverError> {
+    discover_target(options, request, false)
+}
+
+pub(crate) fn discover_target(
+    options: &DriverOptions,
+    request: &LoadProjectRequest,
+    test_target: bool,
+) -> Result<DiscoveredProject, DriverError> {
     let _span = options.profile.span("driver.load_project", "driver");
     let local_project = resolve_project_inputs(options, request)?;
     let import_search_roots =
         import_search_roots(&local_project.project_root, &local_project.roots);
     let source_kind = source_kind(&local_project.roots, request.all);
-    let scope = if local_project.reflection.retain_bodies.is_empty()
+    let scope = if test_target {
+        ProjectSourceLoadScope::TestTarget
+    } else if local_project.reflection.retain_bodies.is_empty()
         && local_project.reflection.export_bodies.is_empty()
     {
         project_source_load_scope(request, &local_project.entry)

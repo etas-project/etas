@@ -1,5 +1,6 @@
 // adjusted policy positive fixture: public etas check currently supports this effect shape
 module tests.compiler.policies.positive.browser_fetch_without_cookie_read;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

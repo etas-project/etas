@@ -1447,6 +1447,7 @@ flow main() -> bool ![Error<CompileError>] {
 fn flow_compile_contracts_survive_source_package_binary_projection_and_metadata_only_replay() {
     let workspace = origin_metadata::workspace_with_source(
         r#"module library.api;
+import std.effects.Code;
 import std.compiler.{compile, CompileError, CallableDef};
 import std.io.println;
 private flow hidden(value: i32) -> i32 ![] { println("frozen request")?; return value; }
@@ -1542,6 +1543,7 @@ public flow lookup() -> i32 { return 7; }
         let mut loaded = origin_metadata::consumer(&workspace, "first");
         loaded.loaded.input.sources[0].text = format!(
             r#"module app.main;
+import std.effects.Code;
 import first.library.api.{{make, revise, choose, choose_value}};
 import std.io.println;
 spec Quiet: trace = -Console::stdout_write;
@@ -3786,6 +3788,7 @@ fn ordinary_flow_direct_actions_use_real_reports_and_reject_invalid_candidates()
     let prepared = source::prepared_with_bodies(
         r#"
 module app;
+import std.effects.Code;
 import std.compiler.{parse_body, CompileError};
 flow normalize(text: string) -> string ![] { return text; }
 flow main() -> bool ![Error<CompileError>] {
@@ -3813,6 +3816,7 @@ fn ordinary_flow_compile_publishes_without_invoking_the_candidate() {
             &format!(
                 r#"
 module app;
+import std.effects.Code;
 import std.compiler.{{compile, CompileError}};
 flow target() -> i32 ![] {{ return abort("compilation must not invoke this body"); }}
 flow main() -> bool ![Error<CompileError>] {{ let candidate = {expression}; return true; }}
@@ -3898,6 +3902,7 @@ fn a_source_compile_handler_can_resume_a_pinned_compatible_flow_revision() {
     let prepared = source::prepared_with_bodies(
         r#"
 module app;
+import std.effects.Code;
 import std.compiler.{compile, parse_body, CompileError};
 flow target(flag: bool) -> bool ![] { return flag; }
 flow main() -> bool ![Error<CompileError>] {

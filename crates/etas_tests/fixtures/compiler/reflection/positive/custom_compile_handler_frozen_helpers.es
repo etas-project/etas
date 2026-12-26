@@ -1,4 +1,5 @@
 module tests.reflection;
+import std.effects.Code;
 import std.compiler.{AgentDef, CompileError, compile};
 
 agent Leaf() -> i32 { return 7; }

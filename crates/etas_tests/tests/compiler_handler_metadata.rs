@@ -186,6 +186,7 @@ fn published_request_templates_infer_custom_handlers_without_dependency_source()
         input.sources[0].text = format!(
             r#"
 module app.main;
+import std.effects.Code;
 import std.compiler.{{CompileError, compile}};
 import requests.api.{{build, apply, wrap, shield}};
 agent Worker() -> i32 {{ return 7; }}

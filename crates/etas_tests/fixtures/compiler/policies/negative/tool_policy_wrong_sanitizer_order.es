@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.tool_policy_wrong_sanitizer_order;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

@@ -1,5 +1,5 @@
 module tests.compiler.effects.negative.command_sandbox_errors_056;
-
+import std.host.sandbox.DefaultCommandSandbox;
 import std.io.{println};
 
 flow command_sandbox_errors_lantern_jigsaw_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]

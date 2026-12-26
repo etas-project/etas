@@ -1,5 +1,6 @@
 // adjusted policy positive fixture: public etas check currently supports this effect shape
 module tests.compiler.policies.positive.payment_requires_approval_and_audit;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,

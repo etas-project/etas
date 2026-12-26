@@ -1,5 +1,5 @@
 module tests.compiler.effects.positive.command_sandbox_051;
-
+import std.host.sandbox.DefaultCommandSandbox;
 
 flow command_sandbox_atlas_atlas_entry(seed: i32) -> i32 ![Command::run<DefaultCommandSandbox>]
 {

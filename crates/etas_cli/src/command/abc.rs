@@ -33,7 +33,7 @@ pub(super) enum Request<'a> {
     Resume(&'a ResumeArgs),
 }
 
-fn settings(
+pub(super) fn settings(
     global: &GlobalOptions,
     runtime: &Runtime,
     max_tool_rounds: Option<u32>,
@@ -94,7 +94,7 @@ macro_rules! reject_interpreter_options {
     };
 }
 
-fn validate(runtime: &ExecutionArgs) -> Result<(), CliError> {
+pub(super) fn validate(runtime: &ExecutionArgs) -> Result<(), CliError> {
     if runtime.dry_run {
         return Err(interpreter_flag("dry-run"));
     }

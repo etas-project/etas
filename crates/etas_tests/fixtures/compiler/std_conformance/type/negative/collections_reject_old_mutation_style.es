@@ -6,6 +6,7 @@
 // expect: Array.pop returns (Array<T>, Option<T>), not in-place mutation
 // expect: Queue and Stack do not support positional slicing
 module tests.compiler.std_conformance.type.collections_reject_old_mutation_style;
+import std.collections.{Queue, Stack};
 
 flow bad_push_unit(xs: Array<i32>) -> unit {
     return xs.push(4);

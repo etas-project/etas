@@ -17,6 +17,7 @@ fn packaged_cli_keeps_secret_wrapper_and_effect_separate() {
         "secret-prelude",
         r#"
 module app.main;
+import std.security.trust.Secret;
 spec NoSecrets: trace = -Secret;
 flow wrap(value: i32) -> Secret<i32> ![] { return Secret(value); }
 flow identity(value: Secret<i32>) -> Secret<i32> ![] { return value; }
@@ -44,6 +45,7 @@ flow main(args: Array<string>) -> i32 ![] ~ NoSecrets {
 fn packaged_cli_broad_secret_constraint_rejects_a_real_action() {
     let source = r#"
 module app.main;
+import std.secret.{SecretError, SecretKey};
 type ApiKey;
 spec NoSecrets: trace = -Secret;
 flow protected(key: SecretKey<ApiKey>) -> unit ![Error<SecretError>] ~ NoSecrets {

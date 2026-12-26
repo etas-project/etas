@@ -1,4 +1,5 @@
 module tests.compiler.policies.negative.workspace_path_not_allowed;
+import std.memory.{MemoryRegion, Store};
 
 type Page = {
     score: i32,
