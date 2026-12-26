@@ -1,130 +1,107 @@
 # Standard Library
 
-API contracts follow the [five-layer model](01-overview.md#4-language-and-library-boundaries), not implementation status. The index links companion contracts.
+The [five layers](01-overview.md#4-language-and-library-boundaries) distinguish
+API contracts from implementation status. Read `std.fs.open(...)` as a module
+call, `Type::new()` as an associated function and `value.method()` as a method.
+Owner generics may be inferred. Opaque types require controlled construction.
+See [implicit imports](02-general-programming-constructs.md#103-import-forms)
+and [scope boundaries](#16-scope-boundaries).
 
-**API Index**
-
-Tables distinguish module flows (`std.fs.open(...)`), associated functions (`Type::new()`) and methods (`value.method()`). Owner generics may be inferred. Opaque types require controlled construction, not `type T;`.
-
-| Area | Owning Module | API Reference |
-|---|---|---|
-| Text and Unicode | `std.text`, `std.text.unicode`, `std.char`, `std.codec.text` | [Section 1](#1-strings-and-text-apis) |
-| Tasks and scheduling | `std.task`, `std.task.scheduler` | [Section 2](#2-task-and-scheduling-apis) |
-| JSON | `std.json` | [Section 3](#3-json-values) |
-| Active agents and lifecycle | `std.agent` | [Section 4.5](#45-active-agent-contracts) |
-| Model steps and native tool dispatch | `std.agent`, `std.agent.conversation`, `std.tool` | [Section 4](#4-single-step-agent-interaction) |
-| Numeric helpers | `std.math` | [Section 5](#5-numeric-helpers) |
-| Agent groups | `std.agent.group` | [Section 6](#6-round-robin-groups) |
-| Logical trace stages | `std.runtime.trace` | [Section 7](#7-virtual-trace-stages) |
-| Sanitization and release | `std.security.declassify` | [Section 8](#8-sanitization-and-declassification) |
-| Containers, equality, hashing and ordering | `std.collections` | [Section 9](#9-collections-and-key-contracts) |
-| Iteration, random access and consumers | `std.collections` | [Section 10](#10-iteration-and-effectful-consumption) |
-| Sequence algorithms | `std.collections` | [Section 11](#11-generic-sequence-algorithms) |
-| Optional values and results | `std.option`, `std.result` | [Section 12](#12-option-and-result-apis) |
-| Console I/O | `std.io` | [Console API table](03-agents-tools-prompts-memory.md#24-standard-io) |
-| Current terminal and display columns | `std.terminal`, `std.text` | [Terminal sessions](#146-current-terminal-sessions), [display width](#114-display-columns) |
-| TCP, TLS and byte streams | `std.net.tcp`, `std.tls`, `std.stream` | [Substrate API tables](06-effect-system-and-inference.md#11-minimal-standard-actions) |
-| Files, wire HTTP, codecs, secrets and browser transport | `std.fs`, `std.http.codec`, `std.codec.text`, `std.secret`, `std.crypto`, `std.browser.protocol` | [Substrate API tables](06-effect-system-and-inference.md#11-minimal-standard-actions) |
-| Prompt construction and encoding | `std.agent.prompt`, `std.agent.schema` | [Prompt values](03-agents-tools-prompts-memory.md#4-prompt-values) |
-| Session history and context publication | `std.agent.session` | [Section 15.4](#154-session-history-and-context-publication) |
-| Persistent stores | `std.memory` | [Section 15](#15-persistent-stores-and-session-publication) |
-| Concurrent combinators | `std.task` | [Full signatures and boundary cases](16-concurrency.md#3-standard-combinators) |
-| Checked code generation | `std.compiler` | [Compiler API table](18-reflection-and-checked-code-generation.md#61-standard-library-surface) |
-| Commands, PTY sessions and sandbox profiles | `std.command`, `std.host.command`, `std.host.sandbox` | [PTY APIs](#145-managed-pty-sessions), [sandboxing](06-effect-system-and-inference.md#3-command-sandboxing) |
-| Time and randomness | `std.runtime.time`, `std.random` | [Section 13](#13-time-and-randomness) |
-| Resource ownership and cleanup | `std.resource`, stream/transport/filesystem APIs | [Section 14](#14-managed-resource-lifecycles) |
-| Incremental builders | `std.text.TextBuilder`, `std.bytes.BytesBuilder` | [Section 1.13](#113-incremental-text-and-byte-builders) |
-| Bit sets and bounded deques | `std.collections` | [Section 9.9](#99-bit-sets), [section 9.10](#910-bounded-deques) |
-| Grouping, counting and Top-K | `std.collections` | [Section 11.2](#112-grouping-counting-and-selection) |
-| Effectful pull sources | `std.stream` | [Section 14.4](#144-effectful-pull-sources) |
-| Storage/query encoding | `std.memory` | [Section 15.5](#155-storage-encoding-and-query-contracts) |
-
-An index entry is not evidence of API completeness. [Section 16](#16-scope-boundaries)
-lists capabilities not implied by these APIs.
+| Modules | API contracts |
+|---|---|
+| `std.text`, `std.text.unicode`, `std.char` | [Text](#1-strings-and-text-apis), [builders](#113-incremental-text-and-byte-builders), [columns](#114-display-columns) |
+| `std.codec.text`, `std.codec.hex`, `std.codec.base64`, `std.bytes` | [Codecs](#110-character-properties-and-encoding), [bytes and byte order](#98-bytes) |
+| `std.task`, `std.task.scheduler`, `std.task.channel` | [Tasks](#2-task-and-scheduling-apis), [combinators](16-concurrency.md#3-standard-combinators), [channels](16-concurrency.md#118-scoped-message-channels) |
+| `std.json`, `std.math`, `std.option`, `std.result` | [JSON](#3-json-values), [numbers](#5-numeric-helpers), [optional values and results](#12-option-and-result-apis) |
+| `std.agent`, `std.agent.conversation`, `std.agent.provider`, `std.tool` | [Steps and tools](#4-single-step-agent-interaction), [provider data](#provider-data), [lifecycle](#45-active-agent-contracts) |
+| `std.agent.prompt`, `std.agent.schema`, `std.agent.message` | [Prompts](03-agents-tools-prompts-memory.md#4-prompt-values), [messages](03-agents-tools-prompts-memory.md#3-messages-and-conversations) |
+| `std.url`, `std.env`, `std.log`, `std.test` | [URLs](#61-urls), [environment and logging](#62-environment-and-logging), [tests](#63-tests) |
+| `std.runtime.trace`, `std.security.declassify` | [Virtual stages](#7-virtual-trace-stages), [sanitization and release](#8-sanitization-and-declassification) |
+| `std.collections` | [Containers](#9-collections-and-key-contracts), [iteration](#10-iteration-and-effectful-consumption), [algorithms](#11-generic-sequence-algorithms) |
+| `std.runtime.time`, `std.time`, `std.random` | [Clocks, dates and randomness](#13-time-and-randomness) |
+| `std.io`, `std.terminal`, `std.command` | [Console](03-agents-tools-prompts-memory.md#24-standard-io), [terminal](#146-current-terminal-sessions), [PTY](#145-managed-pty-sessions), [sandbox](06-effect-system-and-inference.md#3-command-sandboxing) |
+| `std.net.tcp`, `std.tls`, `std.http.codec`, `std.secret`, `std.crypto`, `std.browser.protocol` | [Standard actions and wire APIs](06-effect-system-and-inference.md#11-minimal-standard-actions) |
+| `std.resource`, `std.fs`, `std.stream` | [Cleanup](#14-managed-resource-lifecycles), [files](#143-filesystem-lifecycle-and-bounded-operations), [pull sources](#144-effectful-pull-sources) |
+| `std.memory`, `std.agent.session` | [Stores](#15-persistent-stores-and-session-publication), [sessions](#154-session-history-and-context-publication), [encoding](#155-storage-encoding-and-query-contracts) |
+| `std.compiler` | [Optional reflection extension](18-reflection-and-checked-code-generation.md#61-standard-library-surface) |
 
 ## 1. Strings And Text APIs
 
 ### 1.1 Modules And Value Semantics
 
-| Module | Responsibility |
-|---|---|
-| `std.text` | String queries, traversal, search, splitting, slicing, conversion, editing, and assembly |
-| `std.text.unicode` | Grapheme segmentation, normalization, and Unicode case folding |
-| `std.char` | Unicode scalar properties and scalar/integer conversion |
-| `std.codec.text` | Encoding and decoding between text and bytes |
-
-Strings are immutable UTF-8 values; char is a scalar, not a byte/grapheme. Updates preserve existing values; storage sharing is permitted, eager copying unnecessary. No new keywords, implicit mutable receivers or authority actions. Unless an error row is shown, these APIs have empty escaping rows and no external I/O; ordinary source effect inference is unchanged.
+Strings are immutable UTF-8 values and may share storage. A `char` holds one
+Unicode scalar. Section 1 uses ordinary effect inference, no new keywords,
+implicit mutation, authority actions or I/O. Omitted rows mean `![]`.
+API names belong to the indicated module.
 
 ### 1.2 Positions And Ranges
 
 | Position / Range | Contract |
 |---|---|
-| `len`, search results, `char_indices`, `grapheme_indices` | UTF-8 byte positions, including the positions paired with scalars/graphemes. |
-| `char_get`, `char_slice` / `grapheme_slice` | Scalar ordinals / grapheme ordinals, not byte offsets. |
-| Input index | `I ~ Index`; negative or unrepresentable positions are invalid. No implicit numeric conversion. |
-| `Range<I>` | Normalize `[i, j)` to `i..j` and `(i, j]` to `(i + 1)..(j + 1)` with checked arithmetic. Ordered, in-bounds empty intervals are valid. |
-| Byte slice | Both normalized endpoints must be UTF-8 scalar boundaries. Never clamp, round or reverse an invalid interval. |
-| Invalid input | Optional accessor: `None`; checked accessor: `Error<TextError>`. |
-| Source syntax | Generic `s[i]` and direct range slicing on `string` are not defined; select the coordinate-specific API. |
+| `len`, search, `char_indices`, `grapheme_indices` | UTF-8 byte offsets |
+| `char_get`, `char_slice` / `grapheme_slice` | Scalar / grapheme ordinals |
+| [Indices](02-general-programming-constructs.md#21-numeric-conversion-and-indexing) | `I ~ Index`. Reject negative or unrepresentable positions. No implicit conversion. |
+| `Range<I>` | Normalize `[i, j)` to `i..j` and `(i, j]` to `(i + 1)..(j + 1)` with checked arithmetic. Allow in-bounds empty intervals. |
+| Byte slice | Both endpoints must delimit scalars. For U+00E9 only 0 and 2 qualify. |
+| Invalid range | Never clamp, round or reverse. Optional access returns `None`, checked access raises `Error<TextError>`. |
 
-Use the existing [indexing rules](02-general-programming-constructs.md#21-numeric-conversion-and-indexing). For U+00E9, byte boundaries are 0/2, scalar interval [0, 1); byte position 1 cannot delimit a slice.
+Use explicit APIs. Strings lack direct indexing and range syntax.
 
 ### 1.3 Length And Traversal
 
-Unqualified API names belong to the table's module; grouped names share the signature.
-
 | `std.text` API | Return Type | Behavior |
 |---|---|---|
-| `len(s: string)` | `usize` | UTF-8 byte length; constant-time |
-| `char_count(s: string)` | `usize` | Number of Unicode scalars; scans the string |
-| `is_empty(s: string)` | `bool` | Whether byte length is zero; constant-time |
-| `is_ascii(s: string)` | `bool` | Whether all scalars are ASCII; true for an empty string |
+| `len(s: string)` | `usize` | Byte length in constant time |
+| `char_count(s: string)` | `usize` | Scalar count by scanning |
+| `is_empty(s: string)` | `bool` | Zero length in constant time |
+| `is_ascii(s: string)` | `bool` | All ASCII, including empty input |
 | `chars(s: string)` | `Iter<char>` | Scalars in source order |
-| `char_indices(s: string)` | `Iter<(usize, char)>` | Each scalar paired with its starting byte position |
-| `lines(s: string)` | `Iter<string>` | Lines split at LF or CRLF, without the line terminator |
+| `char_indices(s: string)` | `Iter<(usize, char)>` | Start offset and scalar |
+| `lines(s: string)` | `Iter<string>` | Split at LF or CRLF, omitting terminators |
 
-Text iterators are finite lazy std Iter values: retain source as needed, never eagerly materialize arrays or share mutable cursors. for uses the standard iteration contract, not new syntax/continuations. lines preserves internal empty lines but omits empty input/trailing terminator entries; bare CR is content. split differs below.
+Text uses ordinary finite lazy `Iter` values with independent cursors.
+`lines` preserves internal empty lines and bare CR. Empty input or a final
+terminator contributes no extra line.
 
 ### 1.4 Search And Matching
 
 | `std.text` API | Return Type | Behavior |
 |---|---|---|
-| `contains(s: string, pattern: string)` | `bool` | Whether an exact match exists |
-| `starts_with(s: string, pattern: string)` | `bool` | Exact prefix test |
-| `ends_with(s: string, pattern: string)` | `bool` | Exact suffix test |
-| `find(s: string, pattern: string)` | `Option<usize>` | Starting byte position of the first match |
-| `rfind(s: string, pattern: string)` | `Option<usize>` | Starting byte position of the last match |
-| `find_from<I ~ Index>(s: string, pattern: string, start: I)` | `Option<usize> ![Error<TextError>]` | First match at or after `start`; validates the starting byte boundary |
+| `contains(s: string, pattern: string)`, `starts_with(s: string, pattern: string)`, `ends_with(s: string, pattern: string)` | `bool` | Anywhere, prefix, suffix |
+| `find(s: string, pattern: string)`, `rfind(s: string, pattern: string)` | `Option<usize>` | First / last match start |
+| `find_from<I ~ Index>(s: string, pattern: string, start: I)` | `Option<usize> ![Error<TextError>]` | First original offset at or after the checked byte boundary |
 | `find_all(s: string, pattern: string)` | `Iter<(usize, usize)>` | Non-overlapping half-open byte intervals, in ascending order |
 | `count(s: string, pattern: string)` | `usize` | Number of matches using the `find_all` rule |
 
-Matching is exact/case-sensitive, without normalization, folding, regex or locale. find_from returns original-string offsets; valid misses return None. Empty patterns match each scalar boundary once, including 0/len: find returns 0, rfind len, find_all advances to successive boundaries (one match on empty input). Splitting/replacement use the same rule.
+Search, split and replacement match exact bytes without regex, locale,
+normalization or folding. Empty patterns match each scalar boundary once,
+including 0 and length (one match on empty input).
 
 ### 1.5 Splitting
 
 | `std.text` API | Return Type | Behavior |
 |---|---|---|
-| `split(s: string, separator: string)` | `Array<string>` | Eager exact splitting; preserves empty segments |
-| `split_iter(s: string, separator: string)` | `Iter<string>` | Lazy form of the same operation |
-| `split_once(s: string, separator: string)` | `Option<(string, string)>` | Split around the first match; excludes the separator |
-| `rsplit_once(s: string, separator: string)` | `Option<(string, string)>` | Split around the last match; excludes the separator |
-| `splitn(s: string, separator: string, n: usize)` | `Array<string>` | At most `n` segments; the last contains the unsplit remainder |
-| `split_whitespace(s: string)` | `Iter<string>` | Split at runs of Unicode White_Space; omits empty segments |
+| `split(s: string, separator: string)` | `Array<string>` | Eager split preserving empty segments |
+| `split_iter(s: string, separator: string)` | `Iter<string>` | Lazy equivalent |
+| `split_once(s: string, separator: string)`, `rsplit_once(s: string, separator: string)` | `Option<(string, string)>` | Omit first / last separator. Absent gives `None`. |
+| `splitn(s: string, separator: string, n: usize)` | `Array<string>` | At most `n` segments, last holds remainder |
+| `split_whitespace(s: string)` | `Iter<string>` | Split on Unicode White_Space runs, omitting empties |
 
-Exact split uses nonoverlapping matches and preserves all empty segments: split("", ",") = [""], split("ab", "") = ["", "a", "b", ""]. splitn with 0 returns []; with 1 returns [s]. Absent separators make once variants return None.
+Exact splits use nonoverlapping matches. `split("", ",") = [""]` and
+`split("ab", "") = ["", "a", "b", ""]`. For `splitn`, 0 gives `[]`, 1 gives `[s]`.
 
 ### 1.6 Access And Slicing
 
 | `std.text` API | Return Type | Behavior |
 |---|---|---|
-| `char_get<I ~ Index>(s: string, index: I)` | `Option<char>` | Access by scalar ordinal; invalid index returns `None` |
+| `char_get<I ~ Index>(s: string, index: I)` | `Option<char>` | Scalar at ordinal |
 | `byte_slice<I ~ Index>(s: string, range: Range<I>)` | `string ![Error<TextError>]` | Checked UTF-8 byte interval |
 | `char_slice<I ~ Index>(s: string, range: Range<I>)` | `string ![Error<TextError>]` | Checked scalar interval |
 | `get_byte_slice<I ~ Index>(s: string, range: Range<I>)` | `Option<string>` | Optional form of `byte_slice` |
 | `get_char_slice<I ~ Index>(s: string, range: Range<I>)` | `Option<string>` | Optional form of `char_slice` |
-| `is_char_boundary<I ~ Index>(s: string, index: I)` | `bool` | Whether a byte position is a scalar boundary; invalid positions return false |
+| `is_char_boundary<I ~ Index>(s: string, index: I)` | `bool` | Valid scalar boundary at byte offset |
 
-Byte boundaries include 0/len; char_count is invalid for scalar access but valid for an empty scalar slice. Optional invalid slices return None, never clamp/round/replace.
+The end position admits an empty slice but no element access.
 
 ### 1.7 Conversion, Editing, And Assembly
 
@@ -144,22 +121,29 @@ Byte boundaries include 0/len; char_count is invalid for scalar access but valid
 | `pad_start(s: string, width: usize, fill: char)`, `pad_end(s: string, width: usize, fill: char)` | `string` | Pad to a minimum scalar count; never truncate |
 | `reverse_chars(s: string)` | `string` | Reverse scalar order, not grapheme order |
 
-Empty replacement intervals insert; empty replacements delete, without mutating input. replace("ab", "", "-") = "-a-b-"; empty concat/join and zero repeat return "". Repeating empty text need not iterate n times. Case conversion may change byte/scalar counts; padding counts scalars, not graphemes/columns. reverse_chars can split combining/emoji sequences; reverse_graphemes preserves clusters.
+Empty ranges insert and empty replacements delete. `replace("ab", "", "-")`
+gives `"-a-b-"`. Empty concat/join and zero repeat yield `""`. Repeating
+empty text may skip iteration. Case conversion can change lengths.
+`reverse_chars` can split clusters.
 
 ### 1.8 Parsing And Formatting
 
-Each listed N has concrete parse_N/from_N flows (e.g. parse_i32), not generic-name syntax.
+Each N names concrete flows such as `parse_i32`.
 
 | `std.text` API Family | Return Type | Behavior |
 |---|---|---|
-| `parse_N(s: string)`, for `N = i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64` | `Result<N, TextError>` | Parse a complete locale-independent numeric string; invalid input and overflow are explicit values |
+| `parse_N(s: string)`, for `N = i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64` | `Result<N, TextError>` | Decimal, optional sign (unsigned rejects minus). Floats allow fractions and exponents. |
 | `from_N(value: N)`, for the same numeric types | `string` | Locale-independent numeric representation |
 | `parse_bool(s: string)` | `Result<bool, TextError>` | Accept exactly `"true"` or `"false"` |
 | `from_bool(value: bool)` | `string` | Produce `"true"` or `"false"` |
 | `from_char(value: char)` | `string` | String containing exactly that scalar |
 | `format(template: string, args: Array<string>)` | `Result<string, TextError>` | Positional substitution using already-rendered string arguments |
 
-Parsing consumes the entire untrimmed locale-independent string. Integers use decimal/optional sign (unsigned rejects minus); floats add fractions/exponents. Toolchain-stable rendering round-trips finite floats; no ToString spec. format supports repeatable zero-based {0} placeholders and escaped {{/}}. Invalid braces/syntax/missing indices return Err(InvalidFormat); unused args allowed. No expression evaluation, reflection, implicit callbacks or interpolation syntax.
+Parse the entire untrimmed string independent of locale. Toolchain-stable
+rendering round-trips finite floats. `format` permits repeated zero-based
+`{0}`, escaped `{{`/`}}` and unused arguments. Bad syntax or missing indices
+give `Err(InvalidFormat)`. No `ToString`, evaluation, reflection, implicit
+callbacks or interpolation syntax.
 
 ### 1.9 Unicode Operations
 
@@ -174,49 +158,54 @@ Parsing consumes the entire untrimmed locale-independent string. Integers use de
 | `is_normalized(s: string, form: Normalization)` | `bool` | Test the selected normalization form |
 | `casefold(s: string)` | `string` | Unicode default full case folding, without implicit normalization |
 
-Normalization is NFC/NFD/NFKC/NFKD. Use [UAX #29](https://www.unicode.org/reports/tr29/) extended clusters and [UAX #15](https://www.unicode.org/reports/tr15/) normalization; pin data/algorithms in release compatibility metadata, not host locale. Equality/matching remain exact UTF-8 unless explicitly normalized/folded. Transformed offsets refer to transformed text.
+Release metadata pins [UAX #29](https://www.unicode.org/reports/tr29/) clusters,
+[UAX #15](https://www.unicode.org/reports/tr15/) normalization and Unicode data.
+Equality stays byte-exact. Transformed offsets refer to transformed text.
 
 ### 1.10 Character Properties And Encoding
 
-| Module | API | Return Type / Behavior |
+| `std.char` API | Result | Pinned Unicode rule |
 |---|---|---|
-| `std.char` | `c.is_whitespace()` | `bool`; Unicode White_Space property |
-| `std.char` | `c.is_alphabetic()` | `bool`; Unicode Alphabetic property |
-| `std.char` | `c.is_alphanumeric()` | `bool`; Alphabetic or Unicode number category |
-| `std.char` | `c.is_control()` | `bool`; Unicode General_Category Cc |
-| `std.char` | `c.is_ascii_digit()` | `bool`; ASCII `0` through `9` only |
-| `std.char` | `c.to_u32()` | `u32`; scalar numeric value |
-| `std.char` | `char::from_u32(value)` | `Option<char>`; reject surrogates and values beyond U+10FFFF |
-| `std.codec.text` | `utf8_encode(s: string)` | `bytes`; UTF-8 encoding with no external action |
-| `std.codec.text` | `utf8_decode(body: bytes, malformed: MalformedInput)` | `Result<string, TextCodecError>`; explicit rejection or U+FFFD replacement for malformed input |
+| `c.is_whitespace()`, `c.is_alphabetic()` | `bool` | White_Space / Alphabetic |
+| `c.is_alphanumeric()` | `bool` | Alphabetic or Number |
+| `c.is_control()`, `c.is_ascii_digit()` | `bool` | Cc / ASCII 0–9 |
+| `c.to_u32()` | `u32` | Scalar value |
+| `char::from_u32(value: u32)` | `Option<char>` | Reject surrogates and values above U+10FFFF |
 
-Character properties share pinned Unicode data. Reuse [pure codec contracts](06-effect-system-and-inference.md#11-minimal-standard-actions), not new I/O effects; lossy decoding is explicit and can never produce invalid strings.
+[`std.codec.text`](06-effect-system-and-inference.md#11-minimal-standard-actions)
+exports `utf8_encode(s: string) -> bytes` and
+`utf8_decode(body: bytes, malformed: MalformedInput) -> Result<string, TextCodecError>`.
+Malformed input requires explicit rejection or U+FFFD replacement.
+
+`std.codec.hex` and `std.codec.base64` each expose `encode(value: bytes) -> string`,
+`decode(text: string) -> Result<bytes, DecodeError>` and a local enum
+`DecodeError { InvalidInput }`. Base64 also exposes `encode_url` and `decode_url`
+with the same signatures.
+
+| Form | Encode and accept |
+|---|---|
+| Hex | Two lowercase digits per byte. Decode either case. No prefix. |
+| Base64 | RFC 4648 standard alphabet with exact `=` padding. |
+| URL-safe Base64 | Substitute `-` and `_` for `+` and `/`. Forbid padding. |
+
+Empty input maps to empty output. Reject whitespace, wrong alphabets,
+invalid lengths or padding and nonzero unused bits. Check lengths before
+allocation. Never return partial data.
 
 ### 1.11 Errors And Performance
 
-`TextError` is an ordinary standard-library ADT exported by `std.text`:
+`std.text.TextError` is an enum with payload-free variants.
 
-```etas
-public enum TextError {
-    InvalidIndex,
-    InvalidRange,
-    NotCharBoundary,
-    ParseFailure,
-    NumericOverflow,
-    LengthOverflow,
-    InvalidFormat,
-}
-```
-
-| Condition | Outcome |
+| Failure | Variant |
 |---|---|
-| Invalid access | InvalidIndex/InvalidRange; in-bounds byte endpoints inside scalars use NotCharBoundary. |
-| Invalid numeric / format input | ParseFailure/NumericOverflow or InvalidFormat. |
-| Repeat length overflow | LengthOverflow. |
-| Failed search / optional access | `None`, not an error action. |
-| Checked access | `Error<TextError>`; postfix `?` captures it into `Result`. |
-| Parsing / formatting | Already returns `Result`; `?` does not unwrap it. |
-| Allocation / resources | Execution faults/limits, not default recoverable TextError; no length wrap/truncated success. |
+| Index / interval / endpoint inside a scalar | `InvalidIndex` / `InvalidRange` / `NotCharBoundary` |
+| Numeric syntax / overflow / format | `ParseFailure` / `NumericOverflow` / `InvalidFormat` |
+| Repeat length overflow | `LengthOverflow` |
+
+Misses and optional access failures yield `None`. Postfix `?` captures
+`Error<TextError>` into `Result`. Parsing and formatting return results
+directly. Allocation faults and resource limits retain execution semantics.
+Never wrap lengths or truncate on failure.
 
 ```etas
 let piece: Result<string, TextError> = std.text.byte_slice("Etas", [1, 3))?;
@@ -225,16 +214,11 @@ let number: Result<i32, TextError> = std.text.parse_i32("42");
 
 | Operation | Performance Contract |
 |---|---|
-| Byte length / emptiness | `O(1)`. |
-| Scalar/grapheme count or ordinal lookup | May scan input; no cached index is required. Repeated `char_get` can be quadratic. |
+| Scalar/grapheme count or ordinal lookup | May scan input. Repeated `char_get` can be quadratic. |
 | Sequential scalar traversal | Linear in input bytes. |
-| `concat`, `join` | Linear in part count plus output bytes; checked bulk assembly, not repeated prefix copying. |
-| Lazy text iterators | No complete result array; producing individual segments may allocate. |
-| Slices / trims / split segments | Sharing is permitted, not guaranteed. A small retained result may keep the source backing alive. |
-
-Incremental builders use the existing restricted `var self` rule in section
-1.13. This chapter adds no receiver-update operator, regular-expression syntax
-or general interpolation syntax.
+| `concat`, `join` | Checked assembly linear in part count plus output bytes. |
+| Lazy text iterators | May allocate per segment, never the entire result array. |
+| Slices / trims / split segments | Optional sharing may retain source storage. |
 
 ### 1.12 Example
 
@@ -262,25 +246,24 @@ flow Prefix(input: string) -> Result<string, TextError> {
 
 ### 1.13 Incremental Text And Byte Builders
 
-`std.text.TextBuilder` and `std.bytes.BytesBuilder` are opaque values, not shared buffers. Append, push and clear use `var self`: direct local `var` only, no suspension.
+`std.text.TextBuilder` and `std.bytes.BytesBuilder` are opaque values. Below,
+`B` denotes the builder and `V` its output (`string` / `bytes` respectively).
 
-| Owner / API | Result | Contract |
+| API | Result | Contract |
 |---|---|---|
-| `TextBuilder::new()` / `BytesBuilder::new()` | Respective builder `![]` | Empty value; no host action. |
-| `text_builder.append(part: string)` | `unit ![]` | Append exact UTF-8 text; no normalization or implicit formatting. |
-| `text_builder.append_char(value: char)` | `unit ![]` | Append the scalar's UTF-8 encoding. |
-| `byte_builder.append(part: bytes)` | `unit ![]` | Append exact bytes. |
-| `byte_builder.push(value: u8)` | `unit ![]` | Append one byte. |
-| Each builder's `len_bytes()`, `is_empty()` | `usize`, `bool`, both `![]` | Constant-time logical observations. |
-| Each builder's `clear()` | `unit ![]` | Clear this binding; previously copied builders/results are unchanged. |
-| `text_builder.build()` / `byte_builder.build()` | `string ![]` / `bytes ![]` | Materialize an immutable value without consuming or clearing the builder. |
+| `B::new()` | `B` | Empty |
+| `append(part: V)` | `unit` | Append unchanged, without conversion or formatting |
+| `append_char(value: char)` | `unit` | Append scalar as UTF-8 to `TextBuilder` |
+| `push(value: u8)` | `unit` | Append one byte to `BytesBuilder` |
+| `len_bytes()`, `is_empty()` | `usize`, `bool` | Constant time |
+| `clear()` | `unit` | Empty this binding |
+| `build()` | `V` | Immutable snapshot without consuming or clearing |
 
-| Builder Boundary | Rule |
-|---|---|
-| Snapshot / failure | Copying preserves a value snapshot. Updates use normal commit-on-return semantics; unwind does not expose a partial receiver update. |
-| Cost | A linear append history has total work O(part count + appended bytes), excluding final builds and retained snapshots. No repeated copying of the entire prefix. |
-| Retained versions | Chunk sharing/COW is allowed; retained snapshots account for their own storage. Repeated build may copy the full output each time. |
-| Limits | Check length arithmetic before commit; allocation faults and inherited execution-limit handling apply. No silent truncation or byte-to-text conversion. |
+Mutators use non-suspending `var self` on a direct local `var`. Check lengths
+before commit on return. Unwind exposes no partial update. Copies preserve
+snapshots, with sharing or copy-on-write allowed. A linear append history
+costs O(part count + appended bytes), excluding retained snapshot storage
+and builds, each of which may copy the full output.
 
 ```etas
 var output = std.text.TextBuilder::new();
@@ -291,21 +274,25 @@ let text = output.build();
 
 ### 1.14 Display Columns
 
-These `std.text` algorithms measure single-line plain text using section 1.9's pinned Unicode data, not ANSI/font/terminal state. All have `![]` and return Result errors, not Error actions.
+Measure single-line plain text using pinned Unicode data (§1.9), independent
+of ANSI, fonts and terminal state.
 
 | `std.text` Type | Contract |
 |---|---|
 | `ColumnWidth` / `ColumnBias` | Enums `One, Two` / `Before, After`. |
-| `WidthPolicy` | Record `{ ambiguous: ColumnWidth, emoji: ColumnWidth }`; `DefaultWidthPolicy` uses One/Two; release-pinned cluster-width rules. |
+| `WidthPolicy` | Record `{ ambiguous: ColumnWidth, emoji: ColumnWidth }` with defaults `One`, `Two` in `DefaultWidthPolicy`. |
 | `DisplayError` | Enum `ControlCharacter`, `InvalidColumns`, `InvalidTabWidth`, `LengthOverflow`. |
 
-| Full API | Result | Contract |
+Each flow has a final `policy: WidthPolicy = DefaultWidthPolicy` parameter
+and returns `Result<T, DisplayError>`.
+
+| `std.text` API | `T` | Contract |
 |---|---|---|
-| `std.text.display_width(text: string, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<usize, DisplayError>` | Whole clusters: wide Chinese characters use two columns, combining sequences retain base width, emoji sequences use policy, not component sums. |
-| `std.text.truncate_columns(text: string, max_columns: usize, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Longest complete-grapheme prefix within the column bound; no ellipsis or padding. |
-| `std.text.slice_columns(text: string, start: usize, end: usize, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Require `0 <= start <= end <= width`; retain whole clusters within [start, end), excluding partial boundary clusters; no padding. |
-| `std.text.column_to_byte(text: string, column: usize, bias: ColumnBias, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<usize, DisplayError>` | Require 0..width inclusive; Before/After chooses preceding/following cluster boundary, earliest/latest on zero-width ties. |
-| `std.text.expand_tabs(text: string, tab_width: usize, start_column: usize = 0, policy: WidthPolicy = DefaultWidthPolicy)` | `Result<string, DisplayError>` | Positive tab width; replace tabs with spaces to the next absolute tab stop, measuring other clusters with policy. |
+| `display_width(text: string)` | `usize` | Wide Chinese characters occupy two columns. Combining sequences retain base width. Emoji use policy per cluster. |
+| `truncate_columns(text: string, max_columns: usize)` | `string` | Longest fitting whole-cluster prefix without ellipsis or padding. |
+| `slice_columns(text: string, start: usize, end: usize)` | `string` | Require `start <= end <= width`. Keep whole clusters in `[start, end)` without padding. |
+| `column_to_byte(text: string, column: usize, bias: ColumnBias)` | `usize` | Require `column <= width`. Before/After selects preceding/following cluster boundary, earliest/latest on zero-width ties. |
+| `expand_tabs(text: string, tab_width: usize, start_column: usize = 0)` | `string` | Require positive width. Expand Tab with spaces to the next absolute tab stop. |
 
 Reject Cc controls and line/paragraph separators. Only `expand_tabs` accepts Tab.
 Skip normalization and check column and length arithmetic. Traversal time is
@@ -315,7 +302,9 @@ and hit-testing share one policy. Rendering may vary because
 
 ## 2. Task And Scheduling APIs
 
-Scope, cancellation and continuation rules: [Concurrency](16-concurrency.md#111-handler-based-scheduling).
+See [standard combinators](16-concurrency.md#3-standard-combinators) for
+`TaskError`, budgets, failure delivery and cancellation, and
+[scheduling](16-concurrency.md#111-handler-based-scheduling) for continuation transfer.
 
 ### 2.1 Standard Types And Actions
 
@@ -464,7 +453,9 @@ The adapter owns completion/cancellation/lost-wakeup handling; implementations s
 
 ## 3. JSON Values
 
-`std.json` defines the shared transparent recursive JSON value type and its pure codecs.
+All `std.json` APIs have `![]`. Failures are explicit `Err` values.
+
+### 3.1 Shared Values
 
 ```etas
 module std.json;
@@ -483,14 +474,76 @@ public enum JsonError {
 }
 ```
 
-Payload Array/Map refer to std containers, not JSON variants. Values are directly constructible/matchable and immutable; arrays are ordered, string-keyed objects unordered. Duplicate keys keep the last value; spelling/whitespace/duplicates are not preserved.
+Values are immutable and directly constructible and matchable. JSON preserves
+array order. Object key order is immaterial. Duplicate keys keep the last value.
 
-| API | Return Type | Contract |
+| API | Result | Contract |
 |---|---|---|
-| `std.json.parse(text: string)` | `Result<JsonValue, JsonError>` | Parse one complete JSON value, allowing surrounding JSON whitespace but no trailing non-whitespace content. Reject malformed input and numbers outside the supported finite numeric range. |
-| `std.json.stringify(value: JsonValue)` | `Result<string, JsonError>` | Encode JSON without performing I/O. Reject non-finite numeric values. Object output order is not a canonical-signing contract. |
+| `std.json.parse(text: string)` | `Result<JsonValue, JsonError>` | One complete value with optional surrounding JSON whitespace. Reject malformed input, trailing data and numbers outside finite `f64` range. Numbers may round. |
+| `std.json.stringify(value: JsonValue)` | `Result<string, JsonError>` | Reject non-finite numbers. No canonical key order or preservation of whitespace or number spelling. |
 
-Both APIs have ![] and explicit Err values, not Error actions or special ? handling. Number(f64) covers JSON's number category, not exact decimals/large integers; parsing may round and numeric spelling is lost.
+| `JsonValue` method | Result | Contract |
+|---|---|---|
+| `get(key: string)`, `get(index: usize)` | `Option<JsonValue>` | Object key or zero-based array index. Wrong kind or absence gives `None`. Null gives `Some(JsonValue::Null)`. |
+| `is_null()`, `as_bool()`, `as_number()`, `as_string()` | `bool`, `Option<bool>`, `Option<f64>`, `Option<string>` | Test null or project the matching variant without coercion. |
+| `as_array()`, `as_object()` | `Option<Array<JsonValue>>`, `Option<Map<string, JsonValue>>` | Return the matching container or `None`. |
+
+### 3.2 Bounded Parsing And Exact Integers
+
+`JsonView` is an opaque immutable slice of validated JSON. It retains number
+tokens for exact reads before any `f64` conversion. The following types
+and flows belong to `std.json`.
+
+| Type | Definition |
+|---|---|
+| `JsonLimits` | Record `{ max_bytes: usize, max_depth: usize, max_values: usize }` |
+| `JsonStep` | Enum `Field(string), Index(usize)` |
+| `JsonFailureKind` | Enum `Syntax, LimitExceeded, Missing, TypeMismatch, OutOfRange` |
+| `JsonFailure` | Record `{ kind: JsonFailureKind, path: Array<JsonStep>, offset: Option<usize> }` |
+
+Below, `R<T>` abbreviates `Result<T, JsonFailure>`.
+
+| Flow | Result | Contract |
+|---|---|---|
+| `parse_limited(text: string, limits: JsonLimits)` | `R<JsonValue>` | Same values as `parse` within limits. |
+| `view(text: string, limits: JsonLimits)` | `R<JsonView>` | Validate the entire input under the same limits. Check number syntax now and numeric range on conversion. |
+| `from_i64(value: i64)`, `from_u64(value: u64)` | `JsonView` | Emit exact decimal integers without quotes. |
+| `from_value(value: JsonValue)` | `R<JsonView>` | Use `stringify` rules. Rounded digits cannot be recovered. |
+| `array(items: Array<JsonView>)`, `object(fields: Map<string, JsonView>)` | `JsonView` | Compose fragments without numeric conversion. Escape keys as JSON strings. |
+
+Bounds are inclusive. Count all input bytes including whitespace before
+parsing. Depth counts open containers (scalar 0, empty array 1). Count
+each value including containers and overwritten fields, excluding keys.
+Check before descending or allocating the next value. Exceeding any bound
+gives `LimitExceeded`. Never return a partial result.
+
+| `JsonView` method | Result | Contract |
+|---|---|---|
+| `text()` | `string` | Complete value without surrounding whitespace. Preserve its tokens. |
+| `get(key: string)`, `get(index: usize)` | `R<JsonView>` | Last matching field or zero-based element. Absent gives `Missing`. Null is a present value. |
+| `is_null()`, `as_bool()`, `as_number()`, `as_string()` | `bool`, `R<bool>`, `R<f64>`, `R<string>` | Test null or read the corresponding scalar. |
+| `as_i64()`, `as_u64()` | `R<i64>`, `R<u64>` | Read integer tokens directly. Reject fractions and exponents as `TypeMismatch`, overflow or a minus sign on unsigned input as `OutOfRange`. |
+
+Malformed input gives `Syntax`, wrong kinds give `TypeMismatch`, and numeric
+overflow gives `OutOfRange`. Paths run from the root (`[]`) through the
+failing step, including missing keys or indices. Syntax errors use the
+deepest known path. Offsets count UTF-8 bytes from the original input
+starting at zero. Use `None` when no source position exists.
+
+### 3.3 Typed Codecs
+
+`JsonCodec<T>` is a record with pure callbacks
+`write: (T) -> R<JsonView> ![]` and `read: (JsonView) -> R<T> ![]`.
+
+| Flow | Result | Contract |
+|---|---|---|
+| `encode<T>(value: T, codec: JsonCodec<T>)` | `R<string>` | Call `write` once and return the fragment's text. |
+| `decode<T>(text: string, limits: JsonLimits, codec: JsonCodec<T>)` | `R<T>` | Call `read` once only after `view` succeeds. |
+
+Propagate failures with their paths. Codecs choose representations and
+missing or unknown field policies. Check callbacks for deterministic,
+non-suspending behavior without mutable captures or requested actions,
+even handled ones. Codecs grant no authority or trusted provenance.
 
 ## 4. Single-Step Agent Interaction
 
@@ -578,6 +631,23 @@ public type Usage = {
 | Invalid output | Stopped, without hidden repair. |
 | `StepDiagnostic` | Stable code, diagnostic message, optional schema/argument path; do not branch on messages. |
 | Usage | Unknown is not zero; preserve cost and conservatively enforce parent limits. Caller-built usage is not execution evidence. |
+
+#### Provider data
+
+`std.agent.provider` defines shared records for model adapters.
+
+| Record | Fields |
+|---|---|
+| `ProviderCall` | `id: string, name: string, args: JsonValue` |
+| `ProviderMessage` | `role: string, content: string, calls: Array<ProviderCall>, tool_call_id: Option<string>, provider_data: Map<string, JsonValue>` |
+| `ProviderTool` | `name: string, schema: JsonValue` |
+| `ProviderRequest` | `model: string, messages: Array<ProviderMessage>, tools: Array<ProviderTool>, choice: string, schema: Option<JsonValue>, max_tokens: Option<u64>` |
+| `ProviderResponse` | `text: string, value: Option<JsonValue>, calls: Array<ProviderCall>, provider_data: Map<string, JsonValue>, id: Option<string>, input_tokens: Option<u64>, output_tokens: Option<u64>, stop: string, reason: string` |
+
+Preserve integer counts exactly. Adapters own wire formats and vendor
+selection. Adding a provider requires no standard enum change. The host
+controls authorized routes, credentials and accounting. Constructing records
+cannot select a privileged route or certify a tool call.
 
 ### 4.3 Public APIs
 
@@ -776,55 +846,71 @@ convert through a different public width or read the host's ambient rounding mod
 | Scope | Big integers, decimal financial arithmetic, complex numbers and locale formatting remain separate library designs. |
 
 
-## 6. Round-Robin Groups
+## 6. Application Utilities
 
-### 6.1 Public Contract
+### 6.1 URLs
 
-`std.agent.group.round_robin` repeatedly invokes a homogeneous array of
-state-transforming callbacks in array order. The state can contain an
-application conversation or transcript. Agents with different entry signatures
-are adapted with ordinary closures to this shared state contract.
+`std.url` operates on ASCII hierarchical URIs under RFC 3986. All calls are pure
+and return `Result<T, UrlError>` for the success type shown, except `to_string`
+and `percent_encode` which return `string` directly. `Url` is a validated absolute
+value. `std.host.url.Url` re-exports the same type. `UrlError` distinguishes
+`InvalidSyntax`, `InvalidPort`, `InvalidEscape` and `InvalidUtf8`.
 
-```etas
-module std.agent.group;
-
-public enum GroupError { EmptyParticipants, }
-public enum GroupStop { PredicateSatisfied, TurnLimitReached, }
-public type RoundRobinResult<S> = {
-    public state: S,
-    public turns: usize,
-    public reason: GroupStop,
-};
-```
-
-| `std.agent.group` API | Return Type | Contract |
+| API | Success | Rule |
 |---|---|---|
-| `round_robin<S, effect E>(participants: Array<(S) -> S ![E]>, initial: S, max_turns: usize, stop_when: (S) -> bool ![])` | `RoundRobinResult<S> ![E, Error<GroupError>]` | Sequential state-transforming callbacks; reject an empty roster and preserve callback effects and inherited constraints. |
+| `parse(text: string)` | `Url` | Require a scheme. Validate authority, decimal port in 0..65535 and escapes. Reject whitespace, controls and backslashes. |
+| `url.to_string()` | `string` | Round-trip all components, including empty vs absent query and fragment. |
+| `resolve(base: Url, reference: string)` | `Url` | Resolve a URI reference per RFC 3986 §5.2, including authority replacement and literal dot-segment removal before decoding. |
+| `join(base: Url, segment: string)` | `Url` | Append one encoded UTF-8 path segment with a separating slash. Reject empty, `.` and `..`. Clear query and fragment. |
+| `url.query_pairs()` | `Array<(string, Option<string>)>` | Absent gives `[]`. An empty query gives `[("", None)]`. Otherwise split on `&` then first `=` before decoding. Keep order, duplicates and missing vs empty values. |
+| `url.with_query(pairs: Array<(string, Option<string>)>)` | `Url` | Replace query with encoded pairs in order. Omit `=` for None. An empty array removes the query. |
+| `percent_encode(text: string)`, `percent_decode(text: string)` | `string` | Encode UTF-8 bytes outside the unreserved set as uppercase `%HH`. Decode once, accepting either hex case. Require valid UTF-8. A literal `+` stays plus on decode. |
 
-| Boundary | Required Step |
-|---|---|
-| Entry | Reject an empty roster with `Error<GroupError>::raise(EmptyParticipants)`. |
-| Initial state | Set `state = initial`, `turns = 0`; test `stop_when` once. Success returns `PredicateSatisfied` with zero turns. |
-| Each allowed turn | Call index `turns % participants.len()`; after success replace state and increment turns once. |
-| After each turn | Test `stop_when`; success wins even on the final allowed turn. |
-| Exhausted turn allowance | Return state and `TurnLimitReached`. With a nonempty roster and zero allowance, return the initial state unless the initial predicate succeeded. |
-| Counting | One turn is one callback, across all participants; three participants and five turns invoke `0, 1, 2, 0, 1`. Every call starts at zero. |
+No DNS, network access or destination approval follows from construction.
+Recheck the resolved destination on each request.
 
-### 6.2 Effects, Failure And Ownership
+### 6.2 Environment And Logging
 
-Calls are sequential. The next participant observes the state returned by its
-predecessor. `E` joins callback escaping rows; requested actions and capture
-dependencies propagate separately, including Agentic actions when inference
-is reachable. `stop_when` must be deterministic, non-suspending, independent of
-mutable captures and free of requested actions; `![]` alone is insufficient.
-It is evaluated once at each specified boundary.
+Under standard handling each flow retains its requested action and exposes
+`![Error<IOError>]`. Actions take the same parameters without defaults and
+return the same types. Names, values and fields are runtime payloads.
 
-The combinator inherits handlers, policies, budgets, cancellation, trace and
-session context. `max_turns` is an algorithm bound. Inherited execution limits
-can terminate the call earlier and keep their existing failure behavior.
-Callback errors and execution faults propagate immediately. Completed external
-actions retain their effects. The combinator performs no implicit retries or
-state rollback. Its implementation is an ordinary checked Etas loop.
+| API | Result | Action |
+|---|---|---|
+| `std.env.get(name: string)` | `Option<string>` | `Env::get` |
+| `std.env.platform()` | `Platform` | `Env::platform` |
+| `std.log.emit(level: Level, message: string, fields: Map<string, string> = Map::new())` | `unit` | `Log::emit` |
+
+`std.env.Platform` has `os: string` and `arch: string` for the execution target.
+Empty names or names containing NUL or `=` raise `InvalidInput`.
+Check the host's per-name grant before lookup.
+Only an authorized missing variable gives None. Denial raises `PermissionDenied`,
+malformed text `InvalidUtf8`. Secret bindings remain accessible only via
+`std.secret`. Replay needs a protected recorded observation, never a fresh read.
+
+`std.log.Level` has `Debug`, `Info`, `Warn` and `Error` in ascending severity.
+Check sink permission before level filtering. Emit one structured record or
+succeed without delivery below the threshold. Sink failures propagate.
+Preserve trust and release restrictions. Trace metadata excludes raw payloads
+by default. Application logging cannot create, suppress or replace audit events.
+
+### 6.3 Tests
+
+`@test` marks a top-level, non-generic, zero-argument flow returning `unit`.
+Reject other placements and signatures. [Test targets](15-package-management.md#133-library-and-executable-boundaries)
+run each selected flow in a fresh structured scope with its own checked effects,
+normal authority, budgets and cleanup. Report success only after cleanup.
+An escaping failure, cancellation or exhaustion of the test's own scope
+fails the test. It may still check a child scope's delivered failure.
+
+| `std.test` API | Result | Failure condition |
+|---|---|---|
+| `assert_true(condition: bool)` | `unit ![Error<TestFailure>]` | False |
+| `assert_eq<T ~ Eq>(actual: T, expected: T)` | `unit ![Error<TestFailure>]` | Unequal by standard equality |
+| `fail(message: string)` | `never ![Error<TestFailure>]` | Always |
+
+`std.test.TestFailure` is a record with `message: string`. Evaluate each argument once.
+Report the test identity and failure site without dumping private values.
 
 ## 7. Virtual Trace Stages
 
@@ -1142,28 +1228,30 @@ storage, copying or allocation contracts for the source SDK.
 
 ### 9.8 Bytes
 
-`bytes` is the existing immutable byte-sequence type, not a new collection
-keyword. These free flows belong to `std.bytes`; existing receiver `len`,
-`get`, `at`, checked slicing and `iter` conveniences follow the same rules.
-All rows have `![]` unless a checked error is shown. Text encoding/decoding
-remains in `std.codec.text` as specified in section 1.10; byte operations do not
-silently decode text or normalize request bodies.
+`bytes` is immutable. Receiver `len`, `get`, `at`, checked slicing and `iter`
+share the following rules. Omitted rows mean `![]`. No implicit text decoding
+or normalization (see section 1.10).
 
 | `std.bytes` API | Return Type | Behavior And Cost |
 |---|---|---|
-| `empty()` | `bytes` | Empty sequence; `O(1)`. |
-| `from_array(values: Array<u8>)` | `bytes` | Preserve every byte in order; `O(n)` or backing reuse. |
-| `to_array(value: bytes)` | `Array<u8>` | Value-preserving conversion; `O(n)` or backing reuse. |
+| `empty()` | `bytes` | Empty in `O(1)`. |
+| `from_array(values: Array<u8>)`, `to_array(value: bytes)` | `bytes`, `Array<u8>` | Preserve byte order in `O(n)` or reuse backing. |
 | `len(value: bytes)`, `is_empty(value: bytes)` | `usize`, `bool` respectively | `O(1)`. |
-| `get<I ~ Index>(value: bytes, index: I)` | `Option<u8>` | `None` for an invalid index; `O(1)`. |
-| `at<I ~ Index>(value: bytes, index: I)` | `u8 ![Error<IndexError>]` | Checked access; `O(1)`. |
-| `slice<I ~ Index>(value: bytes, range: Range<I>)` | `bytes ![Error<IndexError>]` | The established checked range rules; may share immutable backing. |
-| `iter(value: bytes)` | `Iter<u8>` | Lazy byte-order snapshot with `O(1)` construction and linear traversal. |
-| `concat(parts: Array<bytes>)` | `bytes` | Ordered bulk assembly with checked total size; `O(part count + output bytes)`. |
-| `join(parts: Array<bytes>, separator: bytes)` | `bytes` | Separator between parts only; empty input is empty; the same checked bulk-assembly bound. |
-| `starts_with(value: bytes, prefix: bytes)`, `ends_with(value: bytes, suffix: bytes)` | `bool` | Exact byte comparison; empty prefix/suffix matches. |
-| `find(value: bytes, pattern: bytes)`, `rfind(value: bytes, pattern: bytes)` | `Option<usize>` | First/last starting byte offset; absent is `None`. Empty pattern matches at `0` / `len(value)` respectively. |
-| `contains(value: bytes, pattern: bytes)` | `bool` | Equivalent to `find(...).is_some()`; no text decoding. |
+| `get<I ~ Index>(value: bytes, index: I)` | `Option<u8>` | `O(1)`, invalid gives `None`. |
+| `at<I ~ Index>(value: bytes, index: I)` | `u8 ![Error<IndexError>]` | Checked in `O(1)`. |
+| `slice<I ~ Index>(value: bytes, range: Range<I>)` | `bytes ![Error<IndexError>]` | Checked range, may share backing. |
+| `iter(value: bytes)` | `Iter<u8>` | Lazy ordered snapshot, `O(1)` creation, linear traversal. |
+| `concat(parts: Array<bytes>)`, `join(parts: Array<bytes>, separator: bytes)` | `bytes` | Checked ordered assembly in `O(part count + output bytes)`. Join separates adjacent parts only. Empty input gives empty output. |
+| `starts_with(value: bytes, prefix: bytes)`, `ends_with(value: bytes, suffix: bytes)` | `bool` | Exact match including empty prefix/suffix. |
+| `find(value: bytes, pattern: bytes)`, `rfind(value: bytes, pattern: bytes)` | `Option<usize>` | First / last start, `None` on miss. Empty matches at 0 / length. |
+| `contains(value: bytes, pattern: bytes)` | `bool` | Equivalent to `find(...).is_some()`. |
+
+For each `N` in `i16, i32, i64, i128, u16, u32, u64, u128`, `std.bytes`
+exports concrete `read_N_le(value: bytes) -> Option<N>` and
+`write_N_le(value: N) -> bytes` flows such as `read_u32_le` and `write_u32_le`.
+Suffix `_le` selects little endian and `_be` counterparts select big endian.
+Use the exact type width and two's complement for signed values. Short or
+long input gives `None`. Host byte order never affects results.
 
 ### 9.9 Bit Sets
 
@@ -1436,38 +1524,42 @@ contract without pretending that it executed.
 
 ### 13.1 Time Values And Arithmetic
 
-`std.runtime.time` is the canonical module; clocks/deadlines are not calendar
-or timezone APIs. Pure conversions return Result data; observed time and waits
-use Clock actions. Existing `WallTime(Duration)` limits use the same Duration.
-
-| Public Type | Definition / Invariant |
-|---|---|
-| `Duration` | Value record `{ millis: u128 }`; nonnegative elapsed milliseconds. Zero is valid. |
-| `Time` | Value record `{ unix_millis: i128 }`; UTC milliseconds relative to the Unix epoch, including earlier dates. Not a monotonic deadline. |
-| `Instant` | Opaque monotonic sample tied to one clock domain/run. Not ordinary serializable or cross-run comparable data. |
-| `TimeError` | Enum: `Overflow`, `InvalidOrder`, `ClockMismatch`, `Unavailable`, `Host(string)`. |
+`std.runtime.time` owns `Duration { millis: u128 }` (zero allowed, also used by `WallTime`), `Time { unix_millis: i128 }` (UTC, signed from 1970-01-01T00:00:00Z), opaque `Instant` (one monotonic clock domain/run) and enum `TimeError` with `Overflow`, `InvalidOrder`, `ClockMismatch`, `Unavailable`, `Host(string)`.
 
 | `std.runtime.time` API | Result | Contract |
 |---|---|---|
-| `Duration::from_millis(value: u128)` | `Duration ![]` | Exact construction. |
-| `Duration::from_seconds(value: u128)` | `Result<Duration, TimeError> ![]` | Checked multiplication by 1000. |
+| `Duration::from_millis(value: u128)` | `Duration ![]` | Exact. |
+| `Duration::from_seconds(value: u128)` | `Result<Duration, TimeError> ![]` | Checked ×1000. |
 | `duration.as_millis()`, `as_seconds()` | `u128 ![]` | Milliseconds / whole seconds rounded down. |
-| `duration.checked_add(other: Duration)`, `checked_sub(other: Duration)`, `checked_mul(factor: u128)` | `Result<Duration, TimeError> ![]` | Overflow fails; negative subtraction is `InvalidOrder`. |
-| `time.checked_add(duration: Duration)`, `checked_sub(duration: Duration)` | `Result<Time, TimeError> ![]` | Exact timestamp arithmetic or `Overflow`. |
-| `time.since(earlier: Time)` | `Result<Duration, TimeError> ![]` | Nonnegative elapsed wall time; reversed order fails. Not suitable for timeout enforcement. |
-| `instant.since(earlier: Instant)` | `Result<Duration, TimeError> ![]` | Reject different clock domains or reversed samples. |
-| `now()` | `Time ![Error<TimeError>]` | Request/default-handle `Clock::now`; wall time may move backwards. |
-| `monotonic()` | `Instant ![Error<TimeError>]` | Request/default-handle `Clock::monotonic`; samples do not decrease within a domain. |
-| `elapsed(start: Instant)` | `Duration ![Error<TimeError>]` | Read monotonic time and validate its relation to `start`. |
-| `sleep(duration: Duration)` | `unit ![Error<TimeError>]` | Request/default-handle `Clock::sleep`; suspend the current task without blocking the scheduler. |
+| `duration.checked_add(other: Duration)`, `checked_sub(other: Duration)`, `checked_mul(factor: u128)` | `Result<Duration, TimeError> ![]` | Negative differences give InvalidOrder. Excess gives Overflow. |
+| `time.checked_add(duration: Duration)`, `checked_sub(duration: Duration)` | `Result<Time, TimeError> ![]` | Exact or Overflow. |
+| `time.since(earlier: Time)`, `instant.since(earlier: Instant)` | `Result<Duration, TimeError> ![]` | Reject reversed order (InvalidOrder). Instants also require matching clock domains (ClockMismatch). |
+| `now()` | `Time ![Error<TimeError>]` | `Clock::now` may go backwards. |
+| `monotonic()` | `Instant ![Error<TimeError>]` | `Clock::monotonic` never decreases within a domain. |
+| `elapsed(start: Instant)` | `Duration ![Error<TimeError>]` | Read monotonic time, then apply `since(start)` and raise any error. |
+| `sleep(duration: Duration)` | `unit ![Error<TimeError>]` | Zero completes locally without guaranteed yield. Otherwise `Clock::sleep` suspends only this task. |
 
-| Time Boundary | Rule |
-|---|---|
-| Sleep / deadlines | Timer uses monotonic time; wake no earlier than the requested duration unless cancelled. Actual wake may be later. Zero completes without a delay; it is not a guaranteed yield. |
-| Inheritance | Local timeouts only shorten the parent deadline. Partial progress/retry cannot reset the enclosing deadline or budget. |
-| Cancellation | Keeps structured unwind semantics; no successful timer completion is forged. Catching an incidental adapter error cannot uncancel the scope. |
-| Replay | Record clock observations and wake decisions; replay uses them, not current wall time. A saved wall timestamp cannot recreate a live Instant. |
-| Precision | Millisecond API precision does not guarantee millisecond scheduler latency. These APIs exclude calendar parsing, time zones and business-day arithmetic. |
+Replay uses recorded clock observations and wake decisions. Instants cannot be serialized or reconstructed from wall time. Deadlines use monotonic time. Waits may finish late, never early except on cancellation. Local limits only shorten parent deadlines. Progress and retries never reset budgets. Cancellation unwinds even if an adapter error is caught.
+
+#### Calendar and timestamp conversions
+
+`std.time` re-exports the four runtime types unchanged. Its conversions are pure (`![]`), independent of host clocks, locale and timezone data. Opaque `Date` uses the proleptic Gregorian calendar, years 0001–9999. `CalendarError` variants are `InvalidFormat`, `InvalidDate`, `InvalidTime`, `InvalidOffset` and `OutOfRange` (year outside this range, including after UTC conversion).
+
+| `std.time` API | Result | Contract |
+|---|---|---|
+| `Date::new(year: u16, month: u8, day: u8)` | `Result<Date, CalendarError>` | Validate month and day, including leap years. |
+| `date.year()`, `date.month()`, `date.day()` | `u16`, `u8`, `u8` | One-based fields. |
+| `parse_iso8601(text: string)`, `date_utc(time: Time)` | `Result<Date, CalendarError>` | ISO 8601 date profile `YYYY-MM-DD` or UTC date of timestamp. |
+| `format_iso8601(date: Date)`, `midnight_utc(date: Date)` | `string`, `Time` | Same date profile or start of UTC day. |
+| `from_unix_millis(ms: i128)`, `to_unix_millis(time: Time)` | `Time`, `i128` | Exact over the full timestamp range. |
+| `from_unix_seconds(s: i128)` | `Result<Time, TimeError>` | Checked ×1000, else Overflow. |
+| `to_unix_seconds(time: Time)` | `i128` | Floor, so −1 ms gives −1 s. |
+| `parse_rfc3339(text: string)` | `Result<Time, CalendarError>` | Apply explicit offset and normalize to UTC. |
+| `format_rfc3339(time: Time)` | `Result<string, CalendarError>` | UTC `YYYY-MM-DDTHH:MM:SS.sssZ`. |
+
+Both profiles consume the entire ASCII input. The RFC 3339 profile requires the date, uppercase `T`, a time from `00:00:00` through `23:59:59`, an optional fraction (dot and 1–3 digits, right-padded to milliseconds), then `Z` or a signed offset `±HH:MM` through 23:59. Malformed syntax or excess precision gives InvalidFormat. Reject invalid calendar fields (InvalidDate), invalid clock fields including leap seconds (InvalidTime), and out-of-range or unknown (`-00:00`) offsets (InvalidOffset).
+
+For example, `1970-01-01T00:59:59.999+01:00` denotes −1 Unix millisecond and formats as `1969-12-31T23:59:59.999Z`.
 
 ### 13.2 Seeded And Secure Randomness
 
@@ -1529,145 +1621,140 @@ sequence position, not a shared mutable source.
 
 ### 14.2 Stream And Transport Values
 
-| Type / Configuration | Public Contract |
+| Type | Public Contract |
 |---|---|
-| `std.stream.ByteLimit` | Record `{ bytes: usize }`; zero allowed; counts bytes, not tokens. |
-| `std.stream.Timeout` | Alias of `std.runtime.time.Duration`; `None` preserves parent deadlines. |
-| `std.net.tcp.Host` | Opaque hostname/IP. `Host::parse(text: string) -> Result<Host, NetworkError> ![]` rejects empty input, schemes, paths and embedded ports without DNS. `to_string() -> string ![]` returns canonical spelling. |
-| `std.net.tcp.Port` | Opaque port. `Port::new(value: u16) -> Result<Port, NetworkError> ![]` accepts 1..65535; `value() -> u16 ![]`. |
-| `std.tls.Host` | Re-export of `std.net.tcp.Host`, not a distinct nominal type. |
-| `std.net.tcp.NetworkError` | Record `{ code: string, message: string }`; redacted diagnostic message. Stable codes: invalid_input, resolve_failed, refused, timed_out, unavailable, host. |
-| `std.tls.TlsError` | Same record shape; codes: invalid_config, busy, certificate, hostname, protocol, timed_out, host. Never fall back to plaintext. |
-| `TcpOptions` | Record `{ timeout: Option<Timeout>, nodelay: bool }`; `DefaultTcpOptions` is `{ timeout = None, nodelay = true }`. |
-| `TlsVersion` / `TlsTrust` | Enums `V12, V13` / `Platform, Bundle(bytes)`; bundles contain public trust anchors, not secret client keys. |
-| `TlsConfig` | Record `{ timeout: Option<Timeout>, minimum: TlsVersion, trust: TlsTrust, alpn: Array<string> }`; `DefaultTlsConfig` uses None, V12, Platform and an empty ALPN list. |
-| TLS validation | Check certificate chain/server identity. Empty ALPN promises no protocol; unsupported requested negotiation raises `TlsError`. |
+| `std.stream.ByteLimit`, `Timeout` | Record `{ bytes: usize }` (zero allowed) and alias of `std.runtime.time.Duration`. None preserves parent deadlines. |
+| `std.net.tcp.Host` | Opaque hostname/IP re-exported by `std.tls`. `Host::parse(text: string) -> Result<Host, NetworkError> ![]` rejects empty input, schemes, paths and embedded ports without DNS. `to_string() -> string ![]` gives canonical spelling. |
+| `std.net.tcp.Port` | Opaque. `Port::new(value: u16) -> Result<Port, NetworkError> ![]` accepts 1..65535. `value() -> u16 ![]`. |
+| `std.net.tcp.NetworkError`, `std.tls.TlsError` | Distinct `{ code: string, message: string }` records with redacted messages. Stable TCP codes are invalid_input, resolve_failed, refused, timed_out, unavailable, host. TLS uses invalid_config, busy, certificate, hostname, protocol, timed_out, host. |
+| `TcpOptions` | `{ timeout: Option<Timeout>, nodelay: bool }`. Connect defaults to `DefaultTcpOptions` (None, true). |
+| `TlsVersion`, `TlsTrust` | Enums `V12, V13` and `Platform, Bundle(bytes)`. Bundles contain only public trust anchors. |
+| `TlsConfig` | `{ timeout: Option<Timeout>, minimum: TlsVersion, trust: TlsTrust, alpn: Array<string> }`. Handshake defaults to `DefaultTlsConfig` (None, V12, Platform, []). |
 
-Connect/handshake default to `DefaultTcpOptions`/`DefaultTlsConfig`; DNS/connect and handshake each share one whole-operation timeout within the parent deadline.
+DNS plus connect and the TLS handshake each have one timeout within the parent deadline. Verify the certificate chain and server identity. Empty ALPN promises no protocol. Unsupported requested negotiation raises `TlsError`. Never fall back to plaintext.
 
-| Additional `std.stream` API | Result | Requested Action / Contract |
+These `std.stream` flows expose `![Error<StreamError>]`.
+
+| API | Result | Action and contract |
 |---|---|---|
-| `read_exact<S ~ ByteStream>(stream: S, count: usize, timeout: Option<Timeout> = None)` | `bytes ![Error<StreamError>]` | `Stream::read<S>`; exactly count or `UnexpectedEof`, without restoring consumed bytes. Zero checks open/readable, then skips I/O. |
-| `write_all<S ~ ByteStream>(stream: S, body: bytes, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::write<S>`; whole-write deadline, no rollback on partial failure. |
-| `flush<S ~ ByteStream>(stream: S, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::flush<S>`; bounded adapter flush, not remote acknowledgment/durability. |
+| `read_exact<S ~ ByteStream>(stream: S, count: usize, timeout: Option<Timeout> = None)` | `bytes` | `Stream::read<S>` until count or UnexpectedEof. Zero checks open/readable without consuming input. |
+| `write_all<S ~ ByteStream>(stream: S, body: bytes, timeout: Option<Timeout> = None)` | `unit` | `Stream::write<S>` for the entire body. |
+| `flush<S ~ ByteStream>(stream: S, timeout: Option<Timeout> = None)` | `unit` | `Stream::flush<S>` drains adapter buffers without promising receipt or durability. |
 
-`StreamError` adds `UnexpectedEof`, `Busy`, `UnsupportedOperation` (including file-mode violations). `ByteStream` promises neither both access modes nor unchecked casts/subtyping.
+`ByteStream` grants neither access modes nor casts. Mode violations raise `StreamError::UnsupportedOperation`.
 
-| Same-Resource Operations | Required Admission Rule |
-|---|---|
-| Two reads, or two writes | Atomically reject the later overlapping call with Busy across aliases; no input splitting or write interleaving. |
-| TCP/TLS read plus write | Permit one of each; applications control protocol ordering. |
-| FileStream read plus write | Reject overlap on its shared cursor. Separate opens have separate cursors, not separate region authority/conflict checks. |
-| Compound operation | Hold the read slot throughout `read_exact`/`read_until_limit`, write slot throughout `write_all`/`flush`, including internal chunks. |
-| Close | Atomically close, wake waiters and release. Idempotent, never Busy; no fabricated successful I/O after closure. |
-| TLS upgrade | Require idle I/O; ownership/failure rules follow section 14.1. |
-| Cancellation | Unwind releases slots; local errors cannot clear enclosing cancellation. |
-| Analysis / ordering | Never auto-parallelize known conflicts; explicit overlap keeps runtime guards and trace-visible admission order. No global serialization of separate resources. |
+- Across aliases, admit one reader and one writer for TCP/TLS (caller orders protocol), one operation for a file cursor. Reject conflicts atomically with Busy. Separate opens have independent cursors under the same region checks.
+- Hold each slot and deadline across all chunks, including `read_until_limit`. Failure leaves partial progress intact. Unwind releases slots and preserves cancellation.
+- Close atomically, wake waiters and release once. Repeated close succeeds, never Busy. No late I/O success. TLS upgrade requires idle I/O and follows §14.1.
+- Never auto-parallelize known conflicts or globally serialize distinct resources. Guard explicit overlap at runtime and trace admission order.
 
 ### 14.3 Filesystem Lifecycle And Bounded Operations
 
-`std.fs` and `std.runtime.error` re-export the same nominal `std.io.IOError`, not independent same-named enums.
+`std.fs` and `std.runtime.error` re-export the same [std.io.IOError](03-agents-tools-prompts-memory.md#24-standard-io), including Busy. In these `std.fs` tables, each flow binds `R ~ Region` and **P** abbreviates `WorkspacePath<R>`. Every lookup or mutation rechecks region containment, including during traversal, symlink resolution and rename races. See [filesystem actions](06-effect-system-and-inference.md#11-minimal-standard-actions).
 
-| Supporting Type | Contract |
-|---|---|
-| `IOError` | Same [canonical enum](03-agents-tools-prompts-memory.md#24-standard-io), including Busy; no filesystem-specific redeclaration. |
-| `FileMode` | Enum: `Read`, `WriteTruncate`, `Append`, `ReadWrite`, `CreateNew`. |
-| `FileStream<R>` | Opaque region-indexed handle `~ ByteStream`; section 14.1 governs ownership/aliases. |
-| `FsStat` | Record `{ is_file: bool, is_dir: bool, len: u64 }`; resolved-target flags and byte length; directories report zero, not entry count. |
+#### Relative paths
 
-Below, `R ~ std.fs.Region`; path guards and residual `Error<IOError>` apply.
+`path<R>` uses `/` separators. Empty input, absolute paths, drive prefixes,
+backslashes, NUL and `..` components give `InvalidInput`. Collapse repeated
+separators and remove `.` components without trimming names. An empty
+component list denotes the region root. These lexical operations preserve R,
+request no actions and grant no authority.
 
-| `std.fs` API | Result | Requested Action / Contract |
+| API | Result | Contract |
 |---|---|---|
-| `open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)` | `FileStream<R> ![Error<IOError>]` | Perform one `Fs::open<R>`. Its required filesystem authority depends on the mode as specified below. |
-| `read_bytes_limited<R ~ Region>(path: WorkspacePath<R>, max_bytes: usize)` | `bytes ![Error<IOError>]` | `Fs::read<R>`; inclusive cap despite stat/read races; excess raises LimitExceeded, not truncation. |
-| `list_limited<R ~ Region>(path: WorkspacePath<R>, max_entries: usize, max_bytes: usize)` | `List<WorkspacePath<R>> ![Error<IOError>]` | `Fs::list<R>`; cap entry count and UTF-8 bytes of relative names; no successful partial listing. |
-| `create_dir<R ~ Region>(path: WorkspacePath<R>, recursive: bool = false)` | `unit ![Error<IOError>]` | `Fs::create_dir<R>`; existing directory succeeds, other targets fail; nonrecursive needs existing parents. |
-| `rename<R ~ Region>(source: WorkspacePath<R>, destination: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::rename<R>`; same region, no destination replacement/cross-device copy fallback. |
-| `remove_file<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::remove_file<R>`; unlink file/link, not its target; missing raises NotFound. |
-| `remove_dir<R ~ Region>(path: WorkspacePath<R>)` | `unit ![Error<IOError>]` | `Fs::remove_dir<R>`; empty directories only; recursive deletion needs explicit checked traversal. |
-| `sync<R ~ Region>(file: FileStream<R>)` | `unit ![Error<IOError>]` | `Fs::sync<R>`; request backend stable-storage synchronization or Unsupported, not merely flush user buffers. |
+| `join(base: P, relative: string)` | `Result<P, IOError> ![]` | Validate the suffix independently with `path<R>` before appending. Dot keeps base. |
+| `parent(path: P)` | `Option<P> ![]` | Remove the last component. Root has no parent. |
+| `file_name(path: P)` | `Option<string> ![]` | Last component or None at root. |
+| `extension(path: P)` | `Option<string> ![]` | Nonempty suffix after the final noninitial dot of the file name. None for root, `.env` or `a.`. |
+| `components(path: P)` | `Array<string> ![]` | Normalized names from root to leaf. Empty at root. |
 
-| Open / Mutation Boundary | Rule |
-|---|---|
-| Read | Existing file, read-only; no creation. |
-| WriteTruncate / Append | Create if missing; respectively truncate on open / place each accepted write at current end. Append does not imply atomic multi-write records. |
-| ReadWrite | Existing file, no truncation or creation. |
-| CreateNew | Atomically create a missing file for writing; existing target is AlreadyExists. |
-| Close / durability | Close does not fsync; atomic_replace is visibility atomicity, not crash durability. |
-| Failure | Report partial/uncertain effects; no automatic write/append/rename/delete retry. |
-| Provenance | FileStream I/O retains originating FileIO region authority, even after type erasure. |
+#### Files and directories
+
+Flows in this table expose `![Error<IOError>]`. Compositions retain the underlying requested actions and grants. Both `list` and `list_limited` return direct children ordered by ascending UTF-8 bytes of their region-relative names.
+
+| API | Result | Actions and contract |
+|---|---|---|
+| `open(path: P, mode: FileMode)` | `FileStream<R>` | One `Fs::open<R>`. Opaque `ByteStream` with §14.1 ownership and region provenance even after type erasure. |
+| `read_bytes_limited(path: P, max_bytes: usize)` | `bytes` | `Fs::read<R>` enforces an inclusive cap during I/O despite stat races. Excess raises LimitExceeded without truncation. |
+| `read_text(path: P)`, `read_text_limited(path: P, max_bytes: usize)` | `string` | Call `read_bytes` or `read_bytes_limited` before strict `std.codec.text` UTF-8 decoding. Invalid input raises `IOError::InvalidUtf8`. Preserve BOM and newlines. |
+| `write_text(path: P, text: string)` | `unit` | Call `write_bytes` after UTF-8 encoding. No added BOM or newline translation. |
+| `exists(path: P)` | `bool` | Return true if `Fs::stat<R>` succeeds. Only NotFound maps to false. Propagate denials and other failures. No reservation. |
+| `copy(source: P, destination: P, max_bytes: usize)` | `unit` | Same region. Complete `read_bytes_limited` before `atomic_replace`. Copy contents only. No write on read failure, no non-atomic fallback. |
+| `list_limited(path: P, max_entries: usize, max_bytes: usize)` | `List<P>` | `Fs::list<R>` caps count and total UTF-8 bytes of relative names inclusively. Excess raises LimitExceeded without a partial listing. |
+| `create_dir(path: P, recursive: bool = false)` | `unit` | `Fs::create_dir<R>` succeeds if the target already exists as a directory. Other existing targets fail. Nonrecursive creation requires parents. |
+| `rename(source: P, destination: P)` | `unit` | `Fs::rename<R>` stays within R without replacement or cross-device fallback. |
+| `remove_file(path: P)` | `unit` | `Fs::remove_file<R>` unlinks the file or link itself. Missing raises NotFound. |
+| `remove_dir(path: P)` | `unit` | `Fs::remove_dir<R>` accepts empty directories only. Recursive deletion requires explicit checked traversal. |
+| `sync(file: FileStream<R>)` | `unit` | `Fs::sync<R>` requests stable storage or raises Unsupported. Close does not sync. Atomic replacement guarantees visibility only. |
+
+`FsStat { is_file: bool, is_dir: bool, len: u64 }` describes the resolved target. Length counts bytes, zero for directories. Report partial or uncertain mutations without automatic retries.
+
+#### Bounded traversal
+
+`walk<R ~ Region>(path: WorkspacePath<R>, max_depth: usize, max_entries: usize, max_bytes: usize) -> std.stream.Source<WorkspacePath<R>, E> ![]` follows [§14.4](#144-effectful-pull-sources). Construction does no I/O. Pulls retain `Fs::list<R>` and `Fs::stat<R>` with residual `E` of `Error<IOError>`.
+
+- Yield descendants in depth-first preorder using listing order. Direct children have depth one. Depth zero yields nothing without lookup. Otherwise start by listing the supplied directory. Never descend beyond the bound.
+- Use `list_limited` with remaining totals, charging each listed path once, including buffered siblings. An overrun fails the pull with LimitExceeded even after earlier yields. Closing discards pending work.
+- Before descending into a child, use `stat` to check for a directory. In-region links follow target semantics. Distinct paths to the same target count separately, including cycles up to the depth and aggregate limits. Propagate lookup errors. Traversal gives no snapshot guarantee.
 
 #### File open action, handler matching and admission
 
-The action belongs to `std.effects.Fs`. The public flow in `std.fs` performs it directly.
+`std.fs.open` directly performs this `std.effects.Fs` action.
 
 ```etas
 @default_handler
 action open<R ~ std.fs.Region>(path: std.fs.WorkspacePath<R>, mode: std.fs.FileMode)
     -> std.fs.FileStream<R> ![Error<std.io.IOError>];
-
-// In module std.fs
-public flow open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)
-    -> FileStream<R> ![Error<IOError>] {
-    return perform std.effects.Fs::open<R>(path, mode);
-}
 ```
 
-`R` selects a static region; `mode` is payload. The nearest matching `Fs::open<R>` arm handles all its modes, may branch on mode, resume an exact-mode handle, finish or fail. Other actions/regions do not intercept it. Only unmatched requests automatically use the default; forwarding retains admission checks.
+R selects the static region. The nearest matching `Fs::open<R>` arm handles all `FileMode` payloads and may branch, resume an exact-mode handle, finish or fail. Only unmatched requests default automatically. Forwarding preserves checks.
 
-| Actual mode | Authority required for this region |
-|---|---|
-| `Read` | `Fs::read<R>` |
-| `WriteTruncate`, `Append`, `CreateNew` | `Fs::write<R>` |
-| `ReadWrite` | Both `Fs::read<R>` and `Fs::write<R>` |
+| `FileMode` variant | Required grant in R | Admission |
+|---|---|---|
+| `Read` | `Fs::read<R>` | Existing file, read-only. |
+| `WriteTruncate` | `Fs::write<R>` | Create or truncate. |
+| `Append` | `Fs::write<R>` | Create if missing. Each write goes to current end. Multiple writes need not be atomic together. |
+| `CreateNew` | `Fs::write<R>` | Atomically create for writing or raise AlreadyExists. |
+| `ReadWrite` | Both | Existing file without truncation. Failed admission leaves it untouched. |
 
-| Open Boundary | Rule |
-|---|---|
-| Grants | The mode table supplies positive grants; `Fs::open<R>` alone grants neither right. Denial of open/any required right overrides broader grants. Check the same region, target and active policy before any open/create/truncate or publication; failed ReadWrite admission leaves the file untouched, with no partial/downgraded handle. |
-| Summaries / trace | One requested open plus required authority. Unknown modes conservatively need both rights statically; runtime uses actual mode, including direct perform. Record region/mode/rights/outcome; rights are admission facts, not byte-transfer events or evidence of transfers. |
-| Handles / failures | Check containment and section 14.1 registration before exposure. Handler results retain identity, region, owner and exactly the requested mode (Read cannot resume ReadWrite); later I/O rechecks mode/provenance/current boundary. Interpretation grants no authority. Denials retain existing diagnostics; host failures raise `Error<IOError>`. |
+- Open alone grants neither right. Denial of open or any required grant overrides broader grants. Check region, target and active policy before opening, changing a file or publishing a handle.
+- Summaries require both grants for unknown modes. Runtime checks the actual mode even on direct perform. Trace one open with region, mode, grants and outcome. Grants imply no byte transfer.
+- Enforce containment and §14.1 registration before exposure. Handler results preserve identity, region, owner and exact mode. Later I/O rechecks mode, provenance and policy. Handling grants no authority. Preserve denial diagnostics and raise `Error<IOError>` on host failures.
 
 ### 14.4 Effectful Pull Sources
 
-`Source<T, E>` is a managed cursor, not repeatable `Iter<T>`. E includes release work; G below denotes the inferred union of E and callback row F, not source syntax.
+`std.stream.Source<T, effect E>` owns an opaque cursor under §14.1. Copies share progress. Serialization and cursor cloning are forbidden. E covers pulling and releasing. G in the table denotes the inferred union of E and callback row F. Consumers drive I/O explicitly, without implicit `Iterable`, `for` or `Iter` conversion.
 
-| Public Type | Definition / Contract |
-|---|---|
-| `Source<T, effect E>` | Opaque owner/state/pull/release resource with latent action/effect/capture summaries; no serialization or cursor cloning. |
-| `SourceError` | Enum: `Busy`, `Closed`, `InvalidChunkSize(usize)`, `InvalidLineLimit(usize)`, `LineTooLong`, `InvalidUtf8`. |
-| Source aliases | Share cursor advancement; overlapping next fails Busy. |
+`SourceError` has variants `Busy`, `Closed`, `InvalidChunkSize(usize)`, `InvalidLineLimit(usize)`, `LineTooLong` and `InvalidUtf8`.
 
 | `std.stream` API / Method | Result Scheme | Contract |
 |---|---|---|
-| `unfold<S, T, effect E>(state: S, step: S -> (S, Option<T>) ![E], release: S -> unit ![E])` | `Source<T, E> ![]` | Register with active owner; E covers both callbacks, neither runs at construction. |
-| `from_iter<T>(items: Iter<T>)` | `Source<T, E> ![]`, E empty | Adapt lazily to one managed cursor; original iterator stays pure. |
-| `chunks<S ~ ByteStream>(stream: S, size: usize, timeout: Option<Timeout> = None)` | `Source<bytes, E> ![Error<SourceError>, Error<StreamError>]` | E is residual read/close `Error<StreamError>`; positive size, items of 1..size bytes, end at EOF. |
-| `lines<S ~ ByteStream>(stream: S, max_line_bytes: usize, timeout: Option<Timeout> = None)` | `Source<string, E> ![Error<SourceError>, Error<StreamError>]` | Same E; positive bound, strict UTF-8. Strip LF/CRLF; permit empty lines and one final nonempty unterminated line. |
-| `source.next()` | `Option<T> ![E, Error<SourceError>]` | None means exhausted, not transport failure. Commit successor state before delivering an item. |
-| `source.close()` | `unit ![E, Error<SourceError>]` | Idempotent disposal; release at most once, without draining. |
-| `map<U, effect F>(f: T -> U ![F])` | `Source<U, G> ![Error<SourceError>]` | Transfer idle open input; one callback per pulled item. |
-| `filter<effect F>(predicate: T -> bool ![F])` | `Source<T, G> ![Error<SourceError>]` | Same transfer; pull until a match/EOF, no unbounded prefetch. |
-| `take(count: usize)` | `Source<T, E> ![Error<SourceError>]` | Same transfer; close at bound. Zero skips pulls but still disposes when consumed/closed. |
-| `collect(max_items: usize)` | `Array<T> ![E, Error<SourceError>]` | Return at most max_items, then close; no EOF proof. Zero closes without pulling. |
-| `for_each<effect F>(f: T -> unit ![F], max_items: usize)` | `unit ![E, F, Error<SourceError>]` | Sequential callbacks; same prefix bound/cleanup. |
-| `fold<A, effect F>(initial: A, f: (A, T) -> A ![F], max_items: usize)` | `A ![E, F, Error<SourceError>]` | Accumulate in input order, then close; no rollback of external effects. |
+| `unfold<S, T, effect E>(state: S, step: S -> (S, Option<T>) ![E], release: S -> unit ![E])` | `Source<T, E> ![]` | Register both callbacks with the active owner. |
+| `from_iter<T>(items: Iter<T>)` | `Source<T, E> ![]`, E empty | Adapt lazily. The original iterator stays pure. |
+| `chunks<S ~ ByteStream>(stream: S, size: usize, timeout: Option<Timeout> = None)` | `Source<bytes, E> ![Error<SourceError>, Error<StreamError>]` | E contains read/close `Error<StreamError>`. Reject zero size. Yield 1..size bytes until EOF. |
+| `lines<S ~ ByteStream>(stream: S, max_line_bytes: usize, timeout: Option<Timeout> = None)` | `Source<string, E> ![Error<SourceError>, Error<StreamError>]` | Same E. Require a positive cap. Decode strict UTF-8. Strip LF/CRLF. Keep empty lines and one final nonempty unterminated line. |
+| `source.next()` | `Option<T> ![E, Error<SourceError>]` | Commit successor state before delivery. None means exhaustion. |
+| `source.close()` | `unit ![E, Error<SourceError>]` | Dispose once without draining. Repeated close succeeds. |
+| `map<U, effect F>(f: T -> U ![F])` | `Source<U, G> ![Error<SourceError>]` | One call per pulled item. |
+| `filter<effect F>(predicate: T -> bool ![F])` | `Source<T, G> ![Error<SourceError>]` | Pull until match or EOF under inherited budgets. |
+| `take(count: usize)` | `Source<T, E> ![Error<SourceError>]` | Close at bound. Zero disposes without pulling when consumed or closed. |
+| `collect(max_items: usize)` | `Array<T> ![E, Error<SourceError>]` | Collect a prefix without probing past the bound. |
+| `for_each<effect F>(f: T -> unit ![F], max_items: usize)` | `unit ![E, F, Error<SourceError>]` | Sequential callbacks in input order. |
+| `fold<A, effect F>(initial: A, f: (A, T) -> A ![F], max_items: usize)` | `A ![E, F, Error<SourceError>]` | Accumulate in order. External effects persist on failure. |
 
-| Source Boundary | Required Rule |
-|---|---|
-| Summaries / optimization | Preserve owner/E/requested/default/callback facts through imports, containers and adapters. Construction invokes no callbacks/I/O; consumption/close exposes them. Cursor allocation/transfers retain dependencies: empty rows permit no pure duplication, memoization or reordering. |
-| Transfer | chunks/lines require idle open streams and take operational ownership, including close; raw aliases cannot bypass buffering. map/filter/take similarly transfer cursors; prior views fail Closed. |
-| EOF / close | EOF releases once and future next returns None; explicit close makes next fail Closed. Admission Busy/Closed neither advances nor disposes other active work. |
-| Step failure | Preserve typed failure, dispose, attach cleanup diagnostics; no retry of partial reads/callbacks. Later next fails Closed. |
-| Exit / cancellation | Terminal consumers dispose on success/error/bound/unwind; otherwise owner cleanup applies. Collectors cannot outlive their scope. |
-| Backpressure / timeout | next performs only work needed for an item, with no detached producer. filter retains budgets. Timeout covers a whole logical pull/line, not each chunk; parent deadlines never reset. |
-| Line framing | max_line_bytes excludes LF/CRLF; excess raises LineTooLong. Buffer only that cap plus bounded transport lookahead. |
-| Concurrent close | Mark disposed, cancel/wake pull, release its final state once. Late completion cannot publish/resurrect. |
-| Async / iteration | Pull/release may suspend without holding caller var-self access. Source is not pure Iterable: explicit consumers only, no implicit for/Iter conversion hiding I/O. |
+- Preserve owner, captures, effects, requested actions, defaults and callback facts through imports, containers and adapters. Construction performs no I/O or callbacks. Pull and close expose latent work. Even empty rows forbid duplicating, memoizing or reordering cursor allocation and transfer.
+- `chunks` and `lines` take over idle open streams, including close. Raw aliases cannot bypass buffering. `map`, `filter` and `take` likewise transfer cursors. Old views fail Closed. Overlapping pulls fail Busy. Neither admission failure advances or disposes active work.
+- Pull only on demand, without detached producers. A timeout covers a whole pull or line within parent deadlines. Count line bytes excluding LF/CRLF. Excess raises LineTooLong. Buffer at most the cap plus bounded lookahead.
+- EOF releases once and subsequent pulls return None. Explicit close or step failure leaves Closed. Preserve typed failures, attach cleanup diagnostics and never retry partial reads or callbacks.
+- `collect`, `for_each` and `fold` consume at most max_items, then close, including on failure or unwind. Zero closes without pulling. Unconsumed cursors follow owner cleanup. Consumers cannot outlive their scope.
+- Concurrent close marks disposal, cancels or wakes a pull and releases its final state once. Late completion cannot deliver data or reopen the cursor. Pull and release may suspend without holding caller `var self` access.
 
 ### 14.5 Managed PTY Sessions
 
-`std.host.command` owns these APIs, re-exported by `std.command`. PTY is a managed terminal resource, not a keyword or pipe-mode flag. Applications handle keyboard encoding/window events/rendering; Etas handles I/O, sandboxing and lifecycle. Unsupported backends cannot substitute pipes.
+Use `std.command` for foreground commands, processes, PTYs and sandbox profiles.
+The module re-exports existing host definitions with unchanged identities.
+Applications handle keyboard encoding, window events and rendering.
+Etas manages I/O, sandboxing and cleanup. Unsupported PTYs cannot fall back to pipes.
 
 | Public Type | Definition / Contract |
 |---|---|
@@ -1860,7 +1947,7 @@ silently converted into missing data.
 
 | Convenience Mutation On `Store<K, V>` | Condition / Outcome |
 |---|---|
-| `put(key: K, value: V)`, `upsert(key: K, value: V)` | Any; create or replace. Upsert is an alias, not a read/modify/write callback. |
+| `put(key: K, value: V)` | Any. Create or replace. |
 | `insert(key: K, value: V)` | Missing; existing key is a condition conflict. |
 | `update(key: K, value: V)` | Exists; absent key is a condition conflict. |
 | `put_versioned(key: K, value: V, version: MemoryVersion)` | Match the exact version. |
@@ -1901,8 +1988,7 @@ requested/error summaries through captures, imports and prompt encoding.
 | API | Result | Contract |
 |---|---|---|
 | `store.scan()` | `MemorySelection<V> ![]` | Describe a full scan without reading it yet. |
-| `select(query: MemoryQuery<V>)`, `query(query: MemoryQuery<V>)` | `MemorySelection<V> ![Error<StorageError>]` | Validate the explicit query language/version against the bound store; query is an alias. Arbitrary Q is not accepted without query encoding. |
-| `related_to(query: MemoryQuery<V>)` | `MemorySelection<V> ![Error<StorageError>]` | Same explicit encoding contract for a registered similarity query/index. Missing support is unsupported, not an implicit model/embedding call. |
+| `select(query: MemoryQuery<V>)` | `MemorySelection<V> ![Error<StorageError>]` | Validate an encoded query against the registered store language/version. Similarity queries require a matching adapter and index. Missing support yields `unsupported` without model calls. |
 | `selection.take(count: usize)` | `MemorySelection<V> ![]` | At most count entries; zero selects none. Multiple entry bounds use the minimum. |
 | `limit(bound: Limit)` | `MemorySelection<V> ![Error<StorageError>]` | Accept Tokens/ContextTokens as content budgets, not row counts. Other dimensions are invalid here; ordinary enclosing limits still apply. |
 | `collect()` | `Array<V> ![Error<StorageError>]` | Execute bounded retrieval, recording `Memory::read<R>`. Each call is a new observation unless explicitly replayed; no hidden cross-call cache. |
@@ -1910,7 +1996,8 @@ requested/error summaries through captures, imports and prompt encoding.
 
 ### 15.4 Session History And Context Publication
 
-`std.agent.session` reuses the storage outcome/error types above.
+`std.agent.session` uses the storage outcomes above. [Message association](03-agents-tools-prompts-memory.md#31-message-as-the-agent-communication-value)
+changes a value locally. Only explicit append requests a history write.
 
 | Public Type | Shape / Contract |
 |---|---|
@@ -1928,6 +2015,8 @@ requested/error summaries through captures, imports and prompt encoding.
 |---|---|---|
 | `with_lease<R, effect E>(config: SessionConfig, body: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session::acquire`, `Session::release`; acquire one exclusive routing lease, run body, release on completion/unwind. Lease cannot escape; existing grants still required. |
 | `handoff<R, effect E>(lease: SessionLease, next: SessionLease -> R ![E])` | `R ![E, Error<StorageError>]` | `Session::handoff`; consume the old generation, invoke next with its sole successor. May route that successor to an agent; no old-owner reuse. |
+| `append(config: SessionConfig, message: Message<JsonValue>)` | `Message<JsonValue> ![Error<StorageError>]` | `Session::append(config, message)`. Append to an existing session and return the confirmed, bound message. |
+| `config.reconcile_append(operation: StorageOperationRef)` | `ReconcileResult<Message<JsonValue>, StorageError> ![Error<StorageError>]` | `Session::reconcile_append(config, operation)`. Check the original session generation and operation without appending. |
 | `history_page(config: SessionConfig, cursor: Option<SessionCursor>, page_size: u32)` | `SessionHistoryPage ![Error<StorageError>]` | `Session::read`; positive bounded page, no implicit session creation or model call. |
 | `Conversation::load(config: SessionConfig)` | `Conversation ![Error<StorageError>]` | Load selected history/published context; preserve fence and cursor. Do not catch storage failure and silently abort or create an empty conversation. |
 | `config.prepare_context(fence: SessionHistoryFence, content: SessionContextContent)` | `StorageOperationRef ![Error<StorageError>]` | Bind exact config/fence/content to an operation; no publication or generated summary. |
@@ -1939,7 +2028,9 @@ requested/error summaries through captures, imports and prompt encoding.
 | Lease failure | Confirmed transfer precedes successor invocation. Unwind releases or revokes the lease; uncertain backend outcomes fence use until reconciled or safely expired. Never assume release succeeded or repeat a handoff blindly. Failed transfer raises a non-resumable storage error. |
 | Lease cleanup | On scope exit, including unwinding, a confirmed current generation is released through `Session::release(lease)`. The nearest matching explicit Handler takes precedence over the runtime default. If the last transfer has an uncertain outcome, the host revokes the chain using its scope credential and records the outcome. |
 | Lease scope | Standard move/escape checking follows lease values through methods and containers. Ordinary session/message arguments remain copyable; passing them alone is not exclusive handoff. Lease ownership does not alter agent-instance ownership or authorize session reads/writes. |
-| Effect coverage | `Session extends Memory`; read/reconcile require history-read authority, publication requires context-write authority. Concrete session ids are runtime payloads, not arbitrary static type selectors. |
+| Effect coverage | `Session extends Memory`. Reads and both reconciliation operations require history-read authority. Append requires history-write and publication requires context-write. Session IDs are runtime payloads. |
+| Append | Accept an unbound message or the same session ID. Reject other bindings before writing. Deduplicate atomically by session generation and message ID. The same bound message returns the stored result. Changed content or metadata raises `condition_conflict`. A new append advances the history fence. |
+| Append uncertainty | Lost confirmation raises `outcome_unknown` with an operation reference bound to the generation, message ID and exact request. Call `reconcile_append`. A committed result returns the stored message. Only confirmed non-commit permits resubmission. Neither `Unresolved` nor `Expired` permits automatic retry. |
 | Cursor / fence | A changed generation or incompatible history invalidates it; stale publication never overwrites newer context. |
 | Retry | Reuse the exact operation and request. Changed content/fence requires a new prepared operation; unresolved/expired evidence is not a reason to blindly resend. |
 | Retention | Publication does not delete history; retention/deletion remains separate. SummaryPlusRecent only selects existing published content. |
@@ -1983,17 +2074,19 @@ protected values. A store view keeps its original resource identity.
 
 ## 16. Scope Boundaries
 
-Only the API contracts specified here are standard. A module name does not
-implicitly include further operations.
+Only the listed contracts are standard. Specialized libraries and policies
+use public APIs under the same checks as application code.
 
-| Area | Not Specified By This Chapter |
+| Area | Outside this contract |
 |---|---|
-| Specialized data | Graphs, tensors, caches, big integers, decimals and complex numbers. |
-| Text and encoding | Additional charsets, hex/base64, endian codecs, JSON schema conversion/exact numbers and JSON size/depth controls. |
-| I/O | Bounded line-console input/console flushing outside terminal sessions, server sockets, stream seek/shared duplex adapters, file watching/link metadata, and complete HTTP upgrade/framing-state APIs. |
-| External lifecycle | Pipe-process APIs beyond PTY, reconnect/detach, secret rotation and complete browser event deadlines/cancellation. |
+| Data | Graphs, tensors, caches, big integers, decimals, complex numbers, arbitrary-precision JSON and JSON Schema derivation. |
+| Text and time | Other charsets, locale data, timezone databases and business calendars. |
+| I/O | Server sockets, stream seek/shared duplex adapters, file watching/link metadata, complete HTTP upgrade/framing state, pipe APIs beyond the stated command contracts, reconnect/detach. |
+| Lifecycle | Secret rotation, complete browser event deadlines, general transaction callbacks, session creation/retention administration and public checkpoint/query/export durability APIs. |
 | Synchronization | Locks, semaphores and atomics. |
-| Persistence | General transaction callbacks, session creation/append/retention administration, and public checkpoint/query/export durability APIs. |
-| Domain libraries | HTTP clients, database clients, vector search, email and browser automation. |
+| Applications | Agent orchestration strategies, vendor codecs, HTTP and database clients, vector search, email and browser automation. |
 
-These boundaries do not authorize private host shortcuts or implicit authority.
+For migration, use `Store.put` for unconditional writes and `Store.select` for
+encoded queries. Legacy `upsert` and `query` may remain deprecated aliases with
+the same action and error contracts. Move `related_to` to a retrieval package
+and round-robin scheduling of agents to an orchestration package.

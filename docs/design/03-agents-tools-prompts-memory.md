@@ -44,16 +44,13 @@ impl Coder {
 }
 ```
 
-Within an agent method, `std.agent.try_infer(() => perform infer<string>(prompt))` returns `Result<string, std.agent.ModelFailure>` in the inference task. A one-attempt handler can read `model_failure` on the `BudgetExceeded` value.
-
-The failure's `category` is one of `http`, `unavailable`, `timeout`,
-`invalid_response`, `truncated`, `refused`, `invalid_output`, and
-`invalid_tool_call`. The optional `http_status` carries the observed status
-when available, including 200 for a malformed response delivered over HTTP.
-`summary` is a display-safe SDK message. For example, HTTP 402 yields category
-`http` and “The model provider requires payment.” The application can show or
-persist these fields and accept the next request. Completed tools are never
-replayed by the one-attempt scope.
+In an agent method, `std.agent.try_infer(() => perform infer<string>(prompt))`
+returns `Result<string, std.agent.ModelFailure>` for one attempt. It reads
+`BudgetExceeded.model_failure`, propagates unrelated exhaustion and never
+replays completed tools. Failure categories are `http`, `unavailable`, `timeout`,
+`invalid_response`, `truncated`, `refused`, `invalid_output` and `invalid_tool_call`.
+`http_status` preserves any observed status, even on malformed success responses.
+`summary` is display-safe. Use `category` for programmatic decisions.
 
 Type parameters and spec bounds use the ordinary type/impl mechanisms. Model,
 tool and resource configuration stays in annotations, not state-field keywords.
@@ -96,22 +93,17 @@ let answer = handle { writer.ask(prompt) } with {
 };
 ```
 
-The default model backend can perform `ModelText::delta(request_id: u64, text: string) -> unit`
-zero or more times during a text generation. Each delta is a new action with a
-single-shot continuation. Chunks retain their order within one Host request.
-Concurrent requests and later tool rounds have their own request IDs. The
-final inference result contains the complete answer, including text previously
-delivered to the Handler. A failed or cancelled generation can already have
-delivered partial text. Typed output, tool arguments and provider reasoning
-are decoded privately. A provider that returns a complete response may emit
-zero deltas. The default for an unhandled delta returns unit.
+During text generation the default handler may issue zero or more
+`ModelText::delta(request_id: u64, text: string) -> unit` actions in the
+requesting task's dynamic scope. Each has a fresh single-shot continuation
+and defaults to returning unit. Preserve order per request and give concurrent
+requests and later tool rounds distinct IDs. The final result includes all
+delivered text. Failure or cancellation can follow partial output. Typed
+output, tool arguments and private reasoning stay off this channel.
 
-Explicit `Agentic::infer` and `Agentic::step` handlers retain precedence over
-their defaults. Model dispatch, authorization, budgets and final accounting
-apply to the generation as a whole. The Host reads the transport and the
-interpreter dispatches each action in the issuing task's dynamic scope.
-Checkpointing inside the Handler is subject to the runtime's existing
-restriction on capturing active Agent references.
+Explicit `Agentic::infer` and `Agentic::step` handlers take precedence.
+Authorization, budgets and accounting cover the whole generation.
+Checkpointing retains the restrictions on capturing active agents.
 
 ### 1.3 Operational Intuition
 
@@ -256,18 +248,37 @@ not the tool wrapper. Substrate and sandbox contracts are centralized in
 
 ### 2.4 Standard IO
 
-Console APIs are std flows over Console actions. Default handling retains `Error<IOError>` and requested/default metadata, not additional source clauses or authority grants.
+Each `std.io` flow below requests one `Console` action. Default handling
+preserves the request and leaves `![Error<IOError>]` on every signature.
 
-| API | Return Type | Requested / Default Action | Behavior |
-|---|---|---|---|
-| `std.io.print(text: string)` | `unit ![Error<IOError>]` | `Console::stdout_write` | Exact stdout text. |
-| `std.io.println(text: string)` | `unit ![Error<IOError>]` | `Console::stdout_write` | Text plus LF; concurrent calls are not atomic. |
-| `std.io.eprint(text: string)` | `unit ![Error<IOError>]` | `Console::stderr_write` | Exact stderr text. |
-| `std.io.eprintln(text: string)` | `unit ![Error<IOError>]` | `Console::stderr_write` | Text plus LF to stderr. |
-| `std.io.read_line()` | `string ![Error<IOError>]` | `Console::stdin_read_line` | Through LF/EOF, strip LF/preceding CR. Empty line returns ""; immediate EOF raises Eof; return final unterminated text once. |
-| `std.io.read_all()` | `string ![Error<IOError>]` | `Console::stdin_read_all` | Through EOF preserving endings; immediate EOF returns "". Inherited limits apply. |
+| `std.io` flow | Result | Requested action |
+|---|---|---|
+| `print(text: string)`, `println(text: string)` | `unit` | `Console::stdout_write` |
+| `eprint(text: string)`, `eprintln(text: string)` | `unit` | `Console::stderr_write` |
+| `flush_stdout()`, `flush_stderr()` | `unit` | `Console::stdout_flush`, `Console::stderr_flush` respectively |
+| `read_line()` | `string` | `Console::stdin_read_line` |
+| `read_line_limited(max_bytes: usize)` | `string` | `Console::stdin_read_line_limited` |
+| `read_all()` | `string` | `Console::stdin_read_all` |
+| `read_all_limited(max_bytes: usize)` | `string` | `Console::stdin_read_all_limited` |
 
-Strict UTF-8 input raises InvalidUtf8 on malformed data. Failure/cancellation may follow partial I/O, without rollback or implicit error capture. An active terminal session excludes competing input; std.io reports Busy. Output to the same terminal follows session ordering or fails Busy.
+Line reads strip LF or CRLF, preserve a lone CR and return final unterminated
+text once. An empty line returns `""`. Immediate EOF raises `IOError::Eof`.
+Whole-input reads preserve endings through EOF and return `""` at immediate EOF.
+
+Both limited reads pass `max_bytes` to the action. Count UTF-8 bytes in the
+result, excluding a stripped terminator. The limit is inclusive and zero
+permits empty results. Bound buffering during the read. Allow one byte of
+lookahead for excess input and a second only to recognize CRLF. On excess, raise
+`IOError::LimitExceeded` without returning a prefix or draining input.
+Malformed UTF-8 within the bound raises `IOError::InvalidUtf8`. All reads
+retain enclosing limits.
+
+Writes preserve text. Only `println` and `eprintln` append LF. Each flush
+action takes no arguments and drains prior buffered writes on that stream
+to its adapter. It guarantees neither durability nor receipt. Concurrent
+calls may interleave. Failure or cancellation can leave partial I/O.
+A terminal session excludes competing input with
+`IOError::Busy`. Output to it follows session ordering or raises the same error.
 
 ```etas
 public enum IOError {
@@ -278,7 +289,10 @@ public enum IOError {
 }
 ```
 
-Filesystem/runtime modules re-export this nominal IOError. `std.io.read_line()?` returns `Result<string, IOError>`; `?` captures errors, not unwraps results. A tool wrapper is needed only for model-requested I/O. See [managed resources](19-standard-library.md#14-managed-resource-lifecycles) and [current terminal APIs](19-standard-library.md#146-current-terminal-sessions), including `std.io.is_terminal`.
+Filesystem and runtime APIs share this nominal error. `std.io.read_line()?`
+returns `Result<string, IOError>`. Model-requested I/O needs a tool wrapper.
+See [current terminal APIs](19-standard-library.md#146-current-terminal-sessions)
+for `std.io.is_terminal`.
 
 | Stream | CLI default |
 |---|---|
@@ -300,11 +314,9 @@ defines action signatures, provenance and naming conventions.
 
 ### 3.1 Message as the Agent Communication Value
 
-`Message<T>` carries communication data and provenance between agents, tools,
-humans and stores. It implies no mailbox or delivery mechanism; `Prompt`
-packages model-call input.
-
-`Message<T>`, `SessionConfig`, and `Conversation` are Agent/runtime support types, not keywords. Etas does not add `msg` or `message` declarations.
+`std.agent.message.Message<T>` carries one payload, `content`, and its
+metadata. Messages, session configurations and conversations are ordinary
+library values. Constructing one implies no delivery or mailbox.
 
 ```etas
 type Message<T> = {
@@ -313,43 +325,32 @@ type Message<T> = {
     to: Participant,
     role: Role,
     content: T,
-    session: SessionId?,
+    session: Option<SessionId>,
     provenance: Provenance,
     created_at: Time,
 }
 ```
 
-The exact record shape is a runtime support contract; user code should normally construct messages through support APIs so ids, provenance, session links, and trace metadata remain consistent.
+`message.with_session(id: SessionId) -> Message<T> ![]` returns a copy with
+`session = Some(id)` and every other field unchanged. This pure operation
+performs no resolution, creation, append or transfer of authority.
 
 ### 3.2 Agent Inputs And Outputs
 
-Method inputs and outputs are ordinary types; only model interactions require
-encoding/decoding. An agent can accept a scoped agent reference for peer calls
-without making that reference model-serializable.
-
-```etas
-@model("gpt-5.5")
-agent Reviewer = {};
-impl Reviewer {
-    public flow run(self, input: Draft) -> Review {
-        return perform infer(input, system = Trusted("Review the draft for correctness and risk."));
-    }
-}
-```
+Method arguments and results can include scoped agent references. Only
+data crossing the model boundary needs model encoding. All providers share
+the following contract. Wire formats, model catalogs and orchestration
+strategies are outside this specification.
 
 | Boundary | Contract |
 |---|---|
-| `(Reviewer {}).run(draft)` | Explicitly constructs an empty-state instance and invokes its declared method. |
-| `reviewer.run(draft)` | Calls an existing instance; does not reconstruct it. |
-| `perform infer<O>(prompt)` / `perform infer<O>(data, system = instructions)` | Same `Agentic::infer<CurrentAgent::method, O>` action; `O` can be inferred. |
-| Per-inference model | Append `model = id` to either inference form. The string expression is evaluated once after the prompt. It overrides the annotation for this request and its tool rounds. Concurrent tasks can select different IDs on the same Host. |
-| Per-request timeout | Append `timeout = duration` to either form, after the optional `model`. The expression has type `std.runtime.time.Duration` and is evaluated once. Each HTTP request, including each subsequent tool round, receives that duration. Omission imposes no default total request deadline. An earlier enclosing deadline or cancellation still applies. The checked action and handler arguments are unchanged. |
+| `perform infer<O>(prompt)` / `perform infer<O>(data, system = instructions)` | Both request `Agentic::infer<CurrentAgent::method, O>`. The result context can supply `O`. |
+| Per-inference model | Both forms accept `model = id`. Evaluate the string once after the prompt. It overrides the annotation for that inference and its tool rounds independently of concurrent tasks. |
+| Per-request timeout | Evaluate optional `timeout = duration` of type `std.runtime.time.Duration` once after the prompt and optional model. Apply it to each provider request, including subsequent rounds. Omission adds no total request deadline. Earlier deadlines and cancellation still apply. Handler arguments and action identity stay unchanged. |
 | Prompt assembly | Data requires `PromptEncode`; the overload's system input requires `Trusted<string>`. Data never becomes system instructions. |
 | Model response | `Schema<O>`/`ResponseDecode` validate independently of the method result. Field defaults/injection do not make schema fields optional or run during derived decoding. |
-| Controller code | `std.agent.step` returns one generation; `std.tool.invoke` checks requested tools. Conversation assembly alone does not persist history. |
-| Message-aware calls | `Message<T>` retains session/provenance metadata; ordinary method calls need no message wrapper. |
+| Controller code | `std.agent.step` returns one generation. `std.tool.invoke` checks requested tools. Neither operation prescribes a multi-agent scheduling policy. |
 
-Agent methods are not restricted to a build/infer/postprocess pipeline.
 Model-inference typing is defined in
 [Agentic Runtime Actions](06-effect-system-and-inference.md#12-agentic-runtime-actions);
 single-step data and APIs are defined in
@@ -357,8 +358,10 @@ single-step data and APIs are defined in
 
 ### 3.3 Sessions And Conversations
 
-Active state is not durable history. Session configuration selects existing
-history/context and retention; it never schedules summarization.
+Agent state, message association and conversation assembly are independent
+of durable history. `SessionConfig` selects history, context and retention.
+Explicitly import specialized types such as `SessionConfig` and `SessionLease`
+from `std.agent.session` and `MemoryWriteReceipt` from `std.memory`.
 
 ```etas
 type SessionConfig = {
@@ -366,28 +369,31 @@ type SessionConfig = {
     context: ContextPolicy,
     retention: RetentionPolicy,
 }
-let selection = SessionConfig {
-    id = session_id,
-    context = SummaryPlusRecent(recent = 8),
-    retention = Days(90),
-};
 ```
 
-| Contract | Rule |
-|---|---|
-| Selection | SummaryPlusRecent reads an existing summary plus recent turns. Without a summary, return recent turns and expose its absence. Selection never deletes source messages. |
-| Explicit APIs | `history_page` reads bounded history/fences; `prepare_context` binds caller content to an operation; `publish_context` conditionally installs it; `reconcile_context` resolves uncertain outcomes. |
-| Generation | Callers choose triggers, model, tokenizer, prompt, validation and retries. Inference remains checked and accounted for. Host maintenance never generates summaries. |
-| Context bound | `ContextTokens` is a budget, not an instruction to generate a summary. Loading/publishing cannot silently invoke a model to fit it. |
-| Atomic publication | Validate session generation, history fence and context version together; reject stale content without overwriting newer state. |
-| Evidence | Preserve producer/history provenance and backend-confirmed receipt/durability. Publishing neither proves semantic accuracy nor upgrades trust. |
-| Failure / retry | Generation failure or confirmed rejection leaves publication unchanged. An uncertain commit requires reconciliation; reuse the same operation/outcome instead of publishing twice. |
-| Retention | Archival/deletion/storage compaction remain separate operations; preserve required provenance and expose loss of replay data. |
+Use `std.agent.session.append(config, message)` to persist a
+`Message<JsonValue>`. This requests `Session::append` and can raise
+`Error<StorageError>`. [Session History And Context Publication](19-standard-library.md#154-session-history-and-context-publication)
+defines confirmation, duplicate detection, history reads and publication.
 
-Reading/appending persistent history uses explicit session APIs and their
-effects. Attaching configuration or assembling Conversation data alone performs
-no persistence. [Standard Library](19-standard-library.md#154-session-history-and-context-publication)
-owns the complete types, signatures and outcome rules.
+For `incoming: Message<JsonValue>` and an existing session, the two operations
+have distinct effects.
+
+```etas
+let local = incoming.with_session(config.id);
+let stored = std.agent.session.append(config, local)?;
+// stored has type Result<Message<JsonValue>, StorageError>.
+```
+
+`SummaryPlusRecent` selects an existing summary plus recent turns. When
+absent, expose that absence and return recent turns. Selection preserves
+source messages. Retention and archival must preserve required provenance
+and report loss of replay data. Only explicit caller code generates summaries.
+It chooses the model, tokenizer, prompt, validation and retry policy under
+ordinary inference checks. Neither `ContextTokens` nor host maintenance
+triggers generation. Generation failure or confirmed rejection leaves existing
+context unchanged. Publishing preserves producer and history provenance
+without increasing trust.
 
 ### 3.4 Handoff
 
@@ -424,8 +430,8 @@ Agent-instance lifecycle ownership is unchanged. No handoff/message keyword is a
 ```etas
 flow ReviewPrompt(input: { draft: Draft, criteria: ReviewCriteria }) -> Prompt {
     return Prompt::new()
-.system(Trusted("You are a programming languages conference reviewer."))
-.data(input);
+        .system(Trusted("You are a programming languages conference reviewer."))
+        .data(input);
 }
 ```
 
@@ -477,8 +483,8 @@ flow DraftPromptPart(draft: Draft) -> PromptPart {
 
 flow ReviewPrompt(draft: Draft) -> Prompt {
     return Prompt::new()
-.system(Trusted("Review the draft."))
-.data(DraftPromptPart(draft));
+        .system(Trusted("Review the draft."))
+        .data(DraftPromptPart(draft));
 }
 ```
 
@@ -500,8 +506,7 @@ Therefore:
 
 ```etas
 flow BadPrompt(x: Untrusted<string>) -> Prompt {
-    return Prompt::new()
-.system(x);   // compile-time error
+    return Prompt::new().system(x);   // compile-time error
 }
 ```
 
@@ -514,7 +519,7 @@ Sometimes secret or untrusted content must be sent to an agent after sanitizatio
 ```etas
 import std.security.declassify.{sanitize, declassify};
 
-@model("gpt-5.5")
+@model("configured-model")
 agent Summarizer = {};
 impl Summarizer {
     public flow run(self, input: Sanitized<string>) -> Summary {

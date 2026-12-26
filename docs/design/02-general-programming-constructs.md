@@ -117,10 +117,13 @@ type Review = {
 }
 
 @test
-flow parser_accepts_record() -> unit {
-    assert(parse("{ x = 1 }").is_ok());
+flow preserves_large_integer() -> unit {
+    let value = std.json.from_u64(9007199254740993);
+    std.test.assert_eq(value.text(), "9007199254740993");
 }
 ```
+
+`@test` marks a [test entry](19-standard-library.md#63-tests).
 
 Item annotation arguments must be statically evaluable. Literals, paths, arrays,
 records, named arguments, and compile-time constants are allowed. Runtime
@@ -890,10 +893,8 @@ In pattern position, `true`, `false`, integer literals, string literals, and cha
 
 ## 10. Modules, Packages, And Imports
 
-Modules provide source-level namespacing. Packages provide distribution,
-dependency resolution, versioning, and the boundary of a public API. Etas does
-not need a `package` source keyword: package metadata belongs in the package
-manifest, while source files declare their module path.
+Modules name source items. Packages define distribution, versions, dependencies
+and public API boundaries. Source declares a module path.
 
 ```etas
 module research.survey;
@@ -910,59 +911,10 @@ See [Package Manifest](15-package-management.md#4-package-manifest).
 
 ### 10.2 Module Path Resolution
 
-Import paths are logical module paths. They are not raw filesystem paths. The
-default package resolver maps logical module paths to source files by
-convention, but the language semantics depend on resolved package/module/item
-identity rather than on directory strings.
-
-The default source root is the package's `[source].root`, normally `src`.
-Within a source root, the default resolver maps:
-
-```text
-module foo.bar;  ->  src/foo/bar.es
-module foo.bar;  ->  src/foo/bar/mod.es
-```
-
-For example:
-
-```text
-src/
-  company/
-    agents/
-      writer.es      // module company.agents.writer;
-    memory.es        // module company.memory;
-```
-
-This layout allows source code to stay logical:
-
-```etas
-module company.agents.writer;
-
-import std.io.println;
-import company.memory.ProjectMemory;
-```
-
-The resolver must enforce these rules:
-
-- the `module` declaration inside a file must match the logical module path that
-  resolved to that file;
-- if both `src/foo/bar.es` and `src/foo/bar/mod.es` define `module foo.bar`,
-  the package is ambiguous and must be rejected;
-- Etas supports module merging: several source files may contribute declarations
-  to the same logical module when the resolver maps them to that module;
-- all module parts share one top-level module namespace, so duplicate top-level
-  declaration names in the merged module are rejected;
-- imports are local to the module part that declares them; `public import` from
-  any part contributes to the merged module's public API;
-- relative filesystem imports such as `import "./writer.es";` are not part of
-  the source language;
-- generated modules, virtual standard-library modules, and dependency modules
-  are valid as long as the package resolver maps them to stable logical module
-  identities.
-
-Resolved item identity includes its package, logical module and item, not merely
-its physical source path. Dependency versions, lockfiles and exported contracts
-are defined in [Packages](15-package-management.md).
+Imports resolve to package, logical module and item identities. All source,
+dependency, generated and virtual modules follow the same
+[membership rules](15-package-management.md#131-module-membership).
+Filesystem paths such as `import "./writer.es";` are invalid.
 
 ### 10.3 Import Forms
 
@@ -991,9 +943,18 @@ Imports are private unless re-exported with `public import`. Wildcards select on
 - library packages may lint wildcard imports in public APIs, but this is a lint,
   not a language restriction.
 
-Importing a name does not perform effects. For example, importing
-`std.io.println` only brings the stdlib flow into scope; calling it is what
-contributes `Console::stdout_write` to effect inference.
+Imports perform no actions. Only unresolved names fall back to `std.prelude`.
+Its implicit exports are limited to these groups.
+
+| Group | Names |
+|---|---|
+| Values | Primitive types, `Index`, `assert`, `abort`, `Option` and `Result` with variants, `Array`, `List`, `Map`, `Set`, `Range`, `Slice`, `Iter` |
+| Control | [Core effect roots](06-effect-system-and-inference.md#1-core-model), `Async`, `Console`, `Inject`, `Approval`, `Limit` and its variants, `BudgetExceeded`, `IndexError`, `IOError`, [task combinators](16-concurrency.md#3-standard-combinators) |
+| Agents | `Active`, `Autonomous`, `Prompt`, `PromptEncode`, `Message`, `Schema`, `Public`, `Trusted`, `Untrusted`, `Sanitized` |
+
+Import or qualify other names, including storage, session, scheduler and
+compiler types. `Secret` denotes the effect here. Qualify the value wrapper
+as `std.security.trust.Secret<T>`. Examples may omit supporting imports.
 
 ### 10.4 Visibility
 

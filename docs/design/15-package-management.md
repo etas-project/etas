@@ -46,21 +46,8 @@ my-agent-app/
     examples/
 ```
 
-If `src/app/main.es` declares:
-
-```etas
-module app.main;
-```
-
-then the default resolver maps the logical module path to one of:
-
-```text
-src/app/main.es
-src/app/main/mod.es
-```
-
-If both files exist and both define `module app.main`, the package is ambiguous
-and must be rejected.
+See [module membership](#131-module-membership) for mapping rules and
+[test targets](#133-library-and-executable-boundaries) for discovery.
 
 ## 4. Package Manifest
 
@@ -359,59 +346,23 @@ checking does not execute the selected entry.
 
 ### 13.1 Module Membership
 
-The source root defaults to `src`:
+Within `[source].root` (default `src`), each file declares exactly one
+logical module matching the resolver path. For `app.main`, use either
+`app/main.es` or `app/main/mod.es`. Competing roots are ambiguous.
+A part such as `app/main/cli.es` can contribute to `app.main`.
 
-```toml
-[source]
-root = "src"
-```
-
-Within that root, source files define logical modules:
-
-```text
-src/app/main.es      -> module app.main;
-src/app/main/mod.es  -> module app.main;
-src/app/main/cli.es  -> module app.main;
-```
-
-Rules:
-
-- every package source file must declare exactly one `module`;
-- the declared module path must match the path selected by the resolver;
-- multiple source files may contribute to the same logical module;
-- `src/app/main.es` and `src/app/main/mod.es` are competing canonical roots
-  for `module app.main`, so using both in the same package is rejected;
-- all parts of the same logical module share one top-level namespace, so
-  duplicate top-level declarations in the merged module are rejected;
-- imports are local to the source file that declares them; `public import` from
-  any part contributes to the merged module's public API;
-- relative filesystem imports are rejected;
-- generated or virtual modules are allowed only when the package resolver maps
-  them to stable logical module identities.
+Parts share one top-level namespace. Reject duplicate declarations and
+filesystem imports. Imports are local to each part. Public imports from
+any part contribute to the module's exports. Generated and virtual modules
+also require stable logical identities.
 
 ### 13.2 Entry Points
 
-Runnable targets are declared in `etas.toml`:
-
-```toml
-[[bin]]
-name = "research-assistant"
-module = "app.main"
-flow = "main"
-```
-
-The selected entry must resolve to a flow compatible with:
-
-```etas
-flow main(args: Array<string>) -> i32
-```
-
-The compiler may infer the return type and effect row of `main`, but the final
-entry signature must have an `i32` return type. The inferred effect/action row of
-the entry becomes the authority summary for deployment and runtime grant checks.
-
-A package may define multiple runnable entries. Each entry is checked
-independently, but they share the same package graph and module index.
+Each [manifest](#4-package-manifest) `[[bin]]` selects a flow compatible
+with `main(args: Array<string>) -> i32`. The compiler may infer the result
+and effects. Check each entry independently against the same package graph
+and module index. Its inferred effects and requests determine deployment and
+runtime grant checks.
 
 ### 13.3 Library And Executable Boundaries
 
@@ -419,7 +370,9 @@ independently, but they share the same package graph and module index.
 |---|---|
 | Library | Name resolution, visibility, type/effect/spec contracts and exported constructor/default/capture contracts; an entry point is not required. |
 | Executable | Library checks plus a valid selected entry and compatible concrete definitions/bindings for reachable bodyless tools. Required actions remain subject to execution authority. |
+| Test | Discover [`@test` flows](19-standard-library.md#63-tests) in this package's sources and its test-only `tests/` root. Include private tests once by resolved identity. Exclude dependencies and re-exports. Check each as an independent entry with executable binding checks, without requiring `main`. |
 | Isolated file | May provide local diagnostics, but cannot establish project-wide imports, entry points or external bindings without the package environment. |
 
-Dependency import roots and ambiguity follow section 9. The SPEC does not
-prescribe compiler phase order, intermediate representations or artifact formats.
+Test discovery executes no code. List tests in qualified-name order. The
+test root follows §13.1 and contributes no names to production builds.
+Dependency roots and ambiguity follow §9.

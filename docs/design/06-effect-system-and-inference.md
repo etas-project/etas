@@ -98,17 +98,22 @@ spec ReadOnlyWeb: trace =
 
 ### 1.1 Minimal Standard Actions
 
-Std actions are orthogonal substrate, not keywords. Declarations, wrappers and expressible handlers can be Etas source; only primitive endpoints require host execution. Prelude re-exports preserve identity.
+Use `std.effects` for standard effect declarations, except `Async` in
+`std.task` and `ChannelOps` in `std.task.channel`. Prelude and legacy
+`std.runtime.effects` re-exports preserve identity. Only primitive endpoints
+require host execution. Wrappers and handlers can be ordinary Etas code.
 
 | Root / effect | Minimal standard actions | Typical authority |
 |---|---|---|
-| `Console extends FileIO` | `stdin_read_line`, `stdin_read_all`, `stdout_write`, `stderr_write`, `is_terminal` | CLI streams and non-mutating terminal detection |
+| `Console extends FileIO` | `stdin_read_line`, `stdin_read_all`, `stdin_read_line_limited`, `stdin_read_all_limited`, `stdout_write`, `stderr_write`, `stdout_flush`, `stderr_flush`, `is_terminal` | [Console I/O](03-agents-tools-prompts-memory.md#24-standard-io). Bounded reads and flushes need the corresponding input or output grant. |
+| `Env` | `get`, `platform` | [Environment observations](19-standard-library.md#62-environment-and-logging) under separate name and platform grants |
+| `Log` | `emit` | [Structured logging](19-standard-library.md#62-environment-and-logging) to an admitted sink |
 | `Terminal extends FileIO` | `open`, `close`, `size`, `capabilities`, `configure`, `read_event`, `write`, `flush` | Current-terminal modes, typed input and managed output; not child-process PTY |
-| `Approval extends Human` | `request` | Human approval and UI-mediated decisions |
+| `Approval extends Human` | `request`, `review_commands` | Human decisions and scoped command review |
 | `Clock extends Time` | `now`, `monotonic`, `sleep` | Wall-clock observations, monotonic samples and timers |
 | `Random` | `entropy` | Protected platform entropy; deterministic seeded generators do not perform this action |
 | `Memory` | `read<R>`, `write<R>` | Typed memory regions and stores |
-| `Session extends Memory` | `read`, `publish`, `reconcile`, `acquire`, `handoff`, `release` | Session history/context and scoped exclusive routing leases; not agent-instance ownership |
+| `Session extends Memory` | `read`, `append`, `reconcile_append`, `publish`, `reconcile`, `acquire`, `handoff`, `release` | [History, context and leases](19-standard-library.md#154-session-history-and-context-publication). Append requires history-write authority. |
 | `Secret` | `read<K>`, `use<K>` | Host-mediated secret handles and non-revealing secret-backed operations |
 | `Command` | `run<S>`, `start<S>`, `start_pty<S>`, `read_pty<S>`, `write_pty<S>`, `resize_pty<S>`, `stop_pty<S>` | Sandboxed execution and managed PTY operations; `S` selects the sandbox profile |
 | `Agentic` | `infer<C, O>`, `step<C, O>` | Full-loop and single-generation model interaction requested actions, where `C` is an agent method identity |
@@ -120,21 +125,24 @@ Std actions are orthogonal substrate, not keywords. Declarations, wrappers and e
 
 Terminal is a FileIO extension, not Console or a new root. Console grants alone do not admit terminal takeover. [Current Terminal Sessions](19-standard-library.md#146-current-terminal-sessions) defines action signatures and residual `Error<TerminalError>`; with_suspended composes configure with resource cleanup. Scoped/default handling retains requested actions, endpoint ownership, trace/policy checks and cancellation; live sessions are payloads, never static selectors. Display-column algorithms are pure std flows, not Terminal actions.
 
-Random is outside the broad-root hierarchy, not covered by Time/Secret. Clock/entropy defaults retain requested metadata; [Time And Randomness](19-standard-library.md#13-time-and-randomness) defines values, errors and replay.
+`Random`, `Env` and `Log` are independent effects outside the broad roots.
+Time, Secret and console grants imply none of them. Clock, entropy and
+environment observations are nondeterministic. Default handling preserves
+requests and trace checks. See [Time And Randomness](19-standard-library.md#13-time-and-randomness).
 
 These substrate contracts do not imply backend availability:
 
 | API module | Standard effect/action owner | Intended substrate |
 |---|---|---|
 | `std.task` | `Async` and recognized task-execution contracts | Structured start/wait, scoped scheduler handles, single-shot transfer, cancellation, and cleanup |
-| `std.host.command`, re-exported by `std.command` | `Command` | Sandboxed processes and [managed PTY sessions](19-standard-library.md#145-managed-pty-sessions); no terminal renderer or new effect root |
+| `std.command` | `Command` | Sandboxed processes and [managed PTY sessions](19-standard-library.md#145-managed-pty-sessions); no terminal renderer or new effect root |
 | `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output |
 | `std.net.tcp` | `Net extends Network` | TCP connect, socket identity, cancellation, timeout metadata |
 | `std.stream` | `Stream` | Bounded byte-stream read, write, flush, close, EOF, timeout, and cancellation over typed stream handles |
 | `std.tls` | `Tls extends Network` | TLS client session setup, server-name binding, certificate validation, TLS errors |
-| `std.fs` | `Fs extends FileIO` | Project-root-scoped read, write, list, stat, canonicalize, and atomic replace |
+| `std.fs` | `Fs extends FileIO` | [Region-scoped operations](19-standard-library.md#143-filesystem-lifecycle-and-bounded-operations), including text, copy and traversal via existing actions |
 | `std.http.codec` | none | Deterministic wire-level HTTP request/response framing and parsing; no network access |
-| `std.codec.text` | none | UTF-8 and charset encode/decode with explicit malformed-input behavior |
+| `std.codec.text` | none | UTF-8 encode/decode with explicit malformed-input behavior |
 | `std.secret` | `Secret` | Opaque secret key/value reads and redaction-safe secret values |
 | `std.crypto` | none for public deterministic operations; `Secret::use<K>` for secret-backed operations | Hashes, HMAC/signatures over opaque secrets, digest encoding, constant-time comparison; randomness would need an action |
 | `std.browser.protocol` | `Browser extends Network` | Browser session attach/create, protocol transport, event receive, screenshot bytes, and session/origin binding |
@@ -164,13 +172,13 @@ Under standard handling, the tables retain actions in requested/default metadata
 | `std.stream.write_all<S ~ ByteStream>(stream: S, body: bytes, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::write<S>` | Complete only after all bytes are accepted, or fail; an error may follow a partial write. |
 | `std.stream.flush<S ~ ByteStream>(stream: S, timeout: Option<Timeout> = None)` | `unit ![Error<StreamError>]` | `Stream::flush<S>` | Flush adapter buffering; not proof of remote receipt or durable storage. |
 | `std.stream.close<S ~ ByteStream>(stream: S)` | `unit ![Error<StreamError>]` | `Stream::close<S>` | Close the resource; repeated close is harmless. Aliases observe closure, not a copied connection. |
-| `std.fs.path<R ~ Region>(relative: string)` | `Result<WorkspacePath<R>, IOError> ![]` | None | Validate a relative path's lexical form; no filesystem lookup or authority grant. |
+| `std.fs.path<R ~ Region>(relative: string)` | `Result<WorkspacePath<R>, IOError> ![]` | None | Validate and normalize a [relative path](19-standard-library.md#relative-paths) without lookup or authority grant. |
 | `std.fs.root<R ~ Region>()` | `WorkspacePath<R> ![]` | None | Describe the runtime-bound region root; construction does not grant access. |
-| `std.fs.relative_name<R ~ Region>(path: WorkspacePath<R>)` | `string ![]` | None | Return the region-relative name, not a host absolute-path escape. |
+| `std.fs.relative_name<R ~ Region>(path: WorkspacePath<R>)` | `string ![]` | None | Return the normalized relative name, using `.` for the region root. |
 | `std.fs.open<R ~ Region>(path: WorkspacePath<R>, mode: FileMode)` | `FileStream<R> ![Error<IOError>]` | `Fs::open<R>` | Dispatch one typed request. The mode determines the required region read/write grants under the [file open admission rules](19-standard-library.md#file-open-action-handler-matching-and-admission). |
 | `std.fs.read_bytes<R ~ Region>(path: WorkspacePath<R>)` | `bytes ![Error<IOError>]` | `Fs::read<R>` | Read file bytes; no implicit text decoding. |
 | `std.fs.write_bytes<R ~ Region>(path: WorkspacePath<R>, body: bytes)` | `unit ![Error<IOError>]` | `Fs::write<R>` | Replace contents; failure can leave partial output. No atomicity/durability promise. |
-| `std.fs.list<R ~ Region>(path: WorkspacePath<R>)` | `List<WorkspacePath<R>> ![Error<IOError>]` | `Fs::list<R>` | Direct children, not recursive traversal; enumeration order is unspecified. |
+| `std.fs.list<R ~ Region>(path: WorkspacePath<R>)` | `List<WorkspacePath<R>> ![Error<IOError>]` | `Fs::list<R>` | Direct children in ascending UTF-8 byte order of their relative names. |
 | `std.fs.stat<R ~ Region>(path: WorkspacePath<R>)` | `FsStat ![Error<IOError>]` | `Fs::stat<R>` | Observe current file metadata; not a promise that a later operation sees the same file. |
 | `std.fs.canonicalize<R ~ Region>(path: WorkspacePath<R>)` | `WorkspacePath<R> ![Error<IOError>]` | `Fs::canonicalize<R>` | Resolve an existing path within its region; reject escape. Subsequent operations must recheck access safely. |
 | `std.fs.atomic_replace<R ~ Region>(path: WorkspacePath<R>, body: bytes)` | `unit ![Error<IOError>]` | `Fs::atomic_replace<R>` | Replace as one visibility change on supported backends; report unsupported operation rather than silently use a non-atomic write. Crash durability is a separate contract. |
@@ -189,7 +197,7 @@ Under standard handling, the tables retain actions in requested/default metadata
 | Browser Support Type | Shape / Meaning |
 |---|---|
 | `BrowserMessage` | Alias of `std.json.JsonValue`, not a second JSON tree. |
-| `BrowserProfile` | Record: `name: string`, `endpoint: Option<std.host.url.Url>`, `headless: bool`. |
+| `BrowserProfile` | Record: `name: string`, `endpoint: Option<std.url.Url>`, `headless: bool`. |
 | `BrowserSession` | Opaque live connection; copying a handle does not copy a browser or grant new authority. |
 | `BrowserScreenshot` | Record: `content: bytes`, `mime_type: string`, `width: Option<usize>`, `height: Option<usize>`. |
 | `BrowserError` | Record: `code: string`, `message: string`; diagnostics must not disclose session secrets. |
@@ -461,8 +469,8 @@ consume the actions. Actual backend errors remain `Error<StorageError>`:
 | API family | Requested / Latent Action |
 |---|---|
 | `get`, `get_entry`, `contains`, `keys`, `page`, `reconcile` | `Memory::read<R>` |
-| `select`, `query`, `related_to`, `scan` | Deferred selection retains latent `Memory::read<R>`; collect/prompt materialization executes it. |
-| Prepared `commit`, `put`, `upsert`, `insert`, `delete`, `update`, versioned mutations | `Memory::write<R>`; conditional validation is part of that atomic mutation. |
+| `select`, `scan` | Deferred selection retains latent `Memory::read<R>`; collect/prompt materialization executes it. |
+| Prepared `commit`, `put`, `insert`, `delete`, `update`, versioned mutations | `Memory::write<R>`; conditional validation is part of that atomic mutation. |
 | `clear` or explicit read/modify/write composition | Both read and write; not an atomic transaction. |
 
 Full signatures, preparation, receipt and unknown-outcome rules are in
@@ -552,9 +560,9 @@ positions. Resolve each occurrence in its own lexical scope, using the
 for effects. Search actions on effects declared in the current module or
 imported into the current file together. A local declaration or explicit import
 hides a wildcard import of the same effect name. As with ordinary names, consult
-the implicit prelude only when this search has no matches. For example,
-`Review::check` above takes precedence over the implicit `Code::check`.
-An explicit import of `Code` makes the short form ambiguous.
+the [implicit prelude](02-general-programming-constructs.md#103-import-forms)
+only when this search has no matches. An explicit import of `std.effects.Code`
+adds `Code::check` and makes the short form ambiguous.
 Count distinct action declarations once across import paths,
 aliases and re-exports. Ordinary flows of the same name do not participate.
 
@@ -681,7 +689,10 @@ retain checked structure, requested actions and traces, not just their union.
 
 ## 3. Command Sandboxing
 
-`Command` amplifies filesystem/network/environment/child-process authority. `run`, `start` and `start_pty` require profiles; omitted wrapper profiles use restrictive `DefaultCommandSandbox`. Profiles are std values, not keywords/grants. Unsandboxed execution is administrative, not normal Etas source.
+Use `std.command` for command values, sandbox profiles and operations.
+Re-exports preserve the identities in `std.host.command` and `std.host.sandbox`.
+The effect remains `std.effects.Command`. Its authority includes child processes,
+filesystem, network and environment access. `run`, `start` and `start_pty` require profiles; omitted wrapper profiles use restrictive `DefaultCommandSandbox`. Profiles are std values, not keywords/grants. Unsandboxed execution is administrative, not normal Etas source.
 
 ```text
 SandboxProfile = {
@@ -783,7 +794,7 @@ Effect inference computes an upper bound over effects that may occur during exec
 | Support flow call such as `approve(...)` | Callee effect set, usually `Approval::request` |
 | Branch / `match` | Union of branch effects |
 | `for` / `while` | Iterable/condition and body effects, plus boundary errors from any resource annotation |
-| `join([...])` | Union of joined branch effects |
+| `join([...])` | Union of branch effects plus `Error<TaskError>` and `Error<BudgetExceeded>` under the [combinator rules](16-concurrency.md#4-type-and-effect-rules) |
 | `retry` | Retried body effects, plus boundary errors from any resource annotation |
 | <code>A &#124; B</code> | Union of composed stage effects; result is a `flow` |
 | `x ~> Stage` | Stage summary; agent stages include requested actions from their method bodies, usually `Agentic::infer<Agent::method, O>` |

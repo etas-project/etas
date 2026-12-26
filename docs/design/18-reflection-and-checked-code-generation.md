@@ -2,9 +2,10 @@
 
 ## 1. Scope And Status
 
-This proposed extension supports inspecting, revising and checking retained code;
-it is not a claim of implementation. Compilation checks compatibility, not whether
-a revision improves an agent's behavior.
+Reflection and `std.compiler` form an optional standard extension. Targets may
+load it on demand. Diagnose unsupported uses when checking the target. Programs
+without such uses require no compiler service. Compilation checks compatibility
+and makes no claim about improvements to agent behavior.
 
 | Layer | Contract |
 |---|---|
@@ -323,10 +324,7 @@ rejection error from `compile`.
 
 ### 6.1 Standard Library Surface
 
-Public APIs use the lowercase `std.compiler` namespace. Effect actions remain
-owned by `Code`; this proposal does not introduce a parallel `Compiler` effect.
-The API and support-type names below describe the design surface, not existing
-implemented standard-library symbols.
+`std.compiler` exposes the APIs. `std.effects.Code` owns their actions.
 
 | API | Result | Purpose And Effect Boundary |
 |---|---|---|

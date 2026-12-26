@@ -42,17 +42,15 @@ See [Agent Ownership](03-agents-tools-prompts-memory.md#15-ownership-budgets-and
 
 ## 3. Standard Combinators
 
-`std.task` owns these APIs; the prelude re-exports the six combinator names.
-They schedule closures, not already-completed values. Callback effects,
-requested actions, captures and trace summaries are preserved. `limits` is an
-ordinary parameter name, not a keyword or annotation. It establishes the
-combinator's checked budget scope; an enclosing `@limits(...)` scope still
-applies, and concurrent branches share its aggregate allowance.
+`std.task` exports six combinators, also available through the prelude.
+Each schedules closures under a shared budget. Its optional `limits` parameter
+follows [Limits And Budgets](#9-limits-and-budgets).
 
 ```etas
 public enum TaskError {
     EmptyRace,
     InvalidConcurrency,
+    InvalidLimit,
 }
 ```
 
@@ -67,16 +65,10 @@ public enum TaskError {
 
 | Parameter / Boundary | Rule |
 |---|---|
-| `limits = []` | Inherit the active scope's limits and scheduler; it does not remove parent budgets or create an unbounded detached scope. |
-| `Concurrency(n)` | Positive local admission cap; duplicate/nested caps combine by minimum. Invalid constants are rejected statically; a dynamic zero/out-of-range cap raises `InvalidConcurrency` before starting jobs, including on empty input. |
-| Other dimensions | Existing `Limit` composition/accounting rules; siblings share budgets, including tokens and wall time. Execution-limit exhaustion retains its normal termination semantics. |
-| Admission | Do not start all work before applying the cap; enqueue pending closures and start at most the admitted number. Started descendants remain owned until cleanup. |
-| Empty input | `join`, `collect` and mapping return `[]`; `try_join` returns `Ok([])`; `race` raises `EmptyRace`. Validate options first. |
-| Error type `X` | Select one concrete error family from context/annotation or unique inference; factor `Error<X>` out of `E`. Multiple candidates without a selection are ambiguous, not an inferred union. |
-| Other errors | Other `Error<Y>` in `E` escape and fail the scope. A surviving parent may collect a child's boundary-delivered `Error<BudgetExceeded>` when X selects that family. Cancellation, hard faults and termination of the collecting scope itself are not per-item `Err` results. |
-| Race timing | Defer recoverable failed branches while a success remains possible. Same-dispatch-turn successes use lowest source index; all-failed selection follows section 10. |
-| Retry / result reuse | No automatic retry/resample. Each admitted closure is invoked once; completion waits for loser/sibling cleanup before returning. |
-| Scope | Install the group completion policy before starting children; wait-all/race must not inherit the parent's fail-fast handling for the errors they explicitly collect/defer. |
+| Empty array | After validating limits, `join`, `collect` and mapping return `[]`. `try_join` returns `Ok([])`. `race` raises `Error<TaskError>::raise(TaskError::EmptyRace)`. |
+| Error type `X` | Select one concrete family from context, annotation or unique inference. Factor `Error<X>` out of the branch row. Ambiguity requires an explicit choice or error mapping. |
+| Scheduling | Install the group's failure policy before starting children. Invoke each admitted job once without automatic retry or resampling. |
+| Completion | Array results follow input order. [Section 10](#10-error-and-cancellation-semantics) governs primary failure selection, cancellation and cleanup before returning. |
 
 Fixed heterogeneous tuples are also accepted by `join`, `try_join` and
 `collect`. This is a compiler-known tuple signature scheme, not new variadic
@@ -105,87 +97,29 @@ let (profile, history) = std.task.join((
 
 ## 4. Type And Effect Rules
 
-For a fixed tuple of branches:
+For arrays, tuples and mapping, union the residual callback rows after
+handling and any explicit capture of `Error<X>`. Then add the combinator's
+own `Error<TaskError>` and `Error<BudgetExceeded>`. Even when `X` is one
+of these types, capture covers only failures delivered by children.
+The ordinary single-error rule for `?` still applies.
 
-```text
-branch_i : () -> T_i ![E_i]
-----------------------------------------
-join((branch_1, ..., branch_n))
-  : (T_1, ..., T_n) ![E_1 union ... union E_n, Error<TaskError>, Error<BudgetExceeded>]
-```
-
-For homogeneous collection branches:
-
-```text
-branch_i : () -> T ![E_i]
-----------------------------------------
-join([branch_1, ..., branch_n])
-  : Array<T> ![E_1 union ... union E_n, Error<TaskError>, Error<BudgetExceeded>]
-```
-
-For concurrent mapping:
-
-```text
-f  : A -> B ![E]
-xs : Array<A>
-----------------------------------------
-map_concurrent(xs, f) : Array<B> ![E, Error<TaskError>, Error<BudgetExceeded>]
-```
-
-`join` and `map_concurrent` do not hide effects. The resulting expression keeps
-the union of branch effects unless a handler in the concurrent scope eliminates
-some of them. This preserves normal effect-boundary and policy checking.
-
-The same rule applies to `std.task.start(job)`: the enclosing scope includes
-the job's effects, requested actions, trace behavior, and determinism when work
-is started, not only when `await` is reached. Dropping a task handle neither
-detaches the job nor removes its behavior from analysis. `Task<T, E>` preserves
-the result and effect-row relationship plus its checked owner/behavior metadata.
-Handling scheduling actions cannot discharge unrelated child effects. An empty
-escaping row after default handling is not proof of determinism or absence of
-external requests.
+`std.task.start(job)` contributes the job's effects, requests, captures,
+trace behavior and determinism immediately. `Task<T, E>` preserves the result,
+row and owner relationship. Dropping a handle cannot detach work or erase its
+summary. Handling `Async` leaves unrelated child behavior visible. An empty
+escaping row alone proves neither determinism nor absence of external requests.
 
 ## 5. Effect-Free Concurrency
 
-A deterministic flow with no external requests or shared-state access is a
-candidate for concurrent evaluation:
-
-```etas
-flow normalize(title: string) -> string {
-    title.trim().lowercase()
-}
-```
-
-Reordering or concurrent execution requires data independence and preservation
-of observable behavior, capture/resource access, limits and failure outcomes.
-Determinism plus an empty escaping row alone is insufficient for agent methods.
-
-```etas
-let a = normalize(left);
-let b = normalize(right);
-let merged = combine(a, b);
-```
-
-`normalize(left)` and `normalize(right)` can be scheduled concurrently because
-neither call has effects and neither depends on the other's result.
-
-This is safe because Etas ordinary values have value semantics. Implementations
-may use sharing internally, but accidental shared mutation is not observable.
+Independent deterministic calls such as `normalize(left)` and `normalize(right)`
+may overlap only when doing so preserves observations, value semantics,
+capture and resource access, limits and failure outcomes. Agent methods
+also require the instance checks in [section 11.7](#117-agent-instance-access).
 
 ## 6. Data Dependencies
 
-Effect freedom does not remove data dependencies:
-
-```etas
-let a = parse(input);
-let b = analyze(a);
-```
-
-`analyze(a)` depends on `parse(input)`, so the two calls cannot be reordered into
-parallel execution even if both are effect-free.
-
-The compiler should use ordinary data-dependency analysis before scheduling
-branches concurrently.
+Preserve producer-consumer order even for pure calls. In `analyze(parse(input))`,
+`analyze` needs the result of `parse` before it can run.
 
 ## 7. Effect And Resource Conflicts
 
@@ -209,8 +143,8 @@ necessary conditions, not a general proof that observations commute.
 Track action/resource parameters and instance identity/access mode, not only
 coarse tags. Store version checks require conditional operations such as
 `put_versioned`; ordinary unconditional writes are not lost-update protection.
-Shared services use explicit storage or library protocols. Channels/synchronizers
-remain [standard-library gaps](19-standard-library.md#16-scope-boundaries), not implicit agent behavior.
+Shared services use explicit storage, [scoped channels](#118-scoped-message-channels)
+or other library protocols. An agent has no implicit message queue.
 
 ## 8. Policy Happens-Before
 
@@ -246,8 +180,9 @@ over a set of effects.
 
 ## 9. Limits And Budgets
 
-Concurrent scopes share parent limits. Child branches must not receive fresh
-budgets merely because they run in parallel.
+Every combinator accepts `limits: Array<Limit> = []`. The empty array
+inherits the enclosing constraints. A nonempty array adds local bounds.
+Admission and charging must enforce all applicable bounds together.
 
 ```etas
 let result = join((
@@ -256,72 +191,61 @@ let result = join((
 ), limits = [
     Concurrency(2),
     Tokens(50_000),
-    Cost(usd(2.00)),
-    WallTime(seconds(30)),
+    Cost(std.runtime.budget.usd(2.00)),
+    WallTime(std.time.Duration::from_millis(30_000)),
 ]);
 ```
 
-Rules:
+Validate limits before admitting work or handling empty input. Reject invalid
+constants statically. For dynamic or decoded bounds, raise `Error<TaskError>`
+for the first invalid entry in array order. `TaskError::InvalidConcurrency`
+covers zero or an implementation ceiling violation. `TaskError::InvalidLimit`
+covers other invalid values and inapplicable dimensions such as the loop-only
+`Iterations`. Validation failures are recoverable and start no children.
 
-- `Concurrency(n)` bounds the number of simultaneously active child tasks;
-- `n` must be a positive `usize` within the runtime implementation ceiling;
-  the compiler rejects invalid constants and the runtime validates dynamic or
-  decoded values again;
-- a parked task does not occupy an active concurrency slot;
-- a runnable descendant counts against every enclosing concurrency ceiling, so
-  a nested scope has its own bound but cannot widen an ancestor bound;
-- a parent waiting for nested children is parked and releases its active slot,
-  preventing a bounded parent scope from deadlocking its descendants;
-- token, context, cost, and wall-time limits are shared by the whole concurrent
-  scope;
-- child branches may have stricter nested limits;
-- a child cannot widen a parent limit;
-- exhaustion stops the owning scope and its unfinished branches, completes
-  bounded cleanup, then delivers `Error<BudgetExceeded>` outside that scope.
-  An inner handler cannot keep the exhausted scope alive. See the canonical
-  [limit outcome table](04-flows-human-gates-and-protocols.md#1-flow).
+| Bound | Enforcement |
+|---|---|
+| `Concurrency(n)` | Positive `usize`. Queue pending work before starting it. Active descendants count against every enclosing cap. Parked tasks, including parents awaiting children, release their slots and must reacquire them to run. |
+| `Tokens`, `Cost` | Charge aggregate consumption to the group and each applicable ancestor. Reserve or check usage atomically across siblings. |
+| `ContextTokens` | Apply the strictest active window bound to each model call. |
+| `WallTime` | Apply the earliest deadline to all branches, including time spent waiting. |
+| `Attempts` | Enforce the shared bound on retry or agent attempts. Admitting a task alone consumes no attempt. |
+
+Duplicate dimensions use the stricter bound. Exhaustion stops admission,
+cancels unfinished work and completes bounded cleanup in the owning scope.
+Only then does the surviving enclosing computation receive
+`Error<BudgetExceeded>`. A handler inside the exhausted scope cannot
+prevent shutdown. See [limit outcomes](04-flows-human-gates-and-protocols.md#14-resource-contracts-and-budgeted-loops).
 
 ## 10. Error And Cancellation Semantics
 
-The default task scope and fail-fast combinators use these semantics:
+Handlers may recover inside a child. Apply the group policy to failures
+reaching the child boundary. A fail-fast decision stops new admissions and
+cancels unfinished siblings. All policies wait for owned work and bounded
+cleanup before delivering an outcome.
 
-| Combinator | Error behavior | Cancellation behavior |
-|---|---|---|
-| `join` | Propagate the deterministic primary unhandled error | Cancel unfinished siblings and wait for cleanup |
-| `try_join` | Return `Err(primary)` for its common typed error | Cancel unfinished siblings and wait for cleanup |
-| `collect` | Convert each branch to `Result<T, E>` | Does not cancel siblings just because one branch fails |
-| `race` | Return first success; if all fail, propagate the deterministic primary error; empty input raises `TaskError::EmptyRace` | Cancel losing branches after success |
-| `map_concurrent` | Propagate the deterministic primary error | Cancel unfinished items and wait for cleanup |
-| `map_concurrent_collect` | Return one input-ordered `Result` per item | Does not cancel siblings just because one item fails |
+| Scope | Handling recoverable failures |
+|---|---|
+| Managed entry, `run`, `join`, `map_concurrent` | Fail fast and propagate the original primary error. |
+| `try_join` | Fail fast. Return `Err(primary)` for the selected family `X`. Propagate any unhandled family outside `X` in preference to a captured result. |
+| `collect`, `map_concurrent_collect` | Record each `Error<X>` as that item's `Err` and continue. Other unhandled families fail fast. |
+| `race` | Defer recoverable failures while success remains possible. On first success stop admission and cancel losers. Break same-turn success ties by lowest input index. If all fail, propagate the original primary error. |
 
-`std.task.run` uses the same fail-fast rule. Inherited handlers may recover
-within a child; an error that remains unhandled at the child boundary fails the
-owning scope. `join` and `try_join` have the same fail-fast behavior here;
-`collect`, not a silent `join` variation, provides per-branch results. Result
-collection requires a declared common error type or explicit error mapping;
-it does not change the single-Error rule of `?` or invent implicit error unions.
-The original typed failure is propagated after cancellation and cleanup, not
-fabricated as a normal task result. `try_join`, `collect` and
-`map_concurrent_collect` explicitly capture their selected error family as
-specified in section 3; they cannot catch shutdown from inside their own
-exhausted scope. Competing failures and the selected
-primary failure are trace-visible.
+Drain ready terminal notifications in task-id order within a dispatch turn.
+Among eligible failures that reach terminal state before cancellation settles,
+choose the lowest input index or tuple position. For directly started children
+use start order. Trace the primary and secondary failures. Cancellation itself
+cannot replace the primary failure.
 
-Fail-fast scopes choose the primary error by the lowest source branch index
-among failures that reach a terminal state before cancellation settles. Array
-operations use input index; tuple operations use tuple position. A scheduler
-turn drains ready terminal notifications before making this choice and orders
-same-turn notifications by task id. Secondary failures remain trace events and
-do not replace the primary error. This makes the selection independent of host
-completion polling order for failures already observed at the cancellation
-barrier.
+A surviving group can capture `Error<BudgetExceeded>` from a child's own
+exhausted bound when `X` selects that family. Cancellation, hard faults and
+shutdown of the group itself never become per-item results or race failures
+that another success can override.
 
-Cancellation is cooperative at runtime mediation points: model calls, tool calls,
-effect actions, memory APIs, waits, and loop boundaries. A purely deterministic
-CPU-bound branch may be cancelled at implementation-defined safe points.
-
-Cancellation must be trace-visible when it affects non-deterministic work or
-external actions.
+Observe cooperative cancellation at model and tool calls, effect actions,
+memory operations, waits and loop boundaries. CPU-bound work may also use
+implementation-defined safe points. Trace cancellation affecting
+nondeterministic work or external actions.
 
 `DefaultScheduler` uses a FIFO ready queue. Starting, yielding, or waking
 appends a task to the queue, and each dispatch runs one cooperative quantum.
@@ -334,16 +258,14 @@ captured continuation has one terminal resumption or disposal. A task may wait
 many times, capturing a fresh continuation at each suspension. A completion
 racing cancellation cannot resume the same continuation twice or revive a
 cancelled scope. Late completions are reconciled or discarded with trace
-evidence. Cancellation is not rollback: already executed external actions
-remain real and may require application-level reconciliation.
+evidence. Completed external actions survive cancellation and may require
+reconciliation.
 
-On cooperative failure, cancellation, or `finish`, the runtime unwinds the
-affected managed frames and runs their registered resource cleanup before the
-scope releases ownership. No `finally` keyword is added by this design; the
-cleanup guarantee belongs to resource/task execution contracts. Forced process
-termination is not a guarantee that arbitrary cleanup code can run. Catching a
-local cancellation error cannot clear the parent's cancellation state or reset
-its budgets.
+On cooperative failure, cancellation or `finish`, unwind affected frames and
+run [registered cleanup](19-standard-library.md#141-scope-and-cleanup)
+before releasing ownership. Preserve the primary outcome and trace secondary
+cleanup failures. Catching a local error cannot clear parent cancellation or
+reset budgets. Forced process termination may prevent cleanup.
 
 ## 11. Handlers In Concurrent Scopes
 
@@ -516,7 +438,7 @@ impl NewestFirst ~ Scheduler {
     }
 }
 
-@model("gpt-5.5")
+@model("configured-model")
 agent Reviewer = {};
 impl Reviewer {
     public flow run(self, request: string) -> string {
