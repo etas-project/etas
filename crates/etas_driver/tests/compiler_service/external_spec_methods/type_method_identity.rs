@@ -25,7 +25,7 @@ fn generic_spec_owner_witness_replays_through_binary_metadata_and_runtime_overla
             action.action,
             checked
                 .effect_registry
-                .action_by_name(&format!("{alias}.library.api.Probe::hit"))
+                .action_by_name(&format!("{alias}.library.api.Probe.hit"))
                 .unwrap()
         );
         let [etas_types::EffectArgRef::Type(ty)] = action.args.as_slice() else {
@@ -100,7 +100,7 @@ fn binary_generic_method_closures_replay_owner_and_shadowing_effect_binders() {
         let summary = &checked.effects.item_effects[&checked.entry.unwrap()];
         let expected_action = checked
             .effect_registry
-            .action_by_name(&format!("{alias}.library.api.Probe::hit"))
+            .action_by_name(&format!("{alias}.library.api.Probe.hit"))
             .unwrap();
         let expected_types = [
             etas_types::PrimitiveType::I32,
