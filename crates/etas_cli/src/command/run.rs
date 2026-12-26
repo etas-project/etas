@@ -1,7 +1,7 @@
 use std::{io::Write, path::PathBuf};
 
 use etas_core::{Diagnostic, DiagnosticCode, EffectDiagnosticCode};
-use etas_interpreter::api::{SettledRunResult as RunResult, codec, entry_requires_console};
+use etas_interpreter::api::{SettledRunResult as RunResult, codec};
 use etas_utils::ProfileHandle;
 
 use crate::{
@@ -369,7 +369,16 @@ pub(super) fn execute(
     super::interpreter::render_diagnostics(global, stderr, &compiled.sources, &result.diagnostics)?;
     super::interpreter::lifecycle::render_cancellation(global, &result, stderr)?;
 
-    render_run_result(global, stdout, &compiled, &result, report, &journal)?;
+    let uses_console = plan.runtime_program().entry_uses_console(plan.entry.item);
+    render_run_result(
+        global,
+        stdout,
+        &compiled,
+        uses_console,
+        &result,
+        report,
+        &journal,
+    )?;
 
     Ok(super::interpreter::lifecycle::result_exit(&result))
 }
@@ -518,6 +527,7 @@ fn render_run_result(
     global: &GlobalOptions,
     stdout: &mut dyn Write,
     compiled: &super::interpreter::CompiledRunInput,
+    uses_console: bool,
     result: &RunResult,
     report: std::sync::Arc<codec::JsonDocument>,
     journal: &super::interpreter::lifecycle::EventJournal,
@@ -554,12 +564,7 @@ fn render_run_result(
             journal.print_summary(stdout, &line, &report)?;
         }
         crate::args::global::OutputFormat::Human | crate::args::global::OutputFormat::Text => {
-            if !global.quiet
-                && !compiled
-                    .checked
-                    .as_ref()
-                    .is_some_and(entry_requires_console)
-            {
+            if !global.quiet && !uses_console {
                 super::interpreter::lifecycle::write_return_value(
                     stdout,
                     "run value: ",
