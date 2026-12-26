@@ -43,6 +43,18 @@ receipt. For cross-machine distribution, transfer the JSON compile result's
 The manifest authenticates the module and its source map. Execution checks the
 format, entry ABI, service bindings and runtime policy independently.
 
+Compilation shares a bounded worker pool across type checking, Effect solving,
+FIR analysis and code generation. In a profile, `compiler.worker_threads_created`
+counts those threads once. `abc.worker_threads_created` counts just the threads
+started during code generation. The SDK reader can use separate I/O workers.
+
+Within one compilation, Runtime links the same structurally verified bytes
+that the compiler emitted. The receipt and the cached manifest carry no
+in-process proof. Opening an external bundle always verifies the module again.
+Publication stages complete files and replaces each path atomically, with the
+manifest last. Like other rebuildable compiler outputs, the files may need
+recompilation after a power failure. This does not change application storage.
+
 ## Inspect an ABC source map
 
 ABC CLI 0.36.4 reads bundles with either legacy JSON maps (schema 1) or

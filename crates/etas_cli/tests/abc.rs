@@ -163,8 +163,10 @@ fn incremental_entry(root: &Path) {
     assert_eq!(count("frontend.type_bodies_executed"), 1);
     assert_eq!(count("frontend.type_bodies_reused"), 1);
     assert_eq!(count("abc.source_map_encodings"), 1);
+    assert_eq!(count("abc.module_verifications"), 1);
     let hit = invoke(root, &args);
     assert_eq!(hit["report"]["cache_hits"][0], "abc-source");
+    assert_eq!(hit["report"]["module_verifications"], 1);
     let clean = invoke(
         root,
         &[

@@ -19,8 +19,8 @@ mod delta;
 mod load;
 pub mod objects;
 mod queries;
-pub(crate) use load::compatible_manifest;
 pub use load::{LoadedStdSdk, load_standard_library_sdk};
+pub(crate) use load::{compatible_manifest, load_sdk};
 pub(crate) use queries::decode as decode_queries;
 
 pub const STD_SDK_SCHEMA: u32 = 3;
@@ -123,7 +123,7 @@ impl StdLibraryBuildOutput {
             bootstrap_identity: provider.bootstrap_identity.clone(),
         };
         let payload = queries::encode(&queries)?;
-        decode_queries(&payload)?;
+        decode_queries(&payload, None)?;
         write_file(&self.out_dir.join(PREPARED_QUERIES_PATH), &payload)?;
         self.manifest.prepared_queries_hash = Some(etas_package_metadata::blake3_hash(&payload));
         let bytes = serde_json::to_vec_pretty(&self.manifest).map_err(invalid)?;
@@ -193,7 +193,7 @@ pub fn install_standard_library(
                 .out_dir
                 .parent()
                 .expect("installed std has a sysroot");
-            let sdk = load::load_sdk(sysroot, Some((&output.manifest, image)))?;
+            let sdk = load::load_sdk(sysroot, Some((&output.manifest, image)), None)?;
             let provider = super::provider::StdProvider::from_loaded_sdk(sdk, &options.profile)?;
             output.publish_queries(&provider)?;
         }

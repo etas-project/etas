@@ -172,7 +172,7 @@ impl LoadedStdSdk {
 /// Load a complete installed std with no handwritten registry construction or
 /// per-symbol fallback. Checked-program publication follows in the frontend.
 pub fn load_standard_library_sdk(sysroot: &Path) -> Result<LoadedStdSdk, DriverError> {
-    load_sdk(sysroot, None)
+    load_sdk(sysroot, None, None)
 }
 
 pub(crate) fn compatible_manifest(root: &Path) -> Result<StdSdkManifest, DriverError> {
@@ -225,9 +225,10 @@ pub(crate) fn compatible_manifest(root: &Path) -> Result<StdSdkManifest, DriverE
     Ok(manifest)
 }
 
-pub(super) fn load_sdk(
+pub(crate) fn load_sdk(
     sysroot: &Path,
     built: Option<(&StdSdkManifest, LibraryHirImage)>,
+    signatures: Option<&etas_utils::ProfileHandle>,
 ) -> Result<LoadedStdSdk, DriverError> {
     let root = sysroot.join("std");
     let manifest = compatible_manifest(&root)?;
@@ -248,16 +249,20 @@ pub(super) fn load_sdk(
             &etas_package_metadata::blake3_hash(&bytes),
             expected,
         )?;
-        let queries = super::decode_queries(&bytes)?;
-        return Ok(LoadedStdSdk {
+        let mut sdk = LoadedStdSdk {
             root,
             manifest,
             public: Arc::default(),
             image: Arc::default(),
             recheck_input: None,
             object_index: Arc::default(),
-            prepared_queries: Some(queries),
-        });
+            prepared_queries: None,
+        };
+        sdk.prepared_queries = Some(super::decode_queries(
+            &bytes,
+            signatures.map(|profile| (&sdk, profile)),
+        )?);
+        return Ok(sdk);
     }
     let package = etas_package::read_manifest(&root)?;
     matches(

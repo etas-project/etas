@@ -8,7 +8,7 @@ use etas_code::{CallableId, DefinitionKey, descriptor::GenericOwner};
 use etas_package_metadata as metadata;
 use etas_std::{StdRegistry, StdRegistryBuilder, StdType};
 
-use super::sdk::{LoadedStdSdk, StdSdkManifest, installed_sysroot, load_standard_library_sdk};
+use super::sdk::{LoadedStdSdk, StdSdkManifest, installed_sysroot, load_sdk};
 use crate::DriverError;
 
 mod effects;
@@ -348,7 +348,7 @@ impl StdProvider {
         let sysroot = Self::sysroot(sysroot)?;
         let sdk = {
             let _decode = profile.span("std.decode_artifact", "std");
-            load_standard_library_sdk(&sysroot)?
+            load_sdk(&sysroot, None, with_signatures.then_some(profile))?
         };
         Self::open_queries(sdk, profile, with_signatures).map(Self::Artifact)
     }
@@ -365,7 +365,12 @@ impl StdProvider {
         profile: &etas_utils::ProfileHandle,
         with_signatures: bool,
     ) -> Result<Arc<ArtifactStdProvider>, DriverError> {
-        let prepared_signatures = if with_signatures && sdk.prepared_queries.is_some() {
+        let prepared_signatures = if with_signatures
+            && sdk
+                .prepared_queries
+                .as_ref()
+                .is_some_and(|queries| queries.interface.prepared_external.is_none())
+        {
             let _signatures = profile.span("std.load_imported_signatures", "std");
             Some(sdk.load_signatures()?)
         } else {

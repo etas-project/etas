@@ -7,6 +7,10 @@ use std::{
     sync::Arc,
 };
 
+// Private cache format for a toolchain-matched, authenticated SDK. The
+// portable signatures for a different package slot remain CBOR.
+const IMPORT_MAGIC: &[u8; 8] = b"ETASIMP1";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct BehaviorEntry {
     pub callable: CallableId,
@@ -39,11 +43,12 @@ pub(super) fn publish(
         .interface
         .prepare_imported_signatures(provider.registry.clone())
         .map_err(invalid)?;
-    let mut bytes = Vec::new();
-    ciborium::ser::into_writer(&imported, &mut bytes).map_err(invalid)?;
+    let mut bytes = IMPORT_MAGIC.to_vec();
+    bincode::serde::encode_into_std_write(&imported, &mut bytes, bincode::config::standard())
+        .map_err(invalid)?;
     let imported_signatures = output.bundle_store.write(
         &output.out_dir,
-        "artifacts/std.imported-signatures.cbor".into(),
+        "artifacts/std.imported-signatures.bin".into(),
         "imported-signatures",
         &bytes,
     )?;
@@ -137,18 +142,38 @@ impl LoadedStdSdk {
         &self,
     ) -> Result<(Arc<etas_types::PreparedExternalSignatures>, Arc<Vec<u8>>), DriverError> {
         let queries = self.prepared_queries.as_ref().expect("paired queries");
+        self.read_signatures(&queries.signatures, &queries.imported_signatures)
+    }
+
+    pub(super) fn read_signatures(
+        &self,
+        signatures: &StdBundleFile,
+        imported: &StdBundleFile,
+    ) -> Result<(Arc<etas_types::PreparedExternalSignatures>, Arc<Vec<u8>>), DriverError> {
         std::thread::scope(|scope| {
-            // Read and authenticate the portable fallback during CBOR import.
+            // Read and authenticate the portable fallback during signature import.
             // Both files stay lazy for consumers which only open the registry.
             let fallback = std::thread::Builder::new()
-                .spawn_scoped(scope, || self.load_bundle_file(&queries.signatures));
-            let bytes = self.load_bundle_file(&queries.imported_signatures)?;
-            let input = ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?;
+                .spawn_scoped(scope, || self.load_bundle_file(signatures));
+            let bytes = self.load_bundle_file(imported)?;
+            let input = if let Some(blob) = bytes.strip_prefix(IMPORT_MAGIC) {
+                let (input, consumed) = bincode::serde::decode_from_slice(
+                    blob,
+                    bincode::config::standard().with_limit::<{ 64 << 20 }>(),
+                )
+                .map_err(invalid)?;
+                if consumed != blob.len() {
+                    return Err(invalid("trailing bytes in imported std signatures"));
+                }
+                input
+            } else {
+                ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?
+            };
             let fallback = match fallback {
                 Ok(worker) => worker
                     .join()
                     .map_err(|_| invalid("std signature reader panicked"))??,
-                Err(_) => self.load_bundle_file(&queries.signatures)?,
+                Err(_) => self.load_bundle_file(signatures)?,
             };
             Ok((Arc::new(input), Arc::new(fallback)))
         })

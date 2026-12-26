@@ -50,7 +50,8 @@ def main():
         parser.error("the installed CLI does not support ABC")
     manifest, = (prefix / "lib/etas").glob("*/std/manifest.json")
     names = {"etas_cli", "etas_driver", "etas_frontend", "etas_effects",
-             "etas_interpreter", "etas_core", "etas_std"}
+             "etas_interpreter", "etas_core", "etas_std", "etas_utils",
+             "etas_hir", "etas_hir_analysis", "etas_types"}
     if abc:
         # The temporary workspace that built the ABC binary is gone by now.
         # Its lockfile includes the compiler and Runtime absent from the CLI workspace.
@@ -61,7 +62,9 @@ def main():
         with args.abc_lock.open("rb") as stream:
             packages = tomllib.load(stream)["package"]
         names.update({"etas_optimizing", "etas_abc_runtime", "abc-runtime",
-                      "abc-format", "abc-isa", "abc-verify"})
+                      "abc-format", "abc-isa", "abc-verify", "abc-engine", "abc-jit",
+                      "etas_lowering", "etas_fir", "etas_fir_analysis", "etas_fir_opt",
+                      "etas_fir_transforms", "etas_abstract_interp", "etas_abc_codegen"})
     else:
         packages = json.loads(subprocess.check_output(
             ["cargo", "metadata", "--locked", "--offline", "--filter-platform", args.target,

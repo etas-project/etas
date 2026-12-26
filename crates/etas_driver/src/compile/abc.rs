@@ -195,14 +195,43 @@ pub fn compile_installed(
     {
         return Ok(hit);
     }
-    options.std_provider =
-        StdProvider::artifact_profiled(Some(&root), &options.profile).map_err(input_error)?;
+    // Once the exact product missed, the authenticated revision and the
+    // SDK are independent reads. Do not use a speculative result until the
+    // loaded SDK and final project options match the discovery snapshot.
+    let input = &project.loaded.input.options;
+    let profile = &options.profile;
+    let (provider, revision) = std::thread::scope(|scope| {
+        let reader = match (&mut cache, &early) {
+            (Some(cache), Some((keys, _))) if jobs.get() > 1 => std::thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    let _span = profile.span("abc.lookup_revision", "compiler");
+                    cache.revision(keys.project, input, &TargetProfile::default())
+                })
+                .ok(),
+            _ => None,
+        };
+        let provider = StdProvider::artifact_profiled(Some(&root), profile);
+        let revision = reader.map(|r| r.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        (provider, revision)
+    });
+    let initial_options = revision.as_ref().map(|_| input.clone());
+    options.std_provider = provider.map_err(input_error)?;
     options.std_provider.prepare_for_abc();
     let loaded = project.load(&options).map_err(input_error)?;
     if let Some((keys, manifest)) = early
         && matches!(&options.std_provider, StdProvider::Artifact(p) if p.sdk.manifest == manifest && p.sdk.prepared_queries.is_some())
     {
-        return compile_miss(options, loaded, emit, jobs, training, cache, Some(keys));
+        let revision =
+            revision.filter(|_| initial_options.as_ref() == Some(&loaded.loaded.input.options));
+        return compile_miss(
+            options,
+            loaded,
+            emit,
+            jobs,
+            training,
+            cache,
+            Some((keys, revision)),
+        );
     }
     compile_cached(options, loaded, emit, jobs, training, cache)
 }
@@ -221,6 +250,11 @@ fn lookup(
         &RuntimeCatalog,
     )?;
     options.profile.counter("abc.source_cache_hits", 1);
+    if options.profile.is_enabled() {
+        options.profile.counter("frontend.parsed_source_files", 0);
+        options.profile.counter("frontend.reused_parsed_sources", 0);
+        super::record_body_counts(options, Default::default(), 0, 0);
+    }
     Some(hit)
 }
 
@@ -264,7 +298,15 @@ fn compile_cached(
     {
         return Ok(hit);
     }
-    compile_miss(options, loaded, emit, jobs, training, cache, keys)
+    compile_miss(
+        options,
+        loaded,
+        emit,
+        jobs,
+        training,
+        cache,
+        keys.map(|keys| (keys, None)),
+    )
 }
 
 fn compile_miss(
@@ -274,39 +316,42 @@ fn compile_miss(
     jobs: NonZeroUsize,
     training: Training,
     mut cache: Option<compiler::cache::DiskCache>,
-    keys: Option<cache::Keys>,
+    indexed: Option<(cache::Keys, Option<compiler::cache::Revision>)>,
 ) -> Result<Compilation, Vec<Diagnostic>> {
     let target = TargetProfile::default();
-    let mut revision = if let (Some(cache), Some(keys)) = (&mut cache, keys)
+    let source = indexed.as_ref().map(|(keys, _)| keys.source);
+    let mut revision = if let (Some(cache), Some((keys, prepared))) = (&mut cache, indexed)
         && !loaded
             .package_environment
             .as_ref()
             .is_some_and(|env| !env.dependencies.is_empty())
     {
-        let _span = options.profile.span("abc.lookup_revision", "compiler");
-        Some(cache.revision(keys.project, &loaded.loaded.input.options, &target))
+        Some(prepared.unwrap_or_else(|| {
+            let _span = options.profile.span("abc.lookup_revision", "compiler");
+            cache.revision(keys.project, &loaded.loaded.input.options, &target)
+        }))
     } else {
         None
     };
-    let checked = etas_effects::pipeline::with_effect_workers(jobs.get(), || {
-        checked_input(&options, loaded, revision.as_mut())
-    })?;
-    let _span = options.profile.span("optimizing.compile", "compiler");
-    // The driver retains the SDK restoration caches. Lowering only needs
-    // the resolved project and the cache configuration.
-    drop(options);
-    let req = CompileRequest {
-        checked,
-        target: &target,
-        abi: &RuntimeCatalog,
-        emit,
-        jobs,
-        control: None,
-    };
-    if let Some(mut cache) = cache {
-        return cache.compile_revision(req, keys.map(|k| k.source), revision);
-    }
-    compiler::compile_training(req, training)
+    etas_utils::CompilerExecutor::for_request(jobs.get()).scope(|| {
+        let checked = checked_input(&options, loaded, revision.as_mut())?;
+        let _span = options.profile.span("optimizing.compile", "compiler");
+        // The driver retains the SDK restoration caches. Lowering only needs
+        // the resolved project and the cache configuration.
+        drop(options);
+        let req = CompileRequest {
+            checked,
+            target: &target,
+            abi: &RuntimeCatalog,
+            emit,
+            jobs,
+            control: None,
+        };
+        if let Some(mut cache) = cache {
+            return cache.compile_revision(req, source, revision);
+        }
+        compiler::compile_training(req, training)
+    })
 }
 
 fn display(e: impl std::fmt::Display) -> String {
@@ -411,27 +456,9 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
         f.write_all(bytes).map_err(display)?;
         files.push((dest, f));
     }
-    // Submit the independent flushes together. All must finish before
-    // the first rename; the manifest remains the final commit point.
-    if !files.is_empty() {
-        std::thread::scope(|scope| -> Result<(), String> {
-            let writes = files
-                .iter()
-                .map(|(_, file)| {
-                    std::thread::Builder::new()
-                        .spawn_scoped(scope, || file.as_file().sync_all())
-                        .map_err(display)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            for write in writes {
-                write
-                    .join()
-                    .map_err(|_| "ABC output sync failed")?
-                    .map_err(display)?;
-            }
-            Ok(())
-        })?;
-    }
+    // Like HIR outputs these files are rebuildable. Stage complete writes
+    // and use atomic replacement for visibility. A power loss can require
+    // recompilation. Loaders authenticate all three files on every open.
     // The receipt authenticates both the root and the map via the canonical
     // manifest. The manifest is the commit point and is always published last.
     let receipt = application::receipt(hash, true).map_err(display)?;
@@ -473,7 +500,7 @@ pub fn load_profiled(
     let map = fs::read(sidecar(path, ".map")).map_err(display)?;
     drop(read);
     let (program, bindings) = manifest.link_bytes(&root, &map, profile)?;
-    let training = compiler::TrainingRun::load(&manifest, &root, &map)?.map(|run| {
+    let training = compiler::TrainingRun::load(&manifest, &program, &map)?.map(|run| {
         let output = path.with_extension("prof");
         (
             run,

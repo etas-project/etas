@@ -420,7 +420,12 @@ impl Output<'_> {
             ("fir.analysis_requests", report.analysis_requests),
             ("fir.analysis_cache_hits", report.analysis_cache_hits),
             ("fir.scc_cache_hits", report.scc_cache_hits),
+            ("abc.module_verifications", report.module_verifications),
             ("abc.source_map_encodings", report.source_map_encodings),
+            (
+                "compiler.worker_threads_created",
+                report.compiler_worker_threads_created,
+            ),
             ("abc.worker_threads_created", report.worker_threads_created),
         ] {
             profile.counter(key, count as u64);
@@ -431,10 +436,6 @@ impl Output<'_> {
                 let publish = profile.span("abc.publish", "compiler");
                 let digest = self.runtime_result("publish", abc::publish(&bundle, &args.output))?;
                 drop(publish);
-                profile.counter(
-                    "abc.module_verifications",
-                    (report.module_verifications + 1) as u64,
-                );
                 if self.json() {
                     let _span = profile.span("abc.write_report", "compiler");
                     json_line(
@@ -471,10 +472,6 @@ impl Output<'_> {
             (Request::Run(args), Product::Abc(bundle)) => {
                 let runtime = settings(self.global, &args.abc, args.runtime.max_tool_rounds)?;
                 let program = self.runtime_result("link", abc::link(&bundle))?;
-                profile.counter(
-                    "abc.module_verifications",
-                    (report.module_verifications + 1) as u64,
-                );
                 let execution = self.runtime_result(
                     "execute",
                     abc::run(&program, &args.runtime.program_args, &runtime),
