@@ -15,7 +15,7 @@ fn generic_spec_owner_witness_replays_through_binary_metadata_and_runtime_overla
         let summary = &checked.effects.item_effects[&checked.entry.unwrap()];
         assert_eq!(summary.escaping_effects, summary.requested_actions);
         assert_eq!(summary.requested_actions.effects.iter().count(), 1);
-        let etas_effects::ActionTraceDomain::Event(event) = &summary.action_trace else {
+        let etas_effects::ActionTraceDomain::Event(event) = summary.action_trace.structure() else {
             panic!("one instantiated method event: {:?}", summary.action_trace);
         };
         let etas_effects::Effect::AppliedAction(action) = &event.action else {
@@ -130,12 +130,12 @@ fn binary_generic_method_closures_replay_owner_and_shadowing_effect_binders() {
                 .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(types, expected_types.into(), "{alias}: {row:?}");
         }
-        let etas_effects::ActionTraceDomain::Seq(events) = &summary.action_trace else {
+        let etas_effects::ActionTraceDomain::Seq(events) = summary.action_trace.structure() else {
             panic!("ordered callback trace: {:?}", summary.action_trace);
         };
         assert_eq!(events.len(), 2, "{alias}: {events:?}");
         for (event, expected) in events.iter().zip(expected_types) {
-            let etas_effects::ActionTraceDomain::Event(event) = event else {
+            let etas_effects::ActionTraceDomain::Event(event) = event.structure() else {
                 panic!("concrete callback event: {event:?}");
             };
             let etas_effects::Effect::AppliedAction(action) = &event.action else {
