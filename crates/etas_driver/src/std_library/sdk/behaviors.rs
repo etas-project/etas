@@ -181,8 +181,7 @@ impl LoadedStdSdk {
 
     pub(crate) fn load_behaviors(
         &self,
-        registry: &etas_std::StdRegistry,
-        consumer: Option<(&etas_hir::HirProgram, &etas_types::TypeOutput)>,
+        consumer: Option<&etas_frontend::StandardLibraryRequirements>,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<StandardLibraryBehaviors, DriverError> {
         let _load = profile.span("std.load_public_behaviors", "std");
@@ -191,50 +190,10 @@ impl LoadedStdSdk {
             .as_ref()
             .expect("paired queries")
             .behaviors;
-        let consumer = consumer.filter(|(_, types)| types.facts.definition_operations.is_empty());
         let selected = match consumer {
             None => (0..entries.len()).collect::<BTreeSet<_>>(),
-            Some((hir, types)) => {
-                let mut required = types
-                    .facts
-                    .referenced_external_methods()
-                    .into_iter()
-                    .map(CallableId::method)
-                    .collect::<BTreeSet<_>>();
-                required.extend(
-                    types
-                        .facts
-                        .value_equality_dependencies(&types.store)
-                        .into_iter()
-                        .map(CallableId::method),
-                );
-                required.extend(
-                    types
-                        .facts
-                        .generic_method_dependencies(&types.store)
-                        .map_err(invalid)?
-                        .into_iter()
-                        .map(CallableId::method),
-                );
-                required.extend(
-                    types
-                        .facts
-                        .library_flow_calls
-                        .values()
-                        .map(|call| call.callable.clone()),
-                );
-                // Function values have no call fact; retain their resolved declaration.
-                for (_, expression) in hir.exprs.iter() {
-                    if let etas_hir::HirExpr::Path(path) = expression
-                        && let etas_hir::ResolveResult::Resolved(symbol) = path.resolution
-                        && let Some(etas_hir::SymbolDef::ImportAlias { path, .. }) =
-                            hir.symbols.get(symbol).map(|s| &s.def)
-                        && let Some(symbol) = registry.lookup_qualified(path)
-                        && let Some(binding) = registry.body_binding(symbol.id)
-                    {
-                        required.insert(binding.callable.clone());
-                    }
-                }
+            Some(requirements) => {
+                let required = requirements.object_roots().map_err(invalid)?;
                 let package = self
                     .prepared_queries
                     .as_ref()

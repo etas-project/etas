@@ -1,7 +1,7 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use etas_code::{CallableId, DefinitionKey, descriptor::GenericOwner};
@@ -32,6 +32,17 @@ pub struct ArtifactStdProvider {
     library: OnceLock<Result<Arc<etas_frontend::StandardLibrary>, String>>,
     pub identity: String,
     pub bootstrap_identity: String,
+    view: Arc<Mutex<Option<CheckedView>>>,
+}
+
+/// A single bounded slot per provider. Never store the caller-specific link,
+/// run cache or ABI bindings here. Reattach the request profiler on reuse.
+#[derive(Debug)]
+struct CheckedView {
+    manifest: String,
+    definitions: BTreeSet<etas_hir::HirItemId>,
+    program: etas_frontend::CheckedProgram,
+    installed_layouts: Option<Arc<[u8]>>,
 }
 
 impl ArtifactStdProvider {
@@ -110,6 +121,21 @@ impl ArtifactStdProvider {
         consumer: &etas_frontend::CheckedProgramData,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<Arc<etas_frontend::StandardLibrary>, DriverError> {
+        self.executable_library_with_access(
+            consumer,
+            profile,
+            etas_frontend::DiskCacheAccess::read_write(),
+            true,
+        )
+    }
+
+    pub(crate) fn executable_library_with_access(
+        &self,
+        consumer: &etas_frontend::CheckedProgramData,
+        profile: &etas_utils::ProfileHandle,
+        access: etas_frontend::DiskCacheAccess,
+        retain_view: bool,
+    ) -> Result<Arc<etas_frontend::StandardLibrary>, DriverError> {
         // The frontend has just dropped its type-checking workspaces. Reclaim
         // free pages before decoding the executable SDK for the ABC backend.
         #[cfg(feature = "abc")]
@@ -131,68 +157,53 @@ impl ArtifactStdProvider {
         let Some(_) = &self.sdk.prepared_queries else {
             return full();
         };
-        // Reflection and caller-performed actions can introduce execution roots
-        // beyond ordinary imported callables. They retain the complete SDK.
-        if consumer.requires_definition_catalog()
-            || !consumer.types.definition_operations.is_empty()
-            || !consumer.types.action_calls.is_empty()
-        {
+        let requirements = consumer.standard_library_requirements();
+        profile.counter(
+            "std.checked_executable_roots",
+            requirements.executable_roots.len() as u64,
+        );
+        if requirements.catalog_reason.is_some() {
             return full();
         }
-        let mut required = std::collections::BTreeSet::new();
-        required.extend(
-            consumer
-                .types
-                .library_flow_calls
-                .values()
-                .map(|call| call.callable.clone()),
-        );
-        for symbol in consumer.referenced_standard_symbols() {
-            if consumer
-                .std_registry
-                .symbol(symbol)
-                .is_some_and(|symbol| matches!(symbol.decl, etas_std::StdDecl::Value(_)))
-            {
-                return full();
-            }
-            if let Some(binding) = consumer.std_registry.body_binding(symbol) {
-                required.insert(binding.callable.clone());
-            }
-        }
-        required.extend(
-            consumer
-                .referenced_standard_methods()
-                .into_iter()
-                .map(etas_code::CallableId::method),
-        );
-        required.extend(
-            consumer
-                .types
-                .value_equality_dependencies(&consumer.type_store)
-                .into_iter()
-                .map(etas_code::CallableId::method),
-        );
-        required.extend(
-            consumer
-                .types
-                .generic_method_dependencies(&consumer.type_store)
-                .map_err(invalid)?
-                .into_iter()
-                .map(etas_code::CallableId::method),
-        );
         let index = self.sdk.object_index()?;
-        let Some(roots) = required
-            .iter()
-            .map(|callable| index.callable(callable))
-            .collect::<Option<Vec<_>>>()
+        let Some(roots) = requirements
+            .object_roots()
+            .map_err(invalid)?
+            .map(|callable| index.callable(&callable))
+            .collect::<Option<BTreeSet<_>>>()
         else {
             return full();
         };
-        let roots = roots.into_iter().collect::<std::collections::BTreeSet<_>>();
-        let definitions = index.closure(roots.iter().copied());
+        // The checked-project pass omits this loader entirely for signature-only imports.
+        if roots.is_empty() {
+            return Err(invalid(
+                "an executable SDK view needs at least one checked root",
+            ));
+        }
+        let definitions = {
+            let _phase = profile.span("std.definition_closure", "std");
+            index.closure(roots)
+        };
+        let identity = self.sdk.manifest.identity()?;
+        if retain_view
+            && let Ok(cache) = self.view.lock()
+            && let Some(view) = cache.as_ref()
+            && view.manifest == identity
+            && view.definitions == definitions
+        {
+            profile.counter("std.checked_view_hit", 1);
+            return Ok(Arc::new(etas_frontend::StandardLibrary {
+                run_cache: None,
+                profile: profile.clone(),
+                installed_layouts: view.installed_layouts.clone(),
+                program: view.program.clone(),
+                interface: self.interface.clone(),
+            }));
+        }
+        profile.counter("std.checked_view_hit", 0);
         let image = self
             .sdk
-            .assemble_objects(&definitions, profile, Some(&roots))?;
+            .assemble_objects(&definitions, profile, access, &identity)?;
         let publication = self
             .installed_effect_analysis(profile)?
             .expect("installed SDK publication");
@@ -200,6 +211,14 @@ impl ArtifactStdProvider {
         let program = image
             .into_checked_from_installed_analysis(&self.sdk.root, &publication, profile)
             .map_err(invalid)?;
+        if retain_view && let Ok(mut cache) = self.view.lock() {
+            *cache = Some(CheckedView {
+                manifest: identity,
+                definitions,
+                program: program.clone(),
+                installed_layouts: installed_layouts.clone(),
+            });
+        }
         Ok(Arc::new(etas_frontend::StandardLibrary {
             run_cache: None,
             profile: profile.clone(),
@@ -399,6 +418,7 @@ impl StdProvider {
                 registry,
                 interface,
                 library: OnceLock::new(),
+                view: Default::default(),
                 identity,
                 bootstrap_identity,
             }));
@@ -490,6 +510,7 @@ impl StdProvider {
             registry,
             interface,
             library: OnceLock::new(),
+            view: Default::default(),
             identity,
             bootstrap_identity,
         }))

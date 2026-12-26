@@ -405,3 +405,99 @@ public enum Reply<T> { Empty, Item(T), Named { value: T }, }
     let plan = etas_interpreter::Interpreter.plan(&checked, Default::default());
     assert!(plan.plan.is_some(), "{:?}", plan.diagnostics);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn checked_sdk_view_is_reused_without_reusing_the_generic_consumer_link() {
+    use std::sync::Arc;
+    let fixture = Fixture::new();
+    fs::write(
+        fixture.0.join("library/std/text/extra.es"),
+        "module std.text; public flow echo<T>(value:T) -> T { return value; }",
+    )
+    .unwrap();
+    let mut options = DriverOptions {
+        cache_mode: crate::DriverCacheMode::Off,
+        profile: etas_utils::ProfileHandle::enabled("compile"),
+        ..Default::default()
+    };
+    let root = fixture.0.join("sdk");
+    let built = sdk::install_standard_library(
+        &options,
+        sdk::StdLibraryBuildRequest {
+            manifest_path: fixture.0.join("etas.toml"),
+            out_dir: root.join("std"),
+        },
+        |_| Ok(None),
+    )
+    .unwrap();
+    // This test is the producer. Verify the published queries directly against
+    // its output instead of installing an executable receipt on the test runner.
+    let mut sdk = sdk::load_standard_library_sdk(&root).unwrap();
+    let bytes = fs::read(built.out_dir.join("artifacts/std.queries")).unwrap();
+    assert_eq!(
+        Some(etas_package_metadata::blake3_hash(&bytes)),
+        built.manifest.prepared_queries_hash
+    );
+    sdk.prepared_queries = Some(sdk::decode_queries(&bytes, None).unwrap());
+    options.std_provider = provider::StdProvider::Artifact(
+        provider::StdProvider::from_loaded_sdk(sdk, &options.profile).unwrap(),
+    );
+    let app = fixture.0.join("app");
+    fs::create_dir_all(app.join("src/app")).unwrap();
+    fs::write(app.join("etas.toml"), "[package]\nname = 'consumer'\nversion = '0.1.0'\nedition = '2026'\n[source]\nroot = 'src'\n[[bin]]\nname = 'consumer'\nmodule = 'app.main'\nflow = 'main'\n").unwrap();
+    let compile = |body: &str| {
+        let file = app.join("src/app/main.es");
+        fs::write(&file, format!("module app.main; import std.text.{{echo}}; flow main(args:Array<string>) -> i32 {{ {body} }}")).unwrap();
+        let output = crate::compile_runnable_project(
+            &options,
+            LoadProjectRequest {
+                paths: vec![file],
+                all: false,
+                entry_policy: EntryPolicy::Runnable,
+                flow: None,
+                bin: None,
+                source_dependency_mode: SourceDependencyMode::MetadataOnly,
+            },
+            SnapshotDetailLevel::None,
+        )
+        .unwrap()
+        .response
+        .output;
+        assert!(output.checked.is_some(), "{:?}", output.diagnostics);
+        let checked = output.checked.unwrap();
+        let plan = etas_interpreter::Interpreter.plan(&checked, Default::default());
+        assert!(plan.plan.is_some(), "{:?}", plan.diagnostics);
+        checked
+    };
+    assert!(compile("return 5;").standard_library.is_none());
+    let first = compile("return echo(7);");
+    let second = compile(r#"if echo("ok") == "ok" { return 1; } return 0;"#);
+    let a = &first.standard_library.as_ref().unwrap().program;
+    let b = &second.standard_library.as_ref().unwrap().program;
+    assert!(Arc::ptr_eq(a.hir.shared_program(), b.hir.shared_program()));
+    assert!(!Arc::ptr_eq(a, b));
+    let report = options.profile.finish_report("ok").unwrap();
+    assert_eq!(
+        report
+            .spans
+            .iter()
+            .filter(|s| s.name == "std.assemble_checked_objects")
+            .count(),
+        1
+    );
+    assert_eq!(
+        report
+            .spans
+            .iter()
+            .filter(|s| s.name == "std.consumer.link_for_execution")
+            .count(),
+        2
+    );
+    assert!(
+        report
+            .counters
+            .iter()
+            .any(|c| c.name == "std.checked_view_hit" && c.value == 1)
+    );
+}

@@ -2,7 +2,8 @@
 //! This path does not read or write interpreter application images.
 use super::{
     DriverError, DriverOptions, LoadProjectRequest, SourceDependencyMode, StdLinkage, application,
-    compile_loaded_run, frontend_session, load_project, record_pipeline_profile,
+    compile_loaded_run, frontend_session_with_library, load_project, record_pipeline_profile,
+    session_options,
 };
 pub use compiler::{AbcBundle, Compilation, Diagnostic, Emit, Product, SourceMap, Training};
 use etas_frontend::{CheckedProject, ExecutionTarget, ProjectOutput, SnapshotDetailLevel};
@@ -51,7 +52,8 @@ fn check_entry(
         .response
         .output);
     }
-    let session = frontend_session(options)?;
+    let session =
+        frontend_session_with_library(options, StdLinkage::Executable, session_options(options)?)?;
     let _span = options.profile.span_with_attrs(
         "frontend.check",
         "frontend",

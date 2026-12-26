@@ -92,7 +92,12 @@ impl LoadedStdSdk {
     fn read_image(&self) -> Result<LibraryHirImage, DriverError> {
         let index = self.object_index()?;
         let definitions = index.definitions.keys().copied().collect();
-        self.assemble_objects(&definitions, &etas_utils::ProfileHandle::disabled(), None)
+        self.assemble_objects(
+            &definitions,
+            &etas_utils::ProfileHandle::disabled(),
+            etas_frontend::DiskCacheAccess::disabled(),
+            &self.manifest.identity()?,
+        )
     }
 
     fn read_public(&self) -> Result<etas_package_metadata::PackageMetadata, DriverError> {

@@ -55,6 +55,35 @@ Publication stages complete files and replaces each path atomically, with the
 manifest last. Like other rebuildable compiler outputs, the files may need
 recompilation after a power failure. This does not change application storage.
 
+## Compiling against the installed standard library
+
+An unused import is checked against the SDK interface. Executable bodies are
+loaded for checked calls and values, including implicit operations. Resident
+sessions can reuse one checked SDK view per provider for an identical manifest
+and definition closure. Each consumer still gets its own ABI and type checks.
+
+The compiler and the interpreter share a per-user disk cache of raw SDK objects.
+`--cache-root` controls the project cache. To relocate the shared object packs,
+set `ETAS_STD_CACHE_ROOT`. The default is `$XDG_CACHE_HOME/etas/std-objects`
+or `$HOME/.cache/etas/std-objects`. Publishers retain at most 64 packs and
+512 MiB in total, evicting older publications first. Pack hits authenticate
+each object against the installed SDK and select the required definitions anew.
+
+| `--cache` | Read SDK packs | Publish SDK packs |
+| --- | --- | --- |
+| `off` | No | No |
+| `read-only` | Yes | No |
+| `write-only` | No | Yes |
+| `auto`, `read-write` | Yes | Yes |
+
+`auto` permits shared packs even when the workspace has no cache directory.
+The installed SDK remains the authoritative input in every mode. In a
+`--profile-out` report, `std.object_pack_cache_hit` records disk pack reuse
+and `std.checked_view_hit` records in-process view reuse. The
+`std.assemble_checked_objects`, `std.link_checked_view` and
+`std.consumer.link_for_execution` spans distinguish assembly, definition
+filtering within assembly and caller linking.
+
 ## Inspect an ABC source map
 
 ABC CLI 0.36.4 reads bundles with either legacy JSON maps (schema 1) or

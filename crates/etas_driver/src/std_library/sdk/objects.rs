@@ -15,9 +15,13 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{Cursor, Read, Write},
+    io::{self, Cursor, Read, Write},
+    ops::Range,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -78,7 +82,8 @@ impl LoadedStdSdk {
         &self,
         definitions: &BTreeSet<HirItemId>,
         profile: &etas_utils::ProfileHandle,
-        roots: Option<&BTreeSet<HirItemId>>,
+        access: etas_frontend::DiskCacheAccess,
+        identity: &str,
     ) -> Result<LibraryHirImage, DriverError> {
         let _load = profile.span("std.load_module_objects", "std");
         let index = self.object_index()?;
@@ -87,21 +92,39 @@ impl LoadedStdSdk {
         let files = std::iter::once(&objects.shared)
             .chain(selected.iter().map(|id| &objects.modules[id]))
             .collect::<Vec<_>>();
-        let cache = roots.and_then(|roots| cache_path(self, roots));
-        let cached = cache.as_deref().and_then(|path| read_pack(path, &files));
+        let cache = if access.can_read() || access.can_write() {
+            cache_path(self, identity, &files)
+        } else {
+            None
+        };
+        let cached = if access.can_read() {
+            let _read = profile.span("std.read_object_pack", "std");
+            cache.as_deref().and_then(|path| read_pack(path, &files))
+        } else {
+            None
+        };
         profile.counter("std.object_pack_cache_hit", cached.is_some() as u64);
-        let bytes = match cached {
-            Some(bytes) => bytes,
-            None => {
-                let bytes = files
-                    .iter()
-                    .map(|file| self.load_bundle_file(file))
-                    .collect::<Result<Vec<_>, _>>()?;
-                if let Some(path) = cache {
-                    write_pack(&path, &bytes);
-                }
-                bytes
+        // Borrow each module from one verified pack allocation on a hit.
+        // A cold read borrows the original individually verified bundle files.
+        let cold;
+        let bytes = if let Some(pack) = &cached {
+            pack.ranges
+                .iter()
+                .map(|range| &pack.bytes[range.clone()])
+                .collect::<Vec<_>>()
+        } else {
+            let _read = profile.span("std.read_canonical_objects", "std");
+            cold = files
+                .iter()
+                .map(|file| self.load_bundle_file(file))
+                .collect::<Result<Vec<_>, _>>()?;
+            if access.can_write()
+                && let Some(path) = cache
+            {
+                let _publish = profile.span("std.publish_object_pack", "std");
+                let _ = write_pack(&path, &cold);
             }
+            cold.iter().map(Vec::as_slice).collect()
         };
         profile.counter("std.loaded_body_modules", selected.len() as u64);
         profile.counter(
@@ -109,78 +132,161 @@ impl LoadedStdSdk {
             bytes.iter().map(|bytes| bytes.len() as u64).sum(),
         );
         profile.counter("std.loaded_canonical_objects", bytes.len() as u64);
-        let mut bytes = bytes.into_iter();
-        let shared = bytes.next().expect("shared checked SDK object");
+        let (shared, modules) = bytes.split_first().expect("shared checked SDK object");
         let _decode = profile.span("std.assemble_checked_objects", "std");
-        LibraryHirImage::from_checked_objects(&shared, index, bytes, definitions, profile)
+        LibraryHirImage::from_checked_objects(shared, index, modules, definitions, profile)
             .map_err(invalid)
     }
 }
 
-fn cache_path(sdk: &LoadedStdSdk, definitions: &BTreeSet<HirItemId>) -> Option<PathBuf> {
+// The pack contains the whole shared object and whole module objects, never
+// the caller's roots, definition filter, ABI projections or linked program.
+const MAGIC: &[u8; 8] = b"ETASPK02";
+const MAX_PACK_BYTES: u64 = 512 << 20;
+const MAX_PACK_COUNT: usize = 64;
+
+fn cache_path(sdk: &LoadedStdSdk, identity: &str, files: &[&StdBundleFile]) -> Option<PathBuf> {
     let root = std::env::var_os("ETAS_STD_CACHE_ROOT")
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("XDG_CACHE_HOME")
                 .map(PathBuf::from)
+                .filter(|root| root.is_absolute())
                 .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
                 .map(|root| root.join("etas/std-objects"))
         })?;
-    let mut key = blake3::Hasher::new_derive_key("etas.sdk.object-pack.v1");
-    key.update(sdk.manifest.identity().expect("SDK identity").as_bytes());
-    key.update(sdk.manifest.compiler_version.as_bytes());
-    key.update(sdk.manifest.native_binding_abi.as_bytes());
-    key.update(sdk.manifest.target.as_bytes());
-    // The manifest also binds the interpreter layout digest and object schema.
-    for definition in definitions {
-        key.update(&definition.0.to_le_bytes());
+    let mut key = blake3::Hasher::new_derive_key("etas.sdk.object-pack.v2");
+    key.update(MAGIC);
+    key.update(&sdk.manifest.body_schema.to_le_bytes());
+    for field in [
+        identity,
+        &sdk.manifest.compiler_version,
+        &sdk.manifest.native_binding_abi,
+        &sdk.manifest.target,
+    ]
+    .into_iter()
+    .chain(files.iter().map(|file| file.hash.as_str()))
+    {
+        key.update(&(field.len() as u64).to_le_bytes());
+        key.update(field.as_bytes());
     }
     Some(root.join(format!("{}.pack", key.finalize().to_hex())))
 }
 
-fn read_pack(path: &Path, expected: &[&StdBundleFile]) -> Option<Vec<Vec<u8>>> {
-    let bytes = fs::read(path).ok()?;
+struct Pack {
+    bytes: Vec<u8>,
+    ranges: Vec<Range<usize>>,
+}
+
+fn read_pack(path: &Path, expected: &[&StdBundleFile]) -> Option<Pack> {
+    let file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len > MAX_PACK_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(len as usize + 1);
+    file.take(len + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 != len {
+        return None;
+    }
     let mut input = Cursor::new(bytes.as_slice());
     let mut magic = [0; 8];
     input.read_exact(&mut magic).ok()?;
-    if &magic != b"ETASPK01" {
+    if &magic != MAGIC {
         return None;
     }
     let mut number = [0; 8];
     input.read_exact(&mut number).ok()?;
-    if u64::from_le_bytes(number) as usize != expected.len() {
+    if u64::from_le_bytes(number) != expected.len() as u64 {
         return None;
     }
-    let mut objects = Vec::with_capacity(expected.len());
+    let mut ranges = Vec::with_capacity(expected.len());
     for file in expected {
         input.read_exact(&mut number).ok()?;
         let start = input.position() as usize;
-        let end = start.checked_add(u64::from_le_bytes(number) as usize)?;
+        let end = start.checked_add(usize::try_from(u64::from_le_bytes(number)).ok()?)?;
         let bytes = bytes.get(start..end)?;
         if etas_package_metadata::blake3_hash(bytes) != file.hash {
             return None;
         }
-        objects.push(bytes.to_vec());
+        ranges.push(start..end);
         input.set_position(end as u64);
     }
-    (input.position() as usize == bytes.len()).then_some(objects)
+    (input.position() as usize == bytes.len()).then_some(Pack { bytes, ranges })
 }
 
-fn write_pack(path: &Path, objects: &[Vec<u8>]) {
-    // Derived caches are optional; write permission or an absent cache never
-    // changes which checked objects are selected or whether a program can run.
-    let store = || -> std::io::Result<()> {
-        fs::create_dir_all(path.parent().expect("object cache directory"))?;
-        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(b"ETASPK01")?;
+/// Stage with a unique, exclusively created name. Readers only open published
+/// snapshots; writers serialize the capacity check and atomic replacement.
+fn write_pack(path: &Path, objects: &[Vec<u8>]) -> io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let size = 16
+        + objects
+            .iter()
+            .map(|object| 8 + object.len() as u64)
+            .sum::<u64>();
+    if size > MAX_PACK_BYTES {
+        return Ok(());
+    }
+    let dir = path.parent().expect("object cache directory");
+    fs::create_dir_all(dir)?;
+    let tmp = path.with_extension(format!(
+        "{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = fs::File::create_new(&tmp)?;
+    let publish = || -> io::Result<()> {
+        file.write_all(MAGIC)?;
         file.write_all(&(objects.len() as u64).to_le_bytes())?;
         for object in objects {
             file.write_all(&(object.len() as u64).to_le_bytes())?;
             file.write_all(object)?;
         }
         drop(file);
-        fs::rename(temporary, path)
+        let lock = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("objects.lock"))?;
+        lock.lock()?;
+        prune(dir, path, size)?;
+        fs::rename(&tmp, path)
     };
-    let _ = store();
+    let result = publish();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+fn prune(dir: &Path, path: &Path, reserved: u64) -> io::Result<()> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let other = entry.path();
+        if other == path
+            || other.extension().is_none_or(|ext| ext != "pack")
+            || !other.file_stem().is_some_and(|name| {
+                let name = name.as_encoded_bytes();
+                name.len() == 64 && name.iter().all(u8::is_ascii_hexdigit)
+            })
+            || !entry.file_type()?.is_file()
+        {
+            continue;
+        }
+        let metadata = entry.metadata()?;
+        entries.push((metadata.modified()?, other, metadata.len()));
+    }
+    entries.sort_unstable();
+    let mut remaining = MAX_PACK_BYTES - reserved;
+    let mut slots = MAX_PACK_COUNT - 1;
+    for (_, other, len) in entries.into_iter().rev() {
+        if slots == 0 || len > remaining {
+            fs::remove_file(other)?;
+        } else {
+            slots -= 1;
+            remaining -= len;
+        }
+    }
+    Ok(())
 }

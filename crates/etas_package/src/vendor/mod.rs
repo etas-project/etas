@@ -164,14 +164,14 @@ fn unique_temp_path(parent: &Path, prefix: &str) -> PathBuf {
 
 pub fn read_package_index(package_root: &Path) -> Result<Option<PackageIndex>, PackageError> {
     let path = package_index_path(package_root);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let _lock = PackageFileLock::acquire(package_root.join(".etas").join("package-index.lock"))?;
-    let text = std::fs::read_to_string(&path).map_err(|source| PackageError::Io {
-        path: path.clone(),
-        source,
-    })?;
+    // write_package_index publishes by replacing the whole file. A single
+    // open handle sees one complete generation, even across a concurrent
+    // rename. Readers need neither the writer lock nor a writable workspace.
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(PackageError::Io { path, source }),
+    };
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|source| PackageError::Manifest {
@@ -490,6 +490,44 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn package_index_reads_a_single_published_snapshot() {
+        let root = temp_dir("index-snapshot");
+        assert_eq!(read_package_index(&root).unwrap(), None);
+        let path = package_index_path(&root);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "{").unwrap();
+        assert!(matches!(
+            read_package_index(&root),
+            Err(PackageError::Manifest { .. })
+        ));
+        let first: PackageIndex = serde_json::from_str(
+            r#"{"version":1,"package":{"name":"a","version":"1.0.0","edition":"2026"}}"#,
+        )
+        .unwrap();
+        let mut next = first.clone();
+        next.package.name = "second-generation".repeat(256);
+        write_package_index(&root, &first).unwrap();
+        {
+            let lock_path = root.join(".etas/package-index.lock");
+            let _writer = PackageFileLock::acquire(&lock_path).unwrap();
+            let owner = fs::read(&lock_path).unwrap();
+            assert_eq!(read_package_index(&root).unwrap().as_ref(), Some(&first));
+            assert_eq!(fs::read(&lock_path).unwrap(), owner);
+        }
+        thread::scope(|scope| {
+            let publish = scope.spawn(|| write_package_index(&root, &next));
+            while !publish.is_finished() {
+                let snapshot = read_package_index(&root).unwrap().unwrap();
+                assert!(snapshot == first || snapshot == next);
+                thread::yield_now();
+            }
+            publish.join().unwrap().unwrap();
+        });
+        assert_eq!(read_package_index(&root).unwrap(), Some(next));
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn vendor_definition_origin_is_part_of_the_locked_dependency_identity() {

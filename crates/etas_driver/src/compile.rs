@@ -94,6 +94,7 @@ pub use entry::{RunnableEntry, load_installed_runnable_entry, load_runnable_entr
 #[derive(Clone, Copy)]
 enum StdLinkage {
     Interface,
+    Resident,
     Executable,
     Deferred,
 }
@@ -499,7 +500,7 @@ fn dependency_overlay_changes_from_sources(
 pub fn frontend_session(
     options: &DriverOptions,
 ) -> Result<FrontendSession<FrontendSessionStore>, DriverError> {
-    frontend_session_with_library(options, StdLinkage::Executable, session_options(options)?)
+    frontend_session_with_library(options, StdLinkage::Resident, session_options(options)?)
 }
 
 fn frontend_session_with_library(
@@ -521,23 +522,35 @@ fn frontend_session_with_library(
             )
             .map_err(|error| DriverError::FrontendSession(format!("{error:?}")))?;
             let interface = provider.checking_interface(&options.profile)?;
+            let access = disk_cache_access(options);
+            // Retaining a second owner in a one-shot FIR compile prevents early
+            // reclamation of SDK analysis data. Resident sessions reuse the
+            // unbound view but link it against each new checked consumer.
+            let retain_view = matches!(linkage, StdLinkage::Resident)
+                || options.execution_target != etas_frontend::ExecutionTarget::Abc;
             if provider.sdk.prepared_queries.is_some() {
                 let behaviors = provider.clone();
                 let profile = options.profile.clone();
-                let access = disk_cache_access(options);
                 let run_cache = if matches!(linkage, StdLinkage::Deferred) {
                     crate::std_library::install_receipt::run_cache_directory(access)
                 } else {
                     None
                 };
-                let executable = if matches!(linkage, StdLinkage::Executable | StdLinkage::Deferred)
-                {
+                let executable = if matches!(
+                    linkage,
+                    StdLinkage::Executable | StdLinkage::Deferred | StdLinkage::Resident
+                ) {
                     let provider = provider.clone();
                     let profile = profile.clone();
                     Some(
                         std::sync::Arc::new(move |consumer: &etas_frontend::CheckedProgramData| {
                             let mut library = provider
-                                .executable_library_for(consumer, &profile)
+                                .executable_library_with_access(
+                                    consumer,
+                                    &profile,
+                                    access,
+                                    retain_view,
+                                )
                                 .map_err(|e| e.to_string())?;
                             if let Some((directory, build)) = &run_cache {
                                 let cache = etas_frontend::RunPreparationCache::new(
@@ -569,12 +582,21 @@ fn frontend_session_with_library(
                 } else {
                     None
                 };
-                return Ok(session.with_installed_standard_library(
+                return Ok(session.with_installed_standard_library_facts(
                     interface,
                     move |consumer| {
                         behaviors
                             .sdk
-                            .load_behaviors(&behaviors.registry, consumer, &profile)
+                            .load_behaviors(
+                                consumer.and_then(|(_, types, facts)| {
+                                    types
+                                        .facts
+                                        .definition_operations
+                                        .is_empty()
+                                        .then_some(facts)
+                                }),
+                                &profile,
+                            )
                             .map_err(|e| e.to_string())
                     },
                     executable,
@@ -582,12 +604,12 @@ fn frontend_session_with_library(
             }
             return Ok(match linkage {
                 StdLinkage::Interface => session.with_standard_library_interface(interface),
-                StdLinkage::Executable | StdLinkage::Deferred => {
+                StdLinkage::Executable | StdLinkage::Deferred | StdLinkage::Resident => {
                     let provider = provider.clone();
                     let profile = options.profile.clone();
                     session.with_deferred_standard_library(interface, move |consumer| {
                         provider
-                            .executable_library_for(consumer, &profile)
+                            .executable_library_with_access(consumer, &profile, access, retain_view)
                             .map_err(|error| error.to_string())
                     })
                 }
