@@ -137,10 +137,21 @@ impl LoadedStdSdk {
         &self,
     ) -> Result<(Arc<etas_types::PreparedExternalSignatures>, Arc<Vec<u8>>), DriverError> {
         let queries = self.prepared_queries.as_ref().expect("paired queries");
-        let bytes = self.load_bundle_file(&queries.imported_signatures)?;
-        let input = ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?;
-        let fallback = self.load_bundle_file(&queries.signatures)?;
-        Ok((Arc::new(input), Arc::new(fallback)))
+        std::thread::scope(|scope| {
+            // Read and authenticate the portable fallback during CBOR import.
+            // Both files stay lazy for consumers which only open the registry.
+            let fallback = std::thread::Builder::new()
+                .spawn_scoped(scope, || self.load_bundle_file(&queries.signatures));
+            let bytes = self.load_bundle_file(&queries.imported_signatures)?;
+            let input = ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?;
+            let fallback = match fallback {
+                Ok(worker) => worker
+                    .join()
+                    .map_err(|_| invalid("std signature reader panicked"))??,
+                Err(_) => self.load_bundle_file(&queries.signatures)?,
+            };
+            Ok((Arc::new(input), Arc::new(fallback)))
+        })
     }
 
     pub(crate) fn load_behaviors(

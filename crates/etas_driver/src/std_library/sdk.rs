@@ -18,8 +18,10 @@ mod behaviors;
 mod delta;
 mod load;
 pub mod objects;
+mod queries;
 pub(crate) use load::compatible_manifest;
 pub use load::{LoadedStdSdk, load_standard_library_sdk};
+pub(crate) use queries::decode as decode_queries;
 
 pub const STD_SDK_SCHEMA: u32 = 3;
 pub const STD_TOOLCHAIN_ID: &str = env!("ETAS_TOOLCHAIN_ID");
@@ -96,13 +98,6 @@ pub struct StdBundleFile {
     pub base: Option<Box<StdBundleFile>>,
 }
 
-pub(crate) fn decode_queries(bytes: &[u8]) -> Result<PreparedStdQueries, DriverError> {
-    let payload = bytes
-        .strip_prefix(b"ETASQRY8")
-        .ok_or_else(|| invalid("incompatible installed std queries"))?;
-    serde_json::from_slice(payload).map_err(invalid)
-}
-
 impl StdLibraryBuildOutput {
     pub fn publish_queries(
         &mut self,
@@ -127,8 +122,7 @@ impl StdLibraryBuildOutput {
             interface,
             bootstrap_identity: provider.bootstrap_identity.clone(),
         };
-        let mut payload = b"ETASQRY8".to_vec();
-        serde_json::to_writer(&mut payload, &queries).map_err(invalid)?;
+        let payload = queries::encode(&queries)?;
         decode_queries(&payload)?;
         write_file(&self.out_dir.join(PREPARED_QUERIES_PATH), &payload)?;
         self.manifest.prepared_queries_hash = Some(etas_package_metadata::blake3_hash(&payload));

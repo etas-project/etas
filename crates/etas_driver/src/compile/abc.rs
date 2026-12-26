@@ -32,6 +32,7 @@ pub struct Settings {
 fn check_entry(
     options: &DriverOptions,
     loaded: crate::LoadedDriverProject,
+    revision: Option<&mut compiler::cache::Revision>,
 ) -> Result<ProjectOutput, DriverError> {
     // Dependency overlays can require a second checked revision. An
     // independent entry can retire its inference state before linking the
@@ -56,9 +57,24 @@ fn check_entry(
         "frontend",
         std::collections::BTreeMap::from([("phase".to_owned(), "metadata".to_owned())]),
     );
-    let response = session
-        .check_entry_for_fir(loaded.loaded.input, options.profile.is_enabled())
-        .map_err(|error| DriverError::FrontendSession(format!("{error:?}")))?;
+    let timing = options.profile.is_enabled();
+    let response = if let Some(rev) = revision {
+        let previous = rev.frontend.take();
+        session
+            .check_entry_for_fir_incremental(
+                loaded.loaded.input,
+                timing,
+                previous.as_deref(),
+                rev.persist,
+            )
+            .map(|(response, snapshot)| {
+                rev.frontend = snapshot;
+                response
+            })
+    } else {
+        session.check_entry_for_fir(loaded.loaded.input, timing)
+    }
+    .map_err(|error| DriverError::FrontendSession(format!("{error:?}")))?;
     record_pipeline_profile(options, &response);
     options.profile.counter("runtime_overlay.iterations", 0);
     Ok(response.output)
@@ -69,8 +85,9 @@ fn check_entry(
 fn checked_input(
     options: &DriverOptions,
     loaded: crate::LoadedDriverProject,
+    revision: Option<&mut compiler::cache::Revision>,
 ) -> Result<CheckedProject, Vec<Diagnostic>> {
-    let output = check_entry(options, loaded)
+    let output = check_entry(options, loaded, revision)
         .map_err(|e| vec![Diagnostic::new("EABC_INPUT", e.to_string())])?;
     if options.profile.is_enabled()
         && let Some(artifacts) = &output.effect_pipeline_artifacts
@@ -142,6 +159,71 @@ pub fn compile(
     compile_loaded(options, loaded, emit, jobs, training)
 }
 
+fn input_error(e: DriverError) -> Vec<Diagnostic> {
+    vec![Diagnostic::new("EABC_INPUT", e.to_string())]
+}
+
+/// As for the HIR entry cache, authenticate the installed SDK before opening
+/// its type tables. On a miss, keep the same source snapshot for compilation.
+pub fn compile_installed(
+    mut options: DriverOptions,
+    mut request: LoadProjectRequest,
+    emit: Emit,
+    jobs: NonZeroUsize,
+    training: Training,
+    sysroot: Option<&Path>,
+) -> Result<Compilation, Vec<Diagnostic>> {
+    use crate::std_library::provider::StdProvider;
+    configure_target(&mut options);
+    request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
+    let mut cache = if matches!(training, Training::Off) {
+        cache::open(&options)
+    } else {
+        None
+    };
+    let mut project = crate::source::discover_project(&options, &request).map_err(input_error)?;
+    let root = StdProvider::sysroot(sysroot).map_err(input_error)?;
+    let early = if emit == Emit::Abc && cache.is_some() {
+        let std = root.join("std");
+        let manifest = crate::std_library::sdk::compatible_manifest(&std).map_err(input_error)?;
+        cache::installed(&options, &mut project, &std, &manifest).map(|keys| (keys, manifest))
+    } else {
+        None
+    };
+    if let (Some(cache), Some((keys, _))) = (&mut cache, &early)
+        && let Some(hit) = lookup(&options, cache, *keys, &project.loaded.input.options)
+    {
+        return Ok(hit);
+    }
+    options.std_provider =
+        StdProvider::artifact_profiled(Some(&root), &options.profile).map_err(input_error)?;
+    options.std_provider.prepare_for_abc();
+    let loaded = project.load(&options).map_err(input_error)?;
+    if let Some((keys, manifest)) = early
+        && matches!(&options.std_provider, StdProvider::Artifact(p) if p.sdk.manifest == manifest && p.sdk.prepared_queries.is_some())
+    {
+        return compile_miss(options, loaded, emit, jobs, training, cache, Some(keys));
+    }
+    compile_cached(options, loaded, emit, jobs, training, cache)
+}
+
+fn lookup(
+    options: &DriverOptions,
+    cache: &mut compiler::cache::DiskCache,
+    keys: cache::Keys,
+    compile_options: &etas_frontend::ProjectCompileOptions,
+) -> Option<Compilation> {
+    let _span = options.profile.span("abc.lookup_bundle", "compiler");
+    let hit = cache.lookup_abc(
+        keys.source,
+        compile_options,
+        &TargetProfile::default(),
+        &RuntimeCatalog,
+    )?;
+    options.profile.counter("abc.source_cache_hits", 1);
+    Some(hit)
+}
+
 pub(super) fn configure_target(options: &mut DriverOptions) {
     options.execution_target = ExecutionTarget::Abc;
     options.residual_target = Some(Default::default());
@@ -156,28 +238,58 @@ pub(super) fn compile_loaded(
     jobs: NonZeroUsize,
     training: Training,
 ) -> Result<Compilation, Vec<Diagnostic>> {
-    let target = TargetProfile::default();
-    let mut cache = if matches!(training, Training::Off) {
+    let cache = if matches!(training, Training::Off) {
         cache::open(&options)
     } else {
         None
     };
-    let source = if emit == Emit::Abc && cache.is_some() {
+    compile_cached(options, loaded, emit, jobs, training, cache)
+}
+
+fn compile_cached(
+    options: DriverOptions,
+    loaded: crate::LoadedDriverProject,
+    emit: Emit,
+    jobs: NonZeroUsize,
+    training: Training,
+    mut cache: Option<compiler::cache::DiskCache>,
+) -> Result<Compilation, Vec<Diagnostic>> {
+    let keys = if emit == Emit::Abc && cache.is_some() {
         cache::fingerprint(&options, &loaded)
     } else {
         None
     };
-    if let (Some(cache), Some(key)) = (&mut cache, source) {
-        let _span = options.profile.span("abc.lookup_bundle", "compiler");
-        if let Some(hit) =
-            cache.lookup_abc(key, &loaded.loaded.input.options, &target, &RuntimeCatalog)
-        {
-            options.profile.counter("abc.source_cache_hits", 1);
-            return Ok(hit);
-        }
+    if let (Some(cache), Some(keys)) = (&mut cache, keys)
+        && let Some(hit) = lookup(&options, cache, keys, &loaded.loaded.input.options)
+    {
+        return Ok(hit);
     }
+    compile_miss(options, loaded, emit, jobs, training, cache, keys)
+}
+
+fn compile_miss(
+    options: DriverOptions,
+    loaded: crate::LoadedDriverProject,
+    emit: Emit,
+    jobs: NonZeroUsize,
+    training: Training,
+    mut cache: Option<compiler::cache::DiskCache>,
+    keys: Option<cache::Keys>,
+) -> Result<Compilation, Vec<Diagnostic>> {
+    let target = TargetProfile::default();
+    let mut revision = if let (Some(cache), Some(keys)) = (&mut cache, keys)
+        && !loaded
+            .package_environment
+            .as_ref()
+            .is_some_and(|env| !env.dependencies.is_empty())
+    {
+        let _span = options.profile.span("abc.lookup_revision", "compiler");
+        Some(cache.revision(keys.project, &loaded.loaded.input.options, &target))
+    } else {
+        None
+    };
     let checked = etas_effects::pipeline::with_effect_workers(jobs.get(), || {
-        checked_input(&options, loaded)
+        checked_input(&options, loaded, revision.as_mut())
     })?;
     let _span = options.profile.span("optimizing.compile", "compiler");
     // The driver retains the SDK restoration caches. Lowering only needs
@@ -192,7 +304,7 @@ pub(super) fn compile_loaded(
         control: None,
     };
     if let Some(mut cache) = cache {
-        return cache.compile_indexed(req, source);
+        return cache.compile_revision(req, keys.map(|k| k.source), revision);
     }
     compiler::compile_training(req, training)
 }
@@ -273,7 +385,7 @@ fn digest(manifest: &[u8]) -> blake3::Hash {
 }
 
 pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
-    let map = bundle.verified_map_bytes()?;
+    let map = bundle.publication_map()?;
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -284,7 +396,7 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     let mut files = Vec::new();
     let parts = [
         (path.to_owned(), bundle.root.as_slice()),
-        (sidecar(path, ".map"), map.as_slice()),
+        (sidecar(path, ".map"), map.as_ref()),
         (sidecar(path, ".manifest.json"), manifest.as_slice()),
     ];
     // Preserve the existing publication only when *all* bytes still match.
@@ -297,8 +409,28 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     for (dest, bytes) in parts.into_iter().filter(|_| !unchanged) {
         let mut f = tempfile::NamedTempFile::new_in(dir).map_err(display)?;
         f.write_all(bytes).map_err(display)?;
-        f.as_file().sync_all().map_err(display)?;
         files.push((dest, f));
+    }
+    // Submit the independent flushes together. All must finish before
+    // the first rename; the manifest remains the final commit point.
+    if !files.is_empty() {
+        std::thread::scope(|scope| -> Result<(), String> {
+            let writes = files
+                .iter()
+                .map(|(_, file)| {
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, || file.as_file().sync_all())
+                        .map_err(display)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            for write in writes {
+                write
+                    .join()
+                    .map_err(|_| "ABC output sync failed")?
+                    .map_err(display)?;
+            }
+            Ok(())
+        })?;
     }
     // The receipt authenticates both the root and the map via the canonical
     // manifest. The manifest is the commit point and is always published last.

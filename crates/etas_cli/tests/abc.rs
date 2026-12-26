@@ -117,6 +117,7 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
     assert_eq!(artifact["status"], "Quiescent");
 
     if cfg!(feature = "cli-pkg") || std::env::var_os("ETAS_STD_DELIVERY_BINARY").is_some() {
+        incremental_entry(root);
         unicode_iterator_chain(root);
         bounded_channel_signal(root);
         wait_for_timer(root);
@@ -124,6 +125,68 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
         memory_store(root);
         filesystem_region(root);
     }
+}
+
+fn incremental_entry(root: &Path) {
+    let args = [
+        "--cache",
+        "read-write",
+        "--cache-root",
+        "build-cache",
+        "--profile-out",
+        "edit.json",
+        "compile",
+        "--target",
+        "abc",
+        "-O2",
+        "-o",
+        "edit.abc",
+        "edit.es",
+    ];
+    for value in [41, 42] {
+        fs::write(root.join("edit.es"), format!(
+            "flow pick(x:i32) -> i32 {{ return x + {value}; }}\nflow main(args:Array<string>) -> i32 {{ return pick(0); }}\n"
+        )).unwrap();
+        invoke(root, &args);
+    }
+    let profile: Value =
+        serde_json::from_slice(&fs::read(root.join("edit.json")).unwrap()).unwrap();
+    let count = |name: &str| {
+        profile["counters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["name"] == name)
+            .map(|c| c["value"].as_u64().unwrap())
+            .sum::<u64>()
+    };
+    assert_eq!(count("frontend.type_bodies_executed"), 1);
+    assert_eq!(count("frontend.type_bodies_reused"), 1);
+    assert_eq!(count("abc.source_map_encodings"), 1);
+    let hit = invoke(root, &args);
+    assert_eq!(hit["report"]["cache_hits"][0], "abc-source");
+    let clean = invoke(
+        root,
+        &[
+            "--cache",
+            "off",
+            "compile",
+            "--target",
+            "abc",
+            "-O2",
+            "-o",
+            "clean.abc",
+            "edit.es",
+        ],
+    );
+    assert_eq!(hit["digest"], clean["digest"]);
+    assert_eq!(
+        invoke(
+            root,
+            &["exec", "--backend", "abc", "--engine", "interp", "edit.abc"]
+        )["result"],
+        42
+    );
 }
 
 fn filesystem_region(root: &Path) {

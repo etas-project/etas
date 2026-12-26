@@ -734,14 +734,27 @@ fn record_pipeline_profile(options: &DriverOptions, response: &CheckResponse) {
             reachability.reachable_bodies.len() as u64,
         );
     }
-    options.profile.counter(
-        "frontend.type_checked_bodies",
-        response.output.type_body_outputs.len() as u64,
-    );
-    options.profile.counter(
-        "frontend.effect_checked_bodies",
-        response.output.effect_body_outputs.len() as u64,
-    );
+    let counts = &response.body_counts;
+    for (name, value) in [
+        ("type_checked_bodies", counts.type_checked),
+        ("effect_checked_bodies", counts.effect_checked),
+        ("type_bodies_executed", counts.type_checked),
+        ("type_bodies_reused", counts.type_reused),
+        (
+            "type_bodies_retained",
+            response.output.type_body_outputs.len(),
+        ),
+        ("effect_bodies_executed", counts.effect_checked),
+        ("effect_bodies_reused", counts.effect_reused),
+        (
+            "effect_bodies_retained",
+            response.output.effect_body_outputs.len(),
+        ),
+    ] {
+        options
+            .profile
+            .counter(format!("frontend.{name}"), value as u64);
+    }
     for record in &response.pipeline_records {
         let Some(timing) = &record.timing else {
             continue;

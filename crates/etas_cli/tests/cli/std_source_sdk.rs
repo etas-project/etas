@@ -450,6 +450,40 @@ public flow main(args: Array<string>) -> i32 {
 }
 
 #[test]
+fn installed_sdk_keeps_shared_default_dependencies_for_array_calls() {
+    // No log call here. The shared SDK still carries the default expression
+    // of std.log.emit and must be able to prepare its method dispatch.
+    let source = r#"module app;
+public flow main(args: Array<string>) -> i32 {
+    var total: i32 = [1, 2, 3].get(0).unwrap();
+    @limits([Iterations(2)])
+    for value in [10, 20, 30] {
+        total = total + value;
+    }
+    return total;
+}
+"#;
+    let root = package_fixture("sdk-array-methods", &[("main.es", source)]);
+    let output = source_cli_command()
+        .current_dir(&root)
+        .args([
+            "--no-config",
+            "--cache",
+            "off",
+            "--format",
+            "json",
+            "run",
+            "main.es",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["value"]["value"], "31", "{report}");
+    assert_eq!(compiled_number(&root, "main.es", &[]), "31");
+}
+
+#[test]
 fn compiled_entry_dispatches_each_existential_after_an_sdk_array_iteration() {
     let source = r#"module app;
 import std.runtime.checkpoint;

@@ -128,6 +128,15 @@ pub(super) fn validate(runtime: &ExecutionArgs) -> Result<(), CliError> {
     Ok(())
 }
 
+// Each write to ProcessOutput is one lifecycle I/O request. In particular,
+// formatting JSON token by token would enqueue thousands of tiny requests.
+fn json_line(out: &mut dyn Write, value: &impl serde::Serialize) -> Result<(), CliError> {
+    let mut output = BufWriter::with_capacity(64 * 1024, out);
+    serde_json::to_writer(&mut output, value).map_err(|error| io(error.into()))?;
+    output.write_all(b"\n").map_err(io)?;
+    output.flush().map_err(io)
+}
+
 fn io(source: std::io::Error) -> CliError {
     CliError::Io {
         path: "<output>".into(),
@@ -198,7 +207,7 @@ impl Output<'_> {
             value["type"] = json!("run_result");
             value["backend"] = json!("abc");
             value["value"] = json!(result);
-            writeln!(self.stdout, "{value}").map_err(io)?;
+            json_line(self.stdout, &value)?;
         } else if exit == CliExit::Success {
             if !self.global.quiet
                 && let Some(result) = result
@@ -247,10 +256,7 @@ impl Output<'_> {
                     source,
                 })?;
                 let map = self.runtime_result("load", abc::SourceMap::inspect(&bytes))?;
-                let mut output = BufWriter::new(&mut *self.stdout);
-                serde_json::to_writer(&mut output, &map).map_err(|error| io(error.into()))?;
-                writeln!(output).map_err(io)?;
-                output.flush().map_err(io)?;
+                json_line(self.stdout, &map)?;
                 return Ok(CliExit::Success);
             }
             Request::Exec(args) => {
@@ -323,8 +329,9 @@ impl Output<'_> {
             }
         };
         let level = input.optimization.level().map_err(CliError::InvalidUsage)?;
-        let options =
-            super::frontend::driver_options_with_optimization(self.global, profile, Some(level))?;
+        let options = super::frontend::base_driver_options(self.global, profile)
+            .with_optimization_level(level)
+            .map_err(super::frontend::driver_error)?;
         let paths = if input.paths.is_empty() {
             vec![crate::workspace::resolve_workspace(self.global)?]
         } else {
@@ -360,30 +367,34 @@ impl Output<'_> {
             }
             _ => abc::Training::Off,
         };
-        let compiled = match abc::compile(
-            options,
-            project,
-            input.emit,
-            input.jobs.unwrap_or(NonZeroUsize::MIN),
-            training,
-        ) {
+        let jobs = input.jobs.unwrap_or(NonZeroUsize::MIN);
+        let result = match self.global.std_provider {
+            crate::args::global::StdProviderChoice::Legacy => {
+                abc::compile(options, project, input.emit, jobs, training)
+            }
+            crate::args::global::StdProviderChoice::Artifact => abc::compile_installed(
+                options,
+                project,
+                input.emit,
+                jobs,
+                training,
+                self.global.sysroot.as_deref(),
+            ),
+        };
+        let compiled = match result {
             Ok(compiled) => compiled,
             Err(diagnostics) => {
                 match self.global.format {
-                    OutputFormat::Json => writeln!(
+                    OutputFormat::Json => json_line(
                         self.stderr,
-                        "{}",
-                        json!({"target":"abc","diagnostics":diagnostics})
-                    )
-                    .map_err(io)?,
+                        &json!({"target":"abc","diagnostics":diagnostics}),
+                    )?,
                     OutputFormat::Jsonl => {
                         for diagnostic in diagnostics {
-                            writeln!(
+                            json_line(
                                 self.stderr,
-                                "{}",
-                                json!({"type":"diagnostic","target":"abc","diagnostic":diagnostic})
-                            )
-                            .map_err(io)?;
+                                &json!({"type":"diagnostic","target":"abc","diagnostic":diagnostic}),
+                            )?;
                         }
                     }
                     _ => {
@@ -395,19 +406,44 @@ impl Output<'_> {
                 return Ok(CliExit::Diagnostics);
             }
         };
+        let report = &compiled.report;
+        for (key, count) in [
+            (
+                "lowering.generic_application_lookups",
+                report.generic_application_lookups,
+            ),
+            (
+                "lowering.generic_application_validations",
+                report.generic_application_validations,
+            ),
+            ("fir.body_clone_bytes", report.body_clone_bytes),
+            ("fir.analysis_requests", report.analysis_requests),
+            ("fir.analysis_cache_hits", report.analysis_cache_hits),
+            ("fir.scc_cache_hits", report.scc_cache_hits),
+            ("abc.source_map_encodings", report.source_map_encodings),
+            ("abc.worker_threads_created", report.worker_threads_created),
+        ] {
+            profile.counter(key, count as u64);
+        }
+        profile.counter("abc.cache_write_ns", report.cache_write_ns);
         match (request, compiled.product) {
             (Request::Compile(args), Product::Abc(bundle)) => {
+                let publish = profile.span("abc.publish", "compiler");
                 let digest = self.runtime_result("publish", abc::publish(&bundle, &args.output))?;
+                drop(publish);
+                profile.counter(
+                    "abc.module_verifications",
+                    (report.module_verifications + 1) as u64,
+                );
                 if self.json() {
-                    writeln!(
+                    let _span = profile.span("abc.write_report", "compiler");
+                    json_line(
                         self.stdout,
-                        "{}",
-                        json!({
+                        &json!({
                             "command":"compile","target":"abc","artifact":args.output,
                             "sha256":bundle.manifest.root_sha256,"digest":digest,"report":compiled.report
-                        })
-                    )
-                    .map_err(io)?;
+                        }),
+                    )?;
                 } else if !self.global.quiet {
                     writeln!(
                         self.stdout,
@@ -421,15 +457,13 @@ impl Output<'_> {
             (Request::Dump(args), Product::Fir(fir)) => {
                 let artifact = fir.dump();
                 if self.json() {
-                    writeln!(
+                    json_line(
                         self.stdout,
-                        "{}",
-                        json!({
+                        &json!({
                             "type":"artifact","kind":"fir","optimized":args.optimized,
                             "optimization_level":level,"artifact":artifact,"report":compiled.report
-                        })
-                    )
-                    .map_err(io)?;
+                        }),
+                    )?;
                 } else {
                     self.stdout.write_all(artifact.as_bytes()).map_err(io)?;
                 }
@@ -437,6 +471,10 @@ impl Output<'_> {
             (Request::Run(args), Product::Abc(bundle)) => {
                 let runtime = settings(self.global, &args.abc, args.runtime.max_tool_rounds)?;
                 let program = self.runtime_result("link", abc::link(&bundle))?;
+                profile.counter(
+                    "abc.module_verifications",
+                    (report.module_verifications + 1) as u64,
+                );
                 let execution = self.runtime_result(
                     "execute",
                     abc::run(&program, &args.runtime.program_args, &runtime),
@@ -487,7 +525,7 @@ pub(super) fn dispatch(
             } else {
                 json!({"type":"diagnostic","target":"abc","diagnostic":diagnostic})
             };
-            writeln!(out.stderr, "{value}").map_err(io)?;
+            json_line(out.stderr, &value)?;
             Ok(error.exit())
         }
         result => result,

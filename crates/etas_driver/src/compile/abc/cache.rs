@@ -15,22 +15,82 @@ pub(super) fn open(options: &DriverOptions) -> Option<compiler::cache::DiskCache
         return None;
     };
     let path = root.join("optimizing");
-    if !access.can_write() && !path.join("v1/cache.sqlite").is_file() {
+    if !access.can_write() && !path.join("v1").is_dir() {
         return None;
     }
-    compiler::cache::DiskCache::open(
+    Some(compiler::cache::DiskCache::indexed(
         &path,
         cache_integrity_key(access.can_write())?,
         access.can_read(),
         access.can_write(),
-    )
-    .ok()
+    ))
 }
 
-pub(super) fn fingerprint(
+#[derive(Clone, Copy)]
+pub(super) struct Keys {
+    pub source: [u8; 32],
+    pub project: [u8; 32],
+}
+
+fn keys(mut hash: blake3::Hasher, input: &etas_frontend::ProjectInput) -> Option<Keys> {
+    let project = hash.finalize().into();
+    serde_json::to_writer(&mut hash, &input.sources).ok()?;
+    Some(Keys {
+        project,
+        source: hash.finalize().into(),
+    })
+}
+
+// Discovery has read the actual local files and locked package metadata.
+// Only skip building the package environment when there are no overlays.
+pub(super) fn installed(
     options: &DriverOptions,
-    loaded: &LoadedDriverProject,
-) -> Option<[u8; 32]> {
+    project: &mut crate::source::DiscoveredProject,
+    root: &std::path::Path,
+    manifest: &crate::std_library::sdk::StdSdkManifest,
+) -> Option<Keys> {
+    let _span = options.profile.span("abc.source_fingerprint", "compiler");
+    let package = &project.package;
+    if package
+        .package_environment
+        .as_ref()
+        .is_some_and(|m| !m.dependencies.is_empty())
+        || manifest.prepared_queries_hash.is_none()
+    {
+        return None;
+    }
+    let identity = manifest.identity().ok()?;
+    if !crate::std_library::install_receipt::installed_artifact_is_trusted(&identity) {
+        return None;
+    }
+    let input = &mut project.loaded.input;
+    input.options.standard_library_mode = etas_frontend::StandardLibraryMode::Artifact;
+    input.options.standard_library_artifact =
+        Some(crate::std_library::provider::semantic_identity(manifest).ok()?);
+    let mut hash = blake3::Hasher::new_derive_key("etas.driver.abc-installed.v1");
+    serde_json::to_writer(
+        &mut hash,
+        &(
+            crate::std_library::install_receipt::toolchain_build()?,
+            env!("CARGO_PKG_VERSION"),
+            etas_frontend::FRONTEND_COMPILER_VERSION,
+            etas_frontend::FRONTEND_ARTIFACT_SCHEMA_VERSION,
+            root.canonicalize().ok()?,
+            identity,
+            package.mode as u8,
+            &package.package_root,
+            &package.package_environment,
+            &input.project_root,
+            &input.source_root,
+            &input.entry,
+            &input.options,
+        ),
+    )
+    .ok()?;
+    keys(hash, input)
+}
+
+pub(super) fn fingerprint(options: &DriverOptions, loaded: &LoadedDriverProject) -> Option<Keys> {
     let _span = options.profile.span("abc.source_fingerprint", "compiler");
     let input = &loaded.loaded.input;
     // Loading has already validated the SDK version and receipt or source
@@ -57,7 +117,7 @@ pub(super) fn fingerprint(
             pending.extend(&dependency.dependencies);
         }
     }
-    let mut hash = blake3::Hasher::new_derive_key("etas.driver.abc-source.v2");
+    let mut hash = blake3::Hasher::new_derive_key("etas.driver.abc-source.v3");
     serde_json::to_writer(
         &mut hash,
         &(
@@ -70,7 +130,6 @@ pub(super) fn fingerprint(
             &input.source_root,
             &input.entry,
             &input.options,
-            &input.sources,
             input.environment.canonical_environment_fingerprint(),
             input
                 .environment
@@ -81,5 +140,5 @@ pub(super) fn fingerprint(
         ),
     )
     .ok()?;
-    Some(hash.finalize().into())
+    keys(hash, input)
 }

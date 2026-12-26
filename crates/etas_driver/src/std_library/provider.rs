@@ -533,7 +533,7 @@ impl StdProvider {
     }
 }
 
-fn semantic_identity(manifest: &StdSdkManifest) -> Result<String, DriverError> {
+pub(crate) fn semantic_identity(manifest: &StdSdkManifest) -> Result<String, DriverError> {
     StdSdkManifest {
         effect_analysis_hash: None,
         interpreter_layout_hash: None,
