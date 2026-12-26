@@ -8,7 +8,10 @@ use crate::{
     std_library::provider::StdProvider,
 };
 
-pub(super) fn open(options: &DriverOptions) -> Option<compiler::cache::DiskCache> {
+pub(super) fn open(
+    options: &DriverOptions,
+    input: &etas_frontend::ProjectInput,
+) -> Option<compiler::cache::DiskCache> {
     let etas_frontend::FrontendCacheConfig::Disk { root, access, .. } =
         super::super::session_options(options).ok()?.cache
     else {
@@ -33,7 +36,8 @@ pub(super) fn open(options: &DriverOptions) -> Option<compiler::cache::DiskCache
             access.can_read(),
             access.can_write(),
         )
-        .with_revision_layers(frontend, fir)
+        .for_project(&input.project_root)
+        .with_revision_layers(frontend && input.supports_fir_snapshot(), fir)
         .with_profile(options.profile.clone()),
     )
 }
@@ -66,7 +70,7 @@ pub(super) fn installed(
     if package
         .package_environment
         .as_ref()
-        .is_some_and(|m| !m.dependencies.is_empty())
+        .is_some_and(crate::package_env::needs_source_overlay)
         || manifest.prepared_queries_hash.is_none()
     {
         return None;

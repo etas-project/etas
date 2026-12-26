@@ -348,6 +348,15 @@ fn dedup_external_module(
     modules
 }
 
+/// Builtin std already comes from the selected SDK. Only external packages
+/// can introduce source overlays after the metadata-only discovery step.
+pub(crate) fn needs_source_overlay(environment: &etas_package::PackageEnvironmentMetadata) -> bool {
+    environment
+        .dependencies
+        .iter()
+        .any(|d| !is_builtin_dependency(d) || !d.dependencies.is_empty())
+}
+
 fn is_builtin_dependency(dependency: &etas_package::ResolvedDependency) -> bool {
     dependency.identity.name == "std"
         && matches!(

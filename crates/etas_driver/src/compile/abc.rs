@@ -40,7 +40,7 @@ fn check_entry(
     if loaded
         .package_environment
         .as_ref()
-        .is_some_and(|env| !env.dependencies.is_empty())
+        .is_some_and(crate::package_env::needs_source_overlay)
     {
         return Ok(compile_loaded_run(
             options,
@@ -58,7 +58,7 @@ fn check_entry(
         std::collections::BTreeMap::from([("phase".to_owned(), "metadata".to_owned())]),
     );
     let timing = options.profile.is_enabled();
-    let response = if let Some(rev) = revision {
+    let response = if let Some(rev) = revision.filter(|r| r.persist || r.frontend.is_some()) {
         let previous = rev.frontend.take();
         session
             .check_entry_for_fir_incremental_profiled(
@@ -177,12 +177,12 @@ pub fn compile_installed(
     use crate::std_library::provider::StdProvider;
     configure_target(&mut options);
     request.source_dependency_mode = SourceDependencyMode::MetadataOnly;
+    let mut project = crate::source::discover_project(&options, &request).map_err(input_error)?;
     let mut cache = if matches!(training, Training::Off) {
-        cache::open(&options)
+        cache::open(&options, &project.loaded.input)
     } else {
         None
     };
-    let mut project = crate::source::discover_project(&options, &request).map_err(input_error)?;
     let root = StdProvider::sysroot(sysroot).map_err(input_error)?;
     let early = if emit == Emit::Abc && cache.is_some() {
         let std = root.join("std");
@@ -203,12 +203,14 @@ pub fn compile_installed(
     let profile = &options.profile;
     let (provider, revision) = std::thread::scope(|scope| {
         let reader = match (&mut cache, &early) {
-            (Some(cache), Some((keys, _))) if jobs.get() > 1 => std::thread::Builder::new()
-                .spawn_scoped(scope, move || {
-                    let _span = profile.span("abc.lookup_revision", "compiler");
-                    cache.revision(keys.project, input, &TargetProfile::default())
-                })
-                .ok(),
+            (Some(cache), Some((keys, _))) if jobs.get() > 1 && cache.can_prefetch_frontend() => {
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || {
+                        let _span = profile.span("abc.lookup_revision", "compiler");
+                        cache.revision(keys.project, input, &TargetProfile::default())
+                    })
+                    .ok()
+            }
             _ => None,
         };
         let provider = StdProvider::artifact_profiled(Some(&root), profile);
@@ -274,7 +276,7 @@ pub(super) fn compile_loaded(
     training: Training,
 ) -> Result<Compilation, Vec<Diagnostic>> {
     let cache = if matches!(training, Training::Off) {
-        cache::open(&options)
+        cache::open(&options, &loaded.loaded.input)
     } else {
         None
     };
@@ -322,10 +324,11 @@ fn compile_miss(
     let target = TargetProfile::default();
     let source = indexed.as_ref().map(|(keys, _)| keys.source);
     let mut revision = if let (Some(cache), Some((keys, prepared))) = (&mut cache, indexed)
+        && cache.has_revision_layers(&loaded.loaded.input.options)
         && !loaded
             .package_environment
             .as_ref()
-            .is_some_and(|env| !env.dependencies.is_empty())
+            .is_some_and(crate::package_env::needs_source_overlay)
     {
         Some(prepared.unwrap_or_else(|| {
             let _span = options.profile.span("abc.lookup_revision", "compiler");
