@@ -18,7 +18,7 @@ etas_cli = { version = ">=0.46.0", path = "crates/etas_cli" }
 etas_driver = { version = ">=0.19.0", path = "crates/etas_driver" }
 etas_package = { version = ">=0.3.11", path = "crates/etas_package" }
 etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.2", package = "etas_package_metadata" }
-etas_core = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.2.2", package = "etas_core" }
+etas_core = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.2.3", package = "etas_core" }
 etas_code = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.2", package = "etas_code" }
 etas_cache = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.1.4", package = "etas_cache" }
 etas_host = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.12", package = "etas_host" }
