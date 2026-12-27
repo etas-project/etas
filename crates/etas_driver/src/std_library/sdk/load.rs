@@ -98,17 +98,20 @@ impl LoadedStdSdk {
         &self,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<LibraryHirImage, DriverError> {
-        let index = self.object_index()?;
+        let usage = etas_frontend::library_hir::objects::ObjectUse::Reusable;
+        let index = self.object_index(usage)?;
         let definitions = index.definitions.keys().copied().collect();
         profile.counter(
             "std.full_catalog.visible_definitions",
             index.definitions.len() as u64,
         );
         self.assemble_objects(
+            index,
             &definitions,
             profile,
             etas_frontend::DiskCacheAccess::disabled(),
             &self.manifest.identity()?,
+            usage,
         )
     }
 
@@ -455,7 +458,7 @@ pub(crate) fn load_sdk(
     Ok(sdk)
 }
 
-fn relative_file(root: &Path, path: &Path) -> Result<PathBuf, DriverError> {
+pub(super) fn relative_file(root: &Path, path: &Path) -> Result<PathBuf, DriverError> {
     if path.as_os_str().is_empty()
         || path
             .components()

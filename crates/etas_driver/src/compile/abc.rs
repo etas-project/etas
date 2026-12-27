@@ -493,7 +493,25 @@ fn compile_miss(
     } else {
         None
     };
-    etas_utils::CompilerExecutor::for_request(jobs.get()).scope(|| {
+    // Page and scratch admission only. Never change the semantic limits,
+    // optimization level, worker pool size, or cache identity with this knob.
+    let bytes = std::env::var_os("ETAS_COMPILER_MEMORY_BYTES")
+        .map(|value| {
+            value
+                .to_str()
+                .and_then(|s| s.parse::<NonZeroUsize>().ok())
+                .ok_or_else(|| {
+                    vec![Diagnostic::new(
+                        "EABC_INPUT",
+                        "ETAS_COMPILER_MEMORY_BYTES must be a positive integer",
+                    )]
+                })
+        })
+        .transpose()?
+        .map_or(96 << 20, NonZeroUsize::get);
+    let executor = etas_utils::CompilerExecutor::for_compilation(jobs.get(), bytes);
+    let profile = options.profile.clone();
+    let result = executor.scope(|| {
         let checked = checked_input(&options, loaded, revision.as_mut())?;
         let _span = options.profile.span("optimizing.compile", "compiler");
         // The driver retains the SDK restoration caches. Lowering only needs
@@ -511,7 +529,9 @@ fn compile_miss(
             return cache.compile_revision(req, source, revision);
         }
         compiler::compile_training(req, training)
-    })
+    });
+    executor.memory_budget().report(&profile);
+    result
 }
 
 fn display(e: impl std::fmt::Display) -> String {

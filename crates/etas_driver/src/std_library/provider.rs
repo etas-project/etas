@@ -237,17 +237,31 @@ impl ArtifactStdProvider {
             profile.counter(format!("std.full_catalog.{reason:?}"), 1);
             return full();
         }
-        let index = self.sdk.object_index()?;
+        use etas_frontend::library_hir::objects::ObjectUse;
+        let single_use = !retain_view
+            && consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc;
+        let usage = if single_use {
+            ObjectUse::SingleCompilation
+        } else {
+            ObjectUse::Reusable
+        };
+        let index = self.sdk.object_index(usage)?;
+        // Falling back to an open catalog still consumes the same authenticated
+        // index. Reuse it instead of reading and decoding the graph twice.
+        let full_with_index = || {
+            let _ = self.sdk.object_index.get_or_init(|| Ok(index.clone()));
+            full()
+        };
         profile.counter("std.visible_definitions", index.definitions.len() as u64);
         let roots = match index.checked_roots(requirements) {
             Ok(Some(roots)) => roots,
             Ok(None) => {
                 profile.counter("std.full_catalog.unresolved", 1);
-                return full();
+                return full_with_index();
             }
             Err(_) if agent_closure => {
                 profile.counter("std.full_catalog.witness", 1);
-                return full();
+                return full_with_index();
             }
             Err(error) => return Err(invalid(error)),
         };
@@ -256,7 +270,7 @@ impl ArtifactStdProvider {
             let mut selected = roots;
             if !index.add_agent_roots(consumer, etas_optimizing::AGENT_SDK_MODULES, &mut selected) {
                 profile.counter("std.full_catalog.missing_protocol", 1);
-                return full();
+                return full_with_index();
             }
             profile.counter("std.agent_closure", 1);
             selected
@@ -292,16 +306,14 @@ impl ArtifactStdProvider {
             }));
         }
         profile.counter("std.checked_view_hit", 0);
-        let image = self
-            .sdk
-            .assemble_objects(&definitions, profile, access, &identity)?;
+        let image =
+            self.sdk
+                .assemble_objects(index, &definitions, profile, access, &identity, usage)?;
         let publication = self
             .installed_effect_analysis(profile)?
             .expect("installed SDK publication");
         // A retained view can be reused by a later interpreter request.
-        let installed_layouts = if !retain_view
-            && consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc
-        {
+        let installed_layouts = if single_use {
             None
         } else {
             self.sdk.load_runtime_layouts()?

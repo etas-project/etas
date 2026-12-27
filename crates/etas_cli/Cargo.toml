@@ -1,6 +1,6 @@
 [package]
 name = "etas_cli"
-version = "0.45.0"
+version = "0.46.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -11,6 +11,7 @@ name = "etas"
 path = "src/main.rs"
 
 [dependencies]
+libmimalloc-sys = { version = ">=3.7.3", default-features = false }
 mimalloc = { version = ">=3.7.3", default-features = false, features = ["no_thp"] }
 blake3 = { workspace = true, optional = true }
 etas_core.workspace = true

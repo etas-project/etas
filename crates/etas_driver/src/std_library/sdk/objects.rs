@@ -7,7 +7,7 @@ use etas_frontend::{
     ModuleId,
     library_hir::{
         LibraryHirImage,
-        objects::{LibraryObjectArchive, LibraryObjectIndex},
+        objects::{LibraryObjectArchive, LibraryObjectIndex, ObjectUse},
     },
 };
 use etas_hir::HirItemId;
@@ -64,28 +64,50 @@ pub(super) fn publish(
 }
 
 impl LoadedStdSdk {
-    pub(crate) fn object_index(&self) -> Result<&Arc<LibraryObjectIndex>, DriverError> {
+    pub(crate) fn object_index(
+        &self,
+        usage: ObjectUse,
+    ) -> Result<Arc<LibraryObjectIndex>, DriverError> {
+        let load = || {
+            let bytes = self
+                .load_bundle_file(&self.manifest.checked_objects.index)
+                .map_err(|e| e.to_string())?;
+            LibraryObjectIndex::decode(&bytes)
+                .map(Arc::new)
+                .map_err(|e| e.to_string())
+        };
+        if usage == ObjectUse::SingleCompilation && self.object_index.get().is_none() {
+            // One-shot projections outlive neither the driver's compilation
+            // request nor the SDK selection stage. Do not pin their graph.
+            return load().map_err(invalid);
+        }
         self.object_index
-            .get_or_init(|| {
-                let bytes = self
-                    .load_bundle_file(&self.manifest.checked_objects.index)
-                    .map_err(|e| e.to_string())?;
-                LibraryObjectIndex::decode(&bytes)
-                    .map(Arc::new)
-                    .map_err(|e| e.to_string())
-            })
+            .get_or_init(load)
             .as_ref()
+            .cloned()
             .map_err(invalid)
     }
 
     pub(crate) fn assemble_objects(
         &self,
+        mut index: Arc<LibraryObjectIndex>,
         definitions: &BTreeSet<HirItemId>,
         profile: &etas_utils::ProfileHandle,
         access: etas_frontend::DiskCacheAccess,
         identity: &str,
+        usage: ObjectUse,
     ) -> Result<LibraryHirImage, DriverError> {
-        let image = self.decode_objects(definitions, profile, access, identity)?;
+        // The selected definition set is closed. A one-shot v5 reader
+        // needs the page directory and descriptor identities, but will never
+        // re-project this dependency graph. Keep shared indexes intact.
+        if usage == ObjectUse::SingleCompilation
+            && index.has_definition_pages()
+            && let Some(directory) = Arc::get_mut(&mut index)
+        {
+            directory.dependencies = Arc::default();
+        }
+        let image = self.decode_objects(&index, definitions, profile, access, identity, usage)?;
+        drop(index);
         // Explicit eager baseline in the memory diagnostic binary only.
         #[cfg(feature = "compiler-memory")]
         if std::env::var_os("ETAS_SDK_FULL_TYPES").is_some_and(|value| value == "1") {
@@ -93,20 +115,64 @@ impl LoadedStdSdk {
             for row in image.type_store.iter() {
                 std::hint::black_box(row);
             }
+            for layout in image.types.enum_layouts.iter() {
+                std::hint::black_box(layout);
+            }
         }
         Ok(image)
     }
     fn decode_objects(
         &self,
+        index: &LibraryObjectIndex,
         definitions: &BTreeSet<HirItemId>,
         profile: &etas_utils::ProfileHandle,
         access: etas_frontend::DiskCacheAccess,
         identity: &str,
+        usage: ObjectUse,
     ) -> Result<LibraryHirImage, DriverError> {
         let _load = profile.span("std.load_module_objects", "std");
-        let index = self.object_index()?;
         let selected = index.selected_modules(definitions);
         let objects = &self.manifest.checked_objects;
+        // A v5 module is itself an indexed, compressed pack. Repacking
+        // these bytes would force unrelated definitions into memory on every
+        // incremental miss. Legacy objects retain the original pack policy.
+        if index.has_definition_pages() {
+            let _decode = profile.span("std.assemble_checked_objects", "std");
+            let shared = self.load_bundle_file(&objects.shared)?;
+            let mut bytes = shared.len();
+            let modules = selected.iter().map(|id| -> Result<_, DriverError> {
+                let object = objects
+                    .modules
+                    .get(id)
+                    .ok_or_else(|| invalid("missing checked module file"))?;
+                let data = if object.base.is_some() {
+                    self.load_bundle_file(object)?
+                } else {
+                    let path = super::load::relative_file(&self.root, &object.path)?;
+                    let file =
+                        fs::File::open(&path).map_err(|source| DriverError::Io { path, source })?;
+                    index
+                        .read_selected_definitions(*id, definitions, file)
+                        .map_err(invalid)?
+                };
+                bytes += data.len();
+                Ok(data)
+            });
+            let image = LibraryHirImage::from_verified_objects_for(
+                shared,
+                index,
+                modules,
+                definitions,
+                profile,
+                usage,
+            )
+            .map_err(invalid)?;
+            profile.counter("std.object_pack_cache_hit", 0);
+            profile.counter("std.loaded_body_modules", selected.len() as u64);
+            profile.counter("std.loaded_body_bytes", bytes as u64);
+            profile.counter("std.loaded_canonical_objects", 1 + selected.len() as u64);
+            return Ok(image);
+        }
         let files = std::iter::once(&objects.shared)
             .chain(selected.iter().map(|id| &objects.modules[id]))
             .collect::<Vec<_>>();
