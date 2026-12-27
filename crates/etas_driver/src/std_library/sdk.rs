@@ -23,7 +23,7 @@ pub use load::{LoadedStdSdk, load_standard_library_sdk};
 pub(crate) use load::{compatible_manifest, load_sdk};
 pub(crate) use queries::decode as decode_queries;
 
-pub const STD_SDK_SCHEMA: u32 = 3;
+pub const STD_SDK_SCHEMA: u32 = 4;
 pub const STD_TOOLCHAIN_ID: &str = env!("ETAS_TOOLCHAIN_ID");
 const ARTIFACT_PATH: &str = "artifacts/std.etasmeta";
 const EFFECT_ANALYSIS_PATH: &str = "artifacts/std.effects.etasmeta";

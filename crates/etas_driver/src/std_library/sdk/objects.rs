@@ -171,7 +171,7 @@ fn assemble(
 
 // The pack contains the whole shared object and whole module objects, never
 // the caller's roots, definition filter, ABI projections or linked program.
-const MAGIC: &[u8; 8] = b"ETASPK02";
+const MAGIC: &[u8; 8] = b"ETASPK03";
 const MAX_PACK_BYTES: u64 = 512 << 20;
 const MAX_PACK_COUNT: usize = 64;
 
@@ -185,7 +185,7 @@ fn cache_path(sdk: &LoadedStdSdk, identity: &str, files: &[&StdBundleFile]) -> O
                 .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
                 .map(|root| root.join("etas/std-objects"))
         })?;
-    let mut key = blake3::Hasher::new_derive_key("etas.sdk.object-pack.v2");
+    let mut key = blake3::Hasher::new_derive_key("etas.sdk.object-pack.v3");
     key.update(MAGIC);
     key.update(&sdk.manifest.body_schema.to_le_bytes());
     for field in [
