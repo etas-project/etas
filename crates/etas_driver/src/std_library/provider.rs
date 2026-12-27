@@ -162,16 +162,15 @@ impl ArtifactStdProvider {
             "std.checked_executable_roots",
             requirements.executable_roots.len() as u64,
         );
+        profile.counter(
+            "std.checked_source_value_roots",
+            requirements.source_value_roots.len() as u64,
+        );
         if requirements.catalog_reason.is_some() {
             return full();
         }
         let index = self.sdk.object_index()?;
-        let Some(roots) = requirements
-            .object_roots()
-            .map_err(invalid)?
-            .map(|callable| index.callable(&callable))
-            .collect::<Option<BTreeSet<_>>>()
-        else {
+        let Some(roots) = index.checked_roots(requirements).map_err(invalid)? else {
             return full();
         };
         // The checked-project pass omits this loader entirely for signature-only imports.
@@ -180,10 +179,12 @@ impl ArtifactStdProvider {
                 "an executable SDK view needs at least one checked root",
             ));
         }
+        profile.counter("std.checked_object_roots", roots.len() as u64);
         let definitions = {
             let _phase = profile.span("std.definition_closure", "std");
             index.closure(roots)
         };
+        profile.counter("std.checked_definitions", definitions.len() as u64);
         let identity = self.sdk.manifest.identity()?;
         if retain_view
             && let Ok(cache) = self.view.lock()
