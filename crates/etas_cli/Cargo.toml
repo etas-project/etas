@@ -11,7 +11,7 @@ name = "etas"
 path = "src/main.rs"
 
 [dependencies]
-mimalloc = { version = ">=3.7.3", default-features = false }
+mimalloc = { version = ">=3.7.3", default-features = false, features = ["no_thp"] }
 blake3 = { workspace = true, optional = true }
 etas_core.workspace = true
 etas_driver = { workspace = true, optional = true }
