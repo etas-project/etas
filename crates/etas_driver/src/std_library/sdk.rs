@@ -92,7 +92,7 @@ pub(crate) struct PreparedStdQueries {
     pub bootstrap_identity: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, etas_core::RetainedSize)]
 pub struct StdBundleFile {
     pub path: PathBuf,
     pub hash: String,

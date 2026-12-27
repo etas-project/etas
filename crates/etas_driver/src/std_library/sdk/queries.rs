@@ -132,6 +132,7 @@ pub(crate) fn decode(
     if let Some(legacy) = bytes.strip_prefix(b"ETASQRY8") {
         return serde_json::from_slice(legacy).map_err(invalid);
     }
+    let _decode = etas_utils::compiler_memory::stage("sdk.prepared_queries");
     let (mut payload, format) = if let Some(payload) = bytes
         .strip_prefix(MAGIC)
         .or_else(|| bytes.strip_prefix(b"ETASQR10"))

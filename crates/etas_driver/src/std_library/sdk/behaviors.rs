@@ -204,10 +204,28 @@ impl BehaviorRecord<'_> {
     }
 }
 
+#[derive(Debug, etas_core::RetainedSize)]
+struct PortableSignatures {
+    root: std::path::PathBuf,
+    file: StdBundleFile,
+}
+
+impl etas_frontend::PortableSignatureSource for PortableSignatures {
+    fn read(&self) -> Result<Vec<u8>, String> {
+        LoadedStdSdk::read_bundle_file(&self.root, &self.file).map_err(|error| error.to_string())
+    }
+}
+
 impl LoadedStdSdk {
     pub(crate) fn load_signatures(
         &self,
-    ) -> Result<(Arc<etas_types::PreparedExternalSignatures>, Arc<Vec<u8>>), DriverError> {
+    ) -> Result<
+        (
+            Arc<etas_types::PreparedExternalSignatures>,
+            etas_frontend::SignatureFallback,
+        ),
+        DriverError,
+    > {
         let queries = self.prepared_queries.as_ref().expect("paired queries");
         self.read_signatures(&queries.signatures, &queries.imported_signatures)
     }
@@ -216,34 +234,33 @@ impl LoadedStdSdk {
         &self,
         signatures: &StdBundleFile,
         imported: &StdBundleFile,
-    ) -> Result<(Arc<etas_types::PreparedExternalSignatures>, Arc<Vec<u8>>), DriverError> {
-        std::thread::scope(|scope| {
-            // Read and authenticate the portable fallback during signature import.
-            // Both files stay lazy for consumers which only open the registry.
-            let fallback = std::thread::Builder::new()
-                .spawn_scoped(scope, || self.load_bundle_file(signatures));
-            let bytes = self.load_bundle_file(imported)?;
-            let input = if let Some(blob) = bytes.strip_prefix(IMPORT_MAGIC) {
-                let (input, consumed) = bincode::serde::decode_from_slice(
-                    blob,
-                    bincode::config::standard().with_limit::<{ 64 << 20 }>(),
-                )
-                .map_err(invalid)?;
-                if consumed != blob.len() {
-                    return Err(invalid("trailing bytes in imported std signatures"));
-                }
-                input
-            } else {
-                ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?
-            };
-            let fallback = match fallback {
-                Ok(worker) => worker
-                    .join()
-                    .map_err(|_| invalid("std signature reader panicked"))??,
-                Err(_) => self.load_bundle_file(signatures)?,
-            };
-            Ok((Arc::new(input), Arc::new(fallback)))
-        })
+    ) -> Result<
+        (
+            Arc<etas_types::PreparedExternalSignatures>,
+            etas_frontend::SignatureFallback,
+        ),
+        DriverError,
+    > {
+        let _import = etas_utils::compiler_memory::stage("sdk.imported_signatures");
+        let bytes = self.load_bundle_file(imported)?;
+        let input = if let Some(blob) = bytes.strip_prefix(IMPORT_MAGIC) {
+            let (input, consumed) = bincode::serde::decode_from_slice(
+                blob,
+                bincode::config::standard().with_limit::<{ 64 << 20 }>(),
+            )
+            .map_err(invalid)?;
+            if consumed != blob.len() {
+                return Err(invalid("trailing bytes in imported std signatures"));
+            }
+            input
+        } else {
+            ciborium::de::from_reader(bytes.as_slice()).map_err(invalid)?
+        };
+        let fallback = etas_frontend::SignatureFallback(Arc::new(PortableSignatures {
+            root: self.root.clone(),
+            file: signatures.clone(),
+        }));
+        Ok((Arc::new(input), fallback))
     }
 
     pub(crate) fn load_behaviors(

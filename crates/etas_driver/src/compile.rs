@@ -673,6 +673,14 @@ fn record_pipeline_profile(options: &DriverOptions, response: &CheckResponse) {
     }
     options.profile.counter(
         "frontend.pipeline.records",
+        response
+            .pipeline_records
+            .iter()
+            .map(|record| record.occurrences)
+            .sum(),
+    );
+    options.profile.counter(
+        "frontend.pipeline.retained_records",
         response.pipeline_records.len() as u64,
     );
     options.profile.counter(

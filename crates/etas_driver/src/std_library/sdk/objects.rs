@@ -85,6 +85,24 @@ impl LoadedStdSdk {
         access: etas_frontend::DiskCacheAccess,
         identity: &str,
     ) -> Result<LibraryHirImage, DriverError> {
+        let image = self.decode_objects(definitions, profile, access, identity)?;
+        // Explicit eager baseline in the memory diagnostic binary only.
+        #[cfg(feature = "compiler-memory")]
+        if std::env::var_os("ETAS_SDK_FULL_TYPES").is_some_and(|value| value == "1") {
+            profile.counter("std.type_pages.force_all", 1);
+            for row in image.type_store.iter() {
+                std::hint::black_box(row);
+            }
+        }
+        Ok(image)
+    }
+    fn decode_objects(
+        &self,
+        definitions: &BTreeSet<HirItemId>,
+        profile: &etas_utils::ProfileHandle,
+        access: etas_frontend::DiskCacheAccess,
+        identity: &str,
+    ) -> Result<LibraryHirImage, DriverError> {
         let _load = profile.span("std.load_module_objects", "std");
         let index = self.object_index()?;
         let selected = index.selected_modules(definitions);
@@ -119,6 +137,28 @@ impl LoadedStdSdk {
                 .collect();
             drop(bytes);
             return assemble(index, definitions, profile, modules);
+        }
+        if !access.can_write() || cache.is_none() {
+            let _decode = profile.span("std.assemble_checked_objects", "std");
+            // Authenticate and release one module at a time when no cache
+            // pack needs to retain the canonical bytes for publication.
+            let shared = self.load_bundle_file(&objects.shared)?;
+            let mut bytes = shared.len();
+            let modules = files.iter().skip(1).map(|file| {
+                self.load_bundle_file(file)
+                    .inspect(|page| bytes += page.len())
+            });
+            let image = LibraryHirImage::from_verified_objects(
+                shared,
+                index,
+                modules,
+                definitions,
+                profile,
+            )
+            .map_err(invalid)?;
+            profile.counter("std.loaded_body_bytes", bytes as u64);
+            profile.counter("std.loaded_canonical_objects", files.len() as u64);
+            return Ok(image);
         }
         let cold = {
             let _read = profile.span("std.read_canonical_objects", "std");

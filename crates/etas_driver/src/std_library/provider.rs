@@ -139,7 +139,9 @@ impl ArtifactStdProvider {
         let analysis = self
             .installed_effect_analysis(profile)
             .map_err(|error| error.to_string())?;
-        let installed_layouts = if analysis.is_some() {
+        // A single-use image is exclusive to ABC. The interpreter's runtime
+        // dispatch layouts are never consulted by the ABC backend.
+        let installed_layouts = if analysis.is_some() && !single_use {
             self.sdk
                 .load_runtime_layouts()
                 .map_err(|error| error.to_string())?
@@ -149,7 +151,7 @@ impl ArtifactStdProvider {
         let image = {
             let _decode = profile.span("std.decode_executable_image", "std");
             self.sdk
-                .image_for_restore(analysis.is_some(), single_use)
+                .image_for_restore(analysis.is_some(), single_use, profile)
                 .map_err(|error| error.to_string())?
         };
         let program = match analysis {
@@ -206,6 +208,11 @@ impl ArtifactStdProvider {
                 self.executable_library(profile)
             }
         };
+        #[cfg(feature = "compiler-memory")]
+        if std::env::var_os("ETAS_SDK_FULL_CATALOG").is_some_and(|value| value == "1") {
+            profile.counter("std.full_catalog.control", 1);
+            return full();
+        }
         let Some(_) = &self.sdk.prepared_queries else {
             return full();
         };
@@ -218,12 +225,43 @@ impl ArtifactStdProvider {
             "std.checked_source_value_roots",
             requirements.source_value_roots.len() as u64,
         );
-        if requirements.catalog_reason.is_some() {
+        #[cfg(feature = "abc")]
+        let agent_closure = consumer.compile_options.execution_target
+            == etas_frontend::ExecutionTarget::Abc
+            && requirements.has_closed_agent_roots(consumer);
+        #[cfg(not(feature = "abc"))]
+        let agent_closure = false;
+        if let Some(reason) = requirements.catalog_reason
+            && !agent_closure
+        {
+            profile.counter(format!("std.full_catalog.{reason:?}"), 1);
             return full();
         }
         let index = self.sdk.object_index()?;
-        let Some(roots) = index.checked_roots(requirements).map_err(invalid)? else {
-            return full();
+        profile.counter("std.visible_definitions", index.definitions.len() as u64);
+        let roots = match index.checked_roots(requirements) {
+            Ok(Some(roots)) => roots,
+            Ok(None) => {
+                profile.counter("std.full_catalog.unresolved", 1);
+                return full();
+            }
+            Err(_) if agent_closure => {
+                profile.counter("std.full_catalog.witness", 1);
+                return full();
+            }
+            Err(error) => return Err(invalid(error)),
+        };
+        #[cfg(feature = "abc")]
+        let roots = if agent_closure {
+            let mut selected = roots;
+            if !index.add_agent_roots(consumer, etas_optimizing::AGENT_SDK_MODULES, &mut selected) {
+                profile.counter("std.full_catalog.missing_protocol", 1);
+                return full();
+            }
+            profile.counter("std.agent_closure", 1);
+            selected
+        } else {
+            roots
         };
         // The checked-project pass omits this loader entirely for signature-only imports.
         if roots.is_empty() {
@@ -260,7 +298,14 @@ impl ArtifactStdProvider {
         let publication = self
             .installed_effect_analysis(profile)?
             .expect("installed SDK publication");
-        let installed_layouts = self.sdk.load_runtime_layouts()?;
+        // A retained view can be reused by a later interpreter request.
+        let installed_layouts = if !retain_view
+            && consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc
+        {
+            None
+        } else {
+            self.sdk.load_runtime_layouts()?
+        };
         let program = image
             .into_checked_from_installed_analysis(&self.sdk.root, &publication, profile)
             .map_err(invalid)?;

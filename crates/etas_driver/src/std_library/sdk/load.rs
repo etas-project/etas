@@ -65,9 +65,10 @@ impl LoadedStdSdk {
         &self,
         installed: bool,
         single_use: bool,
+        profile: &etas_utils::ProfileHandle,
     ) -> Result<LibraryHirImage, DriverError> {
         if installed && single_use && self.image.get().is_none() {
-            return self.read_image();
+            return self.read_image_profiled(profile);
         }
         if !installed && let Some(input) = &self.recheck_input {
             return Ok(input.as_ref().clone());
@@ -90,11 +91,22 @@ impl LoadedStdSdk {
     }
 
     fn read_image(&self) -> Result<LibraryHirImage, DriverError> {
+        self.read_image_profiled(&etas_utils::ProfileHandle::disabled())
+    }
+
+    fn read_image_profiled(
+        &self,
+        profile: &etas_utils::ProfileHandle,
+    ) -> Result<LibraryHirImage, DriverError> {
         let index = self.object_index()?;
         let definitions = index.definitions.keys().copied().collect();
+        profile.counter(
+            "std.full_catalog.visible_definitions",
+            index.definitions.len() as u64,
+        );
         self.assemble_objects(
             &definitions,
-            &etas_utils::ProfileHandle::disabled(),
+            profile,
             etas_frontend::DiskCacheAccess::disabled(),
             &self.manifest.identity()?,
         )
@@ -122,7 +134,14 @@ impl LoadedStdSdk {
         &self,
         file: &super::StdBundleFile,
     ) -> Result<Vec<u8>, DriverError> {
-        let path = relative_file(&self.root, &file.path)?;
+        Self::read_bundle_file(&self.root, file)
+    }
+
+    pub(super) fn read_bundle_file(
+        root: &Path,
+        file: &super::StdBundleFile,
+    ) -> Result<Vec<u8>, DriverError> {
+        let path = relative_file(root, &file.path)?;
         let bytes = read_file(&path)?;
         matches(
             &path,
@@ -131,7 +150,7 @@ impl LoadedStdSdk {
             &file.hash,
         )?;
         match &file.base {
-            Some(base) => super::delta::decode(&self.load_bundle_file(base)?, &bytes),
+            Some(base) => super::delta::decode(&Self::read_bundle_file(root, base)?, &bytes),
             None => Ok(bytes),
         }
     }
