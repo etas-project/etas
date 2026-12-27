@@ -135,7 +135,7 @@ These substrate contracts do not imply backend availability:
 | API module | Standard effect/action owner | Intended substrate |
 |---|---|---|
 | `std.task` | `Async` and recognized task-execution contracts | Structured start/wait, scoped scheduler handles, single-shot transfer, cancellation, and cleanup |
-| `std.command` | `Command` | Sandboxed processes and [managed PTY sessions](19-standard-library.md#145-managed-pty-sessions); no terminal renderer or new effect root |
+| `std.command` | `Command` | [Sandboxed processes and PTYs](19-standard-library.md#145-managed-processes-and-ptys); no terminal renderer or new effect root |
 | `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output |
 | `std.net.tcp` | `Net extends Network` | TCP connect, socket identity, cancellation, timeout metadata |
 | `std.stream` | `Stream` | Bounded byte-stream read, write, flush, close, EOF, timeout, and cancellation over typed stream handles |
@@ -689,10 +689,7 @@ retain checked structure, requested actions and traces, not just their union.
 
 ## 3. Command Sandboxing
 
-Use `std.command` for command values, sandbox profiles and operations.
-Re-exports preserve the identities in `std.host.command` and `std.host.sandbox`.
-The effect remains `std.effects.Command`. Its authority includes child processes,
-filesystem, network and environment access. `run`, `start` and `start_pty` require profiles; omitted wrapper profiles use restrictive `DefaultCommandSandbox`. Profiles are std values, not keywords/grants. Unsandboxed execution is administrative, not normal Etas source.
+`std.command` preserves `std.host.command` and `std.host.sandbox` identities. `std.effects.Command` covers processes, filesystem, network and environment access. Omitted profiles use restrictive `DefaultCommandSandbox`. Profiles are values, not grants. Unsandboxed execution is administrative only.
 
 ```text
 SandboxProfile = {
@@ -709,12 +706,13 @@ DefaultCommandSandbox : SandboxProfile
 
 | Command Boundary | Rule |
 |---|---|
-| Selection | `<S>` identifies a static profile, not a runtime handle. Unknown profiles use `_`; runtime checks concrete payloads. |
-| PTY admission | Pipe `start<S>` and `start_pty<S>` require separate permission. PTY operations retain owner/origin profile plus current restrictions; handles grant nothing. |
-| Handling | Scoped handlers precede defaults. Requested/trace facts survive handling; default facts mark fallback. PTY retains `Error<PtyError>`; handling never bypasses authority, cancellation or budgets. |
-| Tools / containment | Tool boundaries retain requested actions. Sandbox descendants too: denying the PTY entry does not prevent an allowed program allocating its own terminal. |
+| Selection | `<S>` selects a static profile (`_` if unknown). Check actual profiles and IDs at runtime. |
+| Admission | `Command::start`, `Command::start_pty`, `Command::reconnect` and `Command::reconnect_pty` require distinct grants. IDs grant nothing. |
+| Reconnection | Check the requested action against original and current restrictions. Reject incompatible sandboxes; recheck each subsequent operation independently. |
+| Handling | Scoped handlers precede defaults. Preserve requested actions and traces; record actual default dispatch. Handling cannot waive checks, cancellation or budgets. |
+| Tools | Keep requested actions and sandbox descendants. Denying PTY entry alone cannot prevent a program allocating a terminal. |
 
-API and lifecycle contracts: [Managed PTY Sessions](19-standard-library.md#145-managed-pty-sessions).
+See [process and PTY lifetimes](19-standard-library.md#145-managed-processes-and-ptys).
 
 ## 4. Flow Type Syntax
 
