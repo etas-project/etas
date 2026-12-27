@@ -86,6 +86,8 @@ pub(crate) struct PreparedStdQueries {
     pub interface: std::sync::Arc<etas_frontend::StandardLibraryInterface>,
     pub signatures: StdBundleFile,
     pub imported_signatures: StdBundleFile,
+    #[serde(default)]
+    pub contracts: Option<std::sync::Arc<etas_frontend::StandardLibraryContracts>>,
     pub behaviors: Vec<behaviors::BehaviorEntry>,
     pub bootstrap_identity: String,
 }
@@ -109,7 +111,12 @@ impl StdLibraryBuildOutput {
             .map_err(invalid)?;
         let (interface, signatures, imported_signatures, behaviors) =
             behaviors::publish(self, provider)?;
+        let contracts = provider
+            .interface
+            .prepare_effect_contracts(&provider.registry)
+            .map_err(invalid)?;
         let queries = PreparedStdQueries {
+            contracts: Some(std::sync::Arc::new(contracts)),
             descriptor_fingerprint: Some(
                 etas_package_metadata::definition_descriptors_fingerprint(&interface.descriptors),
             ),

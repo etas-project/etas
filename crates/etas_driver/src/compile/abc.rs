@@ -66,10 +66,10 @@ fn check_entry(
     let response = if let Some(rev) = revision.filter(|r| r.persist || r.frontend.is_some()) {
         let previous = rev.frontend.take();
         session
-            .check_entry_for_fir_incremental_profiled(
+            .check_entry_for_fir_snapshot(
                 loaded.loaded.input,
                 timing,
-                previous.as_deref(),
+                previous,
                 rev.persist,
                 &options.profile,
             )
@@ -98,6 +98,22 @@ fn checked_input(
     if options.profile.is_enabled()
         && let Some(artifacts) = &output.effect_pipeline_artifacts
     {
+        for (name, count) in [
+            (
+                "effects.external_implementations_bound",
+                artifacts.external_implementations.len(),
+            ),
+            (
+                "effects.external_summaries_bound",
+                artifacts.external_summaries.len(),
+            ),
+            (
+                "effects.external_defaults_bound",
+                artifacts.external_defaults.len(),
+            ),
+        ] {
+            options.profile.counter(name, count as u64);
+        }
         for round in &artifacts.rounds {
             let prefix = format!("effects.round.{}", round.number);
             for (key, value) in [
@@ -135,11 +151,37 @@ fn checked_input(
                     round.parallel_rejected_semantics as u64,
                 ),
                 ("parallel_waves", round.parallel_waves as u64),
+                (
+                    "parallel_pending_after_narrow",
+                    round.parallel_pending_after_narrow as u64,
+                ),
+                ("parallel_attempted", round.parallel_attempted as u64),
+                (
+                    "parallel_rejected_isolation",
+                    round.parallel_rejected_isolation as u64,
+                ),
+                (
+                    "serial_ready_components",
+                    round.serial_ready_components as u64,
+                ),
                 ("trace_spec_units", round.trace_spec_units as u64),
                 (
                     "trace_spec_total_units",
                     round.trace_spec_total_units as u64,
                 ),
+                (
+                    "revision_equivalent_owners",
+                    round.revision_equivalent_owners as u64,
+                ),
+                (
+                    "revision_transferred_owners",
+                    round.revision_transferred_owners as u64,
+                ),
+                (
+                    "revision_replayed_units",
+                    round.revision_replayed_units as u64,
+                ),
+                ("revision_shared_facts", round.revision_shared_facts as u64),
                 (
                     "revision_checked_owners",
                     round.revision_checked_owners as u64,
@@ -149,6 +191,46 @@ fn checked_input(
                     round.revision_reused_owners as u64,
                 ),
                 ("callable_index_builds", round.callable_index_builds as u64),
+                ("callable_queries", round.callable_queries as u64),
+                (
+                    "callable_unique_targets",
+                    round.callable_unique_targets as u64,
+                ),
+                ("callable_cache_hits", round.callable_cache_hits as u64),
+                ("callable_clears_unit", round.callable_clears_unit as u64),
+                ("callable_clears_loop", round.callable_clears_loop as u64),
+                (
+                    "callable_clears_component",
+                    round.callable_clears_component as u64,
+                ),
+                (
+                    "callable_clears_environment",
+                    round.callable_clears_environment as u64,
+                ),
+                (
+                    "callable_clears_projection",
+                    round.callable_clears_projection as u64,
+                ),
+                (
+                    "callable_clears_materialize",
+                    round.callable_clears_materialize as u64,
+                ),
+                ("callable_clears_sweep", round.callable_clears_sweep as u64),
+                (
+                    "metadata_specializations",
+                    round.metadata_specializations as u64,
+                ),
+                (
+                    "metadata_repeat_specializations",
+                    round.metadata_repeat_specializations as u64,
+                ),
+                ("method_core_hits", round.method_core_hits as u64),
+                ("method_core_entries", round.method_core_entries as u64),
+                ("metadata_specialize_ns", round.metadata_specialize_ns),
+                (
+                    "metadata_repeat_specialize_ns",
+                    round.metadata_repeat_specialize_ns,
+                ),
                 (
                     "descriptor_graphs_validated",
                     round.descriptor_graphs_validated as u64,
@@ -166,6 +248,26 @@ fn checked_input(
                 ("reused_provenance", u64::from(round.reused_provenance)),
             ] {
                 options.profile.counter(format!("{prefix}.{key}"), value);
+            }
+            for row in &round.invalidations {
+                let owner = format!("{prefix}.sweep.{}.owner.{}", row.sweep, row.owner);
+                for (kind, &count) in &row.reads {
+                    options
+                        .profile
+                        .counter(format!("{owner}.reads.{kind}"), count as u64);
+                }
+                for cause in &row.causes {
+                    options.profile.counter(format!("{owner}.cause.{cause}"), 1);
+                }
+                for (key, changed) in [
+                    ("summary_changed", row.summary_changed),
+                    ("origins_changed", row.origins_changed),
+                    ("topology_changed", row.topology_changed),
+                ] {
+                    options
+                        .profile
+                        .counter(format!("{owner}.{key}"), u64::from(changed));
+                }
             }
         }
     }

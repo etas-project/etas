@@ -118,6 +118,7 @@ fn source_dump_compile_and_execution_use_the_same_abc_target() {
 
     if cfg!(feature = "cli-pkg") || std::env::var_os("ETAS_STD_DELIVERY_BINARY").is_some() {
         incremental_entry(root);
+        installed_contract_consumers(root);
         unicode_iterator_chain(root);
         bounded_channel_signal(root);
         wait_for_timer(root);
@@ -189,6 +190,71 @@ fn named_arguments_follow_the_current_overload_in_every_optimization_level() {
             );
             assert_eq!(execution["result"], 5, "{level} {stage}");
         }
+    }
+}
+
+// Both consumers use the same generic method and the SDK's default width
+// policy. Each compilation owns its own type slots and source anchors.
+fn installed_contract_consumers(root: &Path) {
+    for (file, base, text) in [
+        ("numbers.es", "pick([41, 42])", r#""A""#),
+        ("strings.es", "40", r#"pick(["hi", "there"])"#),
+    ] {
+        for (mode, output, bonus) in [
+            ("read-write", "seed.abc", 1),
+            ("read-write", "edited.abc", 0),
+            ("off", "fresh.abc", 0),
+        ] {
+            let source = format!(
+                r#"module app;
+import std.text.display_width;
+flow pick<T>(xs:Array<T>) -> T {{ return xs.get(0).unwrap(); }}
+flow main(args:Array<string>) -> i32 {{
+    let bonus: i32 = {bonus};
+    let width = display_width({text}).unwrap();
+    return {base} + i32 {{ bits = width.bits }} + bonus;
+}}
+"#
+            );
+            fs::write(root.join(file), source).unwrap();
+            invoke(
+                root,
+                &[
+                    "--cache",
+                    mode,
+                    "--cache-root",
+                    "build-cache",
+                    "compile",
+                    "--target",
+                    "abc",
+                    "-O2",
+                    "-o",
+                    output,
+                    file,
+                ],
+            );
+        }
+        for suffix in ["", ".map", ".manifest.json"] {
+            assert_eq!(
+                fs::read(root.join(format!("edited.abc{suffix}"))).unwrap(),
+                fs::read(root.join(format!("fresh.abc{suffix}"))).unwrap(),
+                "{file} {suffix}",
+            );
+        }
+        assert_eq!(
+            invoke(
+                root,
+                &[
+                    "exec",
+                    "--backend",
+                    "abc",
+                    "--engine",
+                    "interp",
+                    "edited.abc"
+                ]
+            )["result"],
+            42
+        );
     }
 }
 

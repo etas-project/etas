@@ -4,18 +4,32 @@ use etas_code::CallableId;
 use etas_frontend::{StandardLibraryBehaviors, StandardLibraryInterface};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    io::{Read, Seek, SeekFrom},
+    sync::{Arc, OnceLock},
 };
 
 // Private cache format for a toolchain-matched, authenticated SDK. The
 // portable signatures for a different package slot remain CBOR.
 const IMPORT_MAGIC: &[u8; 8] = b"ETASIMP1";
 
+const BEHAVIOR_PATH: &str = "artifacts/std.behaviors";
+const BEHAVIOR_MAGIC: &[u8; 8] = b"ETASBEH1";
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Page {
+    offset: u64,
+    bytes: usize,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct BehaviorEntry {
     pub callable: CallableId,
     pub dependencies: BTreeSet<usize>,
     pub file: StdBundleFile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    page: Option<Page>,
+    #[serde(skip)]
+    decoded: OnceLock<StandardLibraryBehaviors>,
 }
 
 pub(super) fn publish(
@@ -104,6 +118,7 @@ pub(super) fn publish(
         .map(|(callable, item)| (*item, indices[callable]))
         .collect::<BTreeMap<_, _>>();
     let mut entries = Vec::new();
+    let mut archive = BEHAVIOR_MAGIC.to_vec();
     for (callable, behavior) in records {
         let dependencies = image
             .semantic_dependencies
@@ -116,25 +131,77 @@ pub(super) fn publish(
                 _ => None,
             })
             .collect();
-        let bytes = serde_json::to_vec(&behavior).map_err(invalid)?;
-        let file = output.bundle_store.write(
-            &output.out_dir,
-            format!("artifacts/interfaces/{}.json", entries.len()).into(),
-            "interface",
-            &bytes,
-        )?;
+        // Each immutable page has its own authenticated extent and digest.
+        // Sharing the first JSON graph as a delta base used to require reading
+        // and hashing it again for almost every selected method.
+        let bytes = bincode::serde::encode_to_vec(&behavior, bincode::config::standard())
+            .map_err(invalid)?;
+        if decode_page(&bytes)? != behavior {
+            return Err(invalid("installed std behavior did not round-trip"));
+        }
+        let page = Page {
+            offset: archive.len() as u64,
+            bytes: bytes.len(),
+        };
+        let file = StdBundleFile {
+            path: BEHAVIOR_PATH.into(),
+            hash: etas_package_metadata::blake3_hash(&bytes),
+            base: None,
+        };
+        archive.extend_from_slice(&bytes);
         entries.push(BehaviorEntry {
             callable,
             dependencies,
             file,
+            page: Some(page),
+            decoded: OnceLock::new(),
         });
     }
+    write_file(&output.out_dir.join(BEHAVIOR_PATH), &archive)?;
     Ok((
         Arc::new(interface),
         signatures,
         imported_signatures,
         entries,
     ))
+}
+
+fn decode_page(bytes: &[u8]) -> Result<StandardLibraryBehaviors, DriverError> {
+    let (behavior, used) = bincode::serde::decode_from_slice(
+        bytes,
+        bincode::config::standard().with_limit::<{ 64 << 20 }>(),
+    )
+    .map_err(invalid)?;
+    if used != bytes.len() {
+        return Err(invalid("trailing bytes in installed std behavior"));
+    }
+    Ok(behavior)
+}
+
+enum BehaviorRecord<'a> {
+    Cached(&'a StandardLibraryBehaviors),
+    Encoded(&'a BehaviorEntry, Vec<u8>),
+}
+
+impl BehaviorRecord<'_> {
+    fn decode(self, resident: bool) -> Result<StandardLibraryBehaviors, DriverError> {
+        let (entry, bytes) = match self {
+            Self::Cached(behavior) => return Ok(behavior.clone()),
+            Self::Encoded(entry, bytes) => (entry, bytes),
+        };
+        let behavior = if entry.page.is_some() {
+            if etas_package_metadata::blake3_hash(&bytes) != entry.file.hash {
+                return Err(invalid("installed std behavior digest mismatch"));
+            }
+            decode_page(&bytes)?
+        } else {
+            serde_json::from_slice(&bytes).map_err(invalid)?
+        };
+        if resident {
+            let _ = entry.decoded.set(behavior.clone());
+        }
+        Ok(behavior)
+    }
 }
 
 impl LoadedStdSdk {
@@ -182,6 +249,7 @@ impl LoadedStdSdk {
     pub(crate) fn load_behaviors(
         &self,
         consumer: Option<&etas_frontend::StandardLibraryRequirements>,
+        resident: bool,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<StandardLibraryBehaviors, DriverError> {
         let _load = profile.span("std.load_public_behaviors", "std");
@@ -201,11 +269,7 @@ impl LoadedStdSdk {
                     .interface
                     .origins
                     .package;
-                let indices = entries
-                    .iter()
-                    .enumerate()
-                    .map(|(index, entry)| (&entry.callable, index))
-                    .collect::<BTreeMap<_, _>>();
+                // Publication iterates a BTreeMap in canonical callable order.
                 let mut selected = BTreeSet::new();
                 for callable in required {
                     let owner = callable
@@ -219,11 +283,13 @@ impl LoadedStdSdk {
                     if owner != Some(package) {
                         continue;
                     }
-                    let index = *indices.get(&callable).ok_or_else(|| {
-                        invalid(format!(
-                            "installed std callable has no published behavior: {callable:?}"
-                        ))
-                    })?;
+                    let index = entries
+                        .binary_search_by(|entry| entry.callable.cmp(&callable))
+                        .map_err(|_| {
+                            invalid(format!(
+                                "installed std callable has no published behavior: {callable:?}"
+                            ))
+                        })?;
                     selected.insert(index);
                     selected.extend(entries[index].dependencies.iter().copied());
                 }
@@ -232,29 +298,63 @@ impl LoadedStdSdk {
         };
         profile.counter("std.loaded_public_behaviors", selected.len() as u64);
         let mut result = StandardLibraryBehaviors::default();
-        // Load independent, authenticated behavior graphs on the compiler's
-        // existing team. Merge records and report errors in declaration order.
-        let load = |index: usize| -> Result<StandardLibraryBehaviors, DriverError> {
-            let bytes = self.load_bundle_file(&entries[index].file)?;
-            serde_json::from_slice(&bytes).map_err(invalid)
+        let mut archive = None;
+        let mut pending = Vec::with_capacity(selected.len());
+        let mut loaded_bytes = 0;
+        let mut decoded = 0;
+        let path = self.root.join(BEHAVIOR_PATH);
+        let io = |source| DriverError::Io {
+            path: path.clone(),
+            source,
         };
+        for index in selected {
+            let entry = entries
+                .get(index)
+                .ok_or_else(|| invalid("unknown std behavior dependency"))?;
+            if let Some(behavior) = entry.decoded.get() {
+                pending.push(BehaviorRecord::Cached(behavior));
+                continue;
+            }
+            let bytes = if let Some(page) = entry.page {
+                if archive.is_none() {
+                    let mut file = fs::File::open(&path).map_err(io)?;
+                    let mut magic = [0; 8];
+                    file.read_exact(&mut magic).map_err(io)?;
+                    if &magic != BEHAVIOR_MAGIC {
+                        return Err(invalid("incompatible installed std behaviors"));
+                    }
+                    archive = Some(file);
+                }
+                let file = archive.as_mut().expect("open behavior archive");
+                file.seek(SeekFrom::Start(page.offset)).map_err(io)?;
+                let mut bytes = vec![0; page.bytes];
+                file.read_exact(&mut bytes).map_err(io)?;
+                bytes
+            } else {
+                self.load_bundle_file(&entry.file)?
+            };
+            decoded += 1;
+            loaded_bytes += bytes.len();
+            pending.push(BehaviorRecord::Encoded(entry, bytes));
+        }
+        profile.counter("std.decoded_public_behaviors", decoded);
+        profile.counter("std.public_behavior_bytes", loaded_bytes as u64);
         let mut append = |mut behavior: StandardLibraryBehaviors| {
             result.methods.append(&mut behavior.methods);
             result.summaries.append(&mut behavior.summaries);
         };
-        let executor = etas_utils::CompilerExecutor::for_request(8);
-        if selected.len() >= 32 && executor.jobs() > 1 {
-            let records = executor
-                .try_map(selected.into_iter().collect::<Vec<_>>(), None, |index| {
-                    Ok(load(index))
-                })
+        // Compact pages are often smaller than a kilobyte. For these
+        // declarations dispatch and cross-worker allocation dominate decode.
+        if pending.len() >= 32 && loaded_bytes >= 128 * 1024 {
+            let records = etas_utils::CompilerExecutor::for_request(8)
+                .try_map(pending, None, |record| Ok(record.decode(resident)))
                 .map_err(|error| invalid(error.reason))?;
             for record in records {
                 append(record?);
             }
         } else {
-            for index in selected {
-                append(load(index)?);
+            for record in pending {
+                append(record.decode(resident)?);
             }
         }
         Ok(result)

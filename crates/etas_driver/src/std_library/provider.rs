@@ -46,6 +46,54 @@ struct CheckedView {
 }
 
 impl ArtifactStdProvider {
+    /// Bind an analysis session created with this provider's registry. The
+    /// session owns its project store and shares immutable SDK queries.
+    pub fn with_installed_contracts<S: etas_frontend::FrontendArtifactStore + 'static>(
+        self: &Arc<Self>,
+        session: etas_frontend::FrontendSession<S>,
+        profile: &etas_utils::ProfileHandle,
+    ) -> Result<etas_frontend::FrontendSession<S>, DriverError> {
+        let interface = self.checking_interface(profile)?;
+        if self.sdk.prepared_queries.is_none() {
+            return Ok(session.with_standard_library_interface(interface));
+        }
+        Ok(session.with_installed_standard_library_facts(
+            interface,
+            self.behavior_loader(profile.clone(), true),
+            None,
+        ))
+    }
+
+    pub(crate) fn behavior_loader(
+        self: &Arc<Self>,
+        profile: etas_utils::ProfileHandle,
+        resident: bool,
+    ) -> impl Fn(
+        Option<(
+            &etas_hir::HirProgram,
+            &etas_types::TypeOutput,
+            &etas_frontend::StandardLibraryRequirements,
+        )>,
+    ) -> Result<etas_frontend::StandardLibraryBehaviors, String>
+    + Send
+    + Sync
+    + 'static {
+        let provider = self.clone();
+        move |consumer| {
+            let selected = consumer.and_then(|(_, types, facts)| {
+                types
+                    .facts
+                    .definition_operations
+                    .is_empty()
+                    .then_some(facts)
+            });
+            provider
+                .sdk
+                .load_behaviors(selected, resident, &profile)
+                .map_err(|e| e.to_string())
+        }
+    }
+
     pub(crate) fn checking_interface(
         &self,
         profile: &etas_utils::ProfileHandle,
@@ -61,9 +109,13 @@ impl ArtifactStdProvider {
             validation: Default::default(),
             ..self.interface.as_ref().clone()
         });
-        interface.restore_installed_queries(
+        interface.restore_installed_contracts(
             &self.registry,
             self.interface.installed_fingerprint(&interface.descriptors),
+            self.sdk
+                .prepared_queries
+                .as_ref()
+                .and_then(|q| q.contracts.clone()),
         );
         Ok(interface)
     }
@@ -411,7 +463,11 @@ impl StdProvider {
                 interface.signature_fallback = Some(fallback);
             }
             let interface = queries.interface.clone();
-            interface.restore_installed_queries(&registry, queries.descriptor_fingerprint);
+            interface.restore_installed_contracts(
+                &registry,
+                queries.descriptor_fingerprint,
+                queries.contracts.clone(),
+            );
             let bootstrap_identity = queries.bootstrap_identity.clone();
             let identity = semantic_identity(&sdk.manifest)?;
             return Ok(Arc::new(ArtifactStdProvider {

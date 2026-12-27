@@ -529,7 +529,6 @@ fn frontend_session_with_library(
             let retain_view = matches!(linkage, StdLinkage::Resident)
                 || options.execution_target != etas_frontend::ExecutionTarget::Abc;
             if provider.sdk.prepared_queries.is_some() {
-                let behaviors = provider.clone();
                 let profile = options.profile.clone();
                 let run_cache = if matches!(linkage, StdLinkage::Deferred) {
                     crate::std_library::install_receipt::run_cache_directory(access)
@@ -584,21 +583,7 @@ fn frontend_session_with_library(
                 };
                 return Ok(session.with_installed_standard_library_facts(
                     interface,
-                    move |consumer| {
-                        behaviors
-                            .sdk
-                            .load_behaviors(
-                                consumer.and_then(|(_, types, facts)| {
-                                    types
-                                        .facts
-                                        .definition_operations
-                                        .is_empty()
-                                        .then_some(facts)
-                                }),
-                                &profile,
-                            )
-                            .map_err(|e| e.to_string())
-                    },
+                    provider.behavior_loader(profile, matches!(linkage, StdLinkage::Resident)),
                     executable,
                 ));
             }

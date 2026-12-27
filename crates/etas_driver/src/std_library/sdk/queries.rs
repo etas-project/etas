@@ -5,7 +5,7 @@ use etas_code::descriptor::DefinitionDescriptorSet;
 use etas_frontend::StandardLibraryInterface;
 use std::{sync::Arc, thread};
 
-const MAGIC: &[u8; 8] = b"ETASQR10";
+const MAGIC: &[u8; 8] = b"ETASQR11";
 
 #[derive(Clone, Copy)]
 enum Format {
@@ -77,6 +77,7 @@ pub(super) fn encode(queries: &PreparedStdQueries) -> Result<Vec<u8>, DriverErro
             &interface.origins,
         ),
     )?;
+    section(&mut bytes, Format::Binary, &queries.contracts)?;
     serde_json::to_writer(
         &mut bytes,
         &(
@@ -131,7 +132,10 @@ pub(crate) fn decode(
     if let Some(legacy) = bytes.strip_prefix(b"ETASQRY8") {
         return serde_json::from_slice(legacy).map_err(invalid);
     }
-    let (mut payload, format) = if let Some(payload) = bytes.strip_prefix(MAGIC) {
+    let (mut payload, format) = if let Some(payload) = bytes
+        .strip_prefix(MAGIC)
+        .or_else(|| bytes.strip_prefix(b"ETASQR10"))
+    {
         (payload, Format::Binary)
     } else {
         (
@@ -145,6 +149,11 @@ pub(crate) fn decode(
     let graph = section(&mut payload)?;
     let headers = section(&mut payload)?;
     let interface = section(&mut payload)?;
+    let contracts = if bytes.starts_with(MAGIC) {
+        Format::Binary.read(section(&mut payload)?)?
+    } else {
+        None
+    };
     thread::scope(|scope| {
         let mut workers = thread::available_parallelism().map_or(0, |n| n.get() - 1);
         let headers = start(scope, &mut workers, headers, format);
@@ -175,6 +184,7 @@ pub(crate) fn decode(
         let (graph, declarations) = graph()?;
         let headers = headers()?;
         Ok(PreparedStdQueries {
+            contracts,
             descriptor_fingerprint,
             registry,
             interface: Arc::new(StandardLibraryInterface {
