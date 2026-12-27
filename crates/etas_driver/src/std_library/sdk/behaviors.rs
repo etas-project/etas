@@ -232,12 +232,30 @@ impl LoadedStdSdk {
         };
         profile.counter("std.loaded_public_behaviors", selected.len() as u64);
         let mut result = StandardLibraryBehaviors::default();
-        for index in selected {
+        // Load independent, authenticated behavior graphs on the compiler's
+        // existing team. Merge records and report errors in declaration order.
+        let load = |index: usize| -> Result<StandardLibraryBehaviors, DriverError> {
             let bytes = self.load_bundle_file(&entries[index].file)?;
-            let mut behavior: StandardLibraryBehaviors =
-                serde_json::from_slice(&bytes).map_err(invalid)?;
+            serde_json::from_slice(&bytes).map_err(invalid)
+        };
+        let mut append = |mut behavior: StandardLibraryBehaviors| {
             result.methods.append(&mut behavior.methods);
             result.summaries.append(&mut behavior.summaries);
+        };
+        let executor = etas_utils::CompilerExecutor::for_request(8);
+        if selected.len() >= 32 && executor.jobs() > 1 {
+            let records = executor
+                .try_map(selected.into_iter().collect::<Vec<_>>(), None, |index| {
+                    Ok(load(index))
+                })
+                .map_err(|error| invalid(error.reason))?;
+            for record in records {
+                append(record?);
+            }
+        } else {
+            for index in selected {
+                append(load(index)?);
+            }
         }
         Ok(result)
     }

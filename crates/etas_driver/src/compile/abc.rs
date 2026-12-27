@@ -119,6 +119,50 @@ fn checked_input(
                     round.reused_from_previous_round as u64,
                 ),
                 ("parallel_components", round.parallel_components as u64),
+                ("changed_facts", round.changed_facts as u64),
+                ("invalidated_owners", round.invalidated_owners as u64),
+                ("parallel_candidates", round.parallel_candidates as u64),
+                (
+                    "parallel_rejected_cost",
+                    round.parallel_rejected_cost as u64,
+                ),
+                (
+                    "parallel_rejected_dependency",
+                    round.parallel_rejected_dependency as u64,
+                ),
+                (
+                    "parallel_rejected_semantics",
+                    round.parallel_rejected_semantics as u64,
+                ),
+                ("parallel_waves", round.parallel_waves as u64),
+                ("trace_spec_units", round.trace_spec_units as u64),
+                (
+                    "trace_spec_total_units",
+                    round.trace_spec_total_units as u64,
+                ),
+                (
+                    "revision_checked_owners",
+                    round.revision_checked_owners as u64,
+                ),
+                (
+                    "revision_reused_owners",
+                    round.revision_reused_owners as u64,
+                ),
+                ("callable_index_builds", round.callable_index_builds as u64),
+                (
+                    "descriptor_graphs_validated",
+                    round.descriptor_graphs_validated as u64,
+                ),
+                ("discovery_ns", round.discovery_ns),
+                ("parallel_solve_ns", round.parallel_solve_ns),
+                ("serial_solve_ns", round.serial_solve_ns),
+                ("delta_ns", round.delta_ns),
+                ("materialize_ns", round.materialize_ns),
+                ("indexes_ns", round.indexes_ns),
+                ("standard_methods_ns", round.standard_methods_ns),
+                ("external_metadata_ns", round.external_metadata_ns),
+                ("revision_match_ns", round.revision_match_ns),
+                ("revision_save_ns", round.revision_save_ns),
                 ("reused_provenance", u64::from(round.reused_provenance)),
             ] {
                 options.profile.counter(format!("{prefix}.{key}"), value);
