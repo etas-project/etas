@@ -7,7 +7,7 @@ edition = "2026"
 root = "src"
 
 [dependencies]
-std = { version = ">=0.11" }
+std = { version = ">=0.17.2" }
 
 [[bin]]
 name = "managed-pty"

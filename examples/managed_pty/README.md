@@ -8,8 +8,11 @@ etas run . --trace-out trace.json
 ```
 
 The child checks all three terminal descriptors and reports its initial size of
-80 columns by 24 rows. The application resizes it to 120 by 40, submits a line,
-and reads the shared output cursor two bytes at a time. It checks the echo,
+80 columns by 24 rows. Once the application consumes that output, it calls
+`reconnect_pty(tty.id(), DefaultCommandSandbox)` in the same run and scope.
+The host checks authorization and the original sandbox before returning an
+alias. The alias resizes the terminal to 120 by 40, the original handle submits
+a line, and the alias reads the shared output cursor two bytes at a time. It checks the echo,
 the resized dimensions and the final unterminated UTF-8 text before checking
 exit code 7. The application itself returns 0 on success.
 

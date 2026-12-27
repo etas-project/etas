@@ -1756,6 +1756,38 @@ The module re-exports existing host definitions with unchanged identities.
 Applications handle keyboard encoding, window events and rendering.
 Etas manages I/O, sandboxing and cleanup. Unsupported PTYs cannot fall back to pipes.
 
+#### Reacquiring an existing process
+
+The pipe and PTY APIs below are available from both `std.host.command` and
+`std.command`. Handle methods are defined on their owning type.
+
+| API | Requested action | Result |
+|---|---|---|
+| `CommandHandle.id()` | None | `string ![]` |
+| `reconnect(id: string, sandbox: SandboxProfile)` | `Command::reconnect<S>` | `CommandHandle ![]` |
+| `PtyHandle.id()` | None | `string ![]` |
+| `reconnect_pty(id: string, sandbox: SandboxProfile)` | `Command::reconnect_pty<S>` | `PtyHandle ![Error<PtyError>]` |
+
+An ID identifies one managed job within a live runtime session. It grants no
+authority. The caller must still be inside the original resource lifetime and
+present the original sandbox. The Host checks the operation against the current
+grants and the original restrictions. It rejects mismatched job kinds and
+unavailable or released jobs. A failed lookup never starts a replacement.
+
+A successful call returns an alias to the same job and cursor. Consumption
+through either alias advances the shared cursor. Switching views cannot replay
+consumed bytes, reset the timeout, extend retention or change who cleans up.
+Closing the owner invalidates all aliases and its ID. No permission to detach,
+transfer ownership or reconnect after runtime restart is implied.
+
+```etas
+let child = std.command.start(command, sandbox);
+let same = std.command.reconnect(child.id(), sandbox);
+let event = same.read(4096);
+```
+
+#### Terminal operations
+
 | Public Type | Definition / Contract |
 |---|---|
 | `Command` | Reuse argv/env/cwd; reject any `with_stdin`, even empty. |
@@ -1765,7 +1797,7 @@ Etas manages I/O, sandboxing and cleanup. Unsupported PTYs cannot fall back to p
 | `PtyEvent` | Enum: `Output(bytes)`, `Exited(ExitStatus)`, `Stopped`; separate from CommandEvent. Stopped means explicit job termination, not job-control suspension. |
 | `PtyError` | Record `{ code: string, message: string }`; redacted message; codes: invalid_input, busy, closed, unsupported, io, output_incomplete, cleanup_failed, permission_denied. |
 
-All results retain `![Error<PtyError>]` under default handling. Corresponding `std.effects.Command` actions have identical arguments/results, with method receiver first as `handle: PtyHandle`. `<S>` selects the originating sandbox, `_` when statically unknown; handles are payloads. [Command Sandboxing](06-effect-system-and-inference.md#3-command-sandboxing) defines authority and retained requested-action facts.
+All terminal operations below retain `![Error<PtyError>]` under default handling. Corresponding `std.effects.Command` actions have identical arguments/results, with method receiver first as `handle: PtyHandle`. `<S>` selects the originating sandbox, `_` when statically unknown; handles are payloads. [Command Sandboxing](06-effect-system-and-inference.md#3-command-sandboxing) defines authority and retained requested-action facts.
 
 | Public API / Method | Result | Requested Action | Contract |
 |---|---|---|---|
@@ -1785,7 +1817,7 @@ All results retain `![Error<PtyError>]` under default handling. Corresponding `s
 | Failures | Retained output precedes terminal I/O/drain errors, not a false complete Exited/Stopped. Killing cannot recover unflushed child buffers. Failed cleanup raises cleanup_failed. |
 | Ownership / cancellation | Section 14.1 cleans all owned job groups even without a reader. After stop, bounded output/status remains readable until owner exit; live write/resize fails closed. Local cancellation releases I/O slots without discarding undelivered buffered output; handlers cannot clear enclosing cancellation/budget termination. |
 | Privacy / replay | Trace identity/action/size/byte counts/outcome. Raw input AND output capture is protected opt-in: echo can reveal secrets. Metadata alone cannot replay contents; missing recordings never silently trigger re-execution. |
-| Reconnection | Not specified: future reconnect/detach must preserve lifetime, original/current authority intersection, single-consumer rules, bounded retention and explicit gaps. IDs grant no authority. |
+| Reconnection | Reacquiring a PTY preserves its size, mode, pending input, output buffer, terminal outcome and any active reader or writer. The same concurrency limits apply across aliases. |
 | Conformance | Check initial terminal attachment/size, pending-read plus input/resize, mode-dependent Ctrl-C, final unterminated output, abnormal exit, Busy/Closed/Unsupported, full-buffer stop and descendant cleanup. |
 
 Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.html), [terminal modes](https://man7.org/linux/man-pages/man3/termios.3.html), [ConPTY](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session). These contracts do not claim backend availability.
@@ -2081,7 +2113,7 @@ use public APIs under the same checks as application code.
 |---|---|
 | Data | Graphs, tensors, caches, big integers, decimals, complex numbers, arbitrary-precision JSON and JSON Schema derivation. |
 | Text and time | Other charsets, locale data, timezone databases and business calendars. |
-| I/O | Server sockets, stream seek/shared duplex adapters, file watching/link metadata, complete HTTP upgrade/framing state, pipe APIs beyond the stated command contracts, reconnect/detach. |
+| I/O | Server sockets, stream seek/shared duplex adapters, file watching/link metadata, complete HTTP upgrade/framing state, pipe APIs beyond the stated command contracts, cross-session recovery and detach. |
 | Lifecycle | Secret rotation, complete browser event deadlines, general transaction callbacks, session creation/retention administration and public checkpoint/query/export durability APIs. |
 | Synchronization | Locks, semaphores and atomics. |
 | Applications | Agent orchestration strategies, vendor codecs, HTTP and database clients, vector search, email and browser automation. |

@@ -907,6 +907,7 @@ fn installed_sdk_managed_pty_streams_through_std_command() {
     let run: serde_json::Value = serde_json::from_slice(&raw).unwrap();
     assert_eq!(run["value"]["value"], "0");
     let trace = fs::read_to_string(root.join("trace.json")).unwrap();
+    assert!(trace.contains("Command.reconnect_pty"));
     assert!(trace.contains("Command.resize_pty"));
     assert!(!trace.contains("hello"));
     assert!(!trace.contains("recorded_bytes"));
@@ -929,6 +930,15 @@ fn installed_sdk_managed_pty_streams_through_std_command() {
     ]));
     let replay: serde_json::Value = serde_json::from_slice(&raw).unwrap();
     let events = replay["report"]["events"].as_array().unwrap();
+    let session = |result: &str| {
+        events
+            .iter()
+            .find(|e| e["pty"]["result"] == result)
+            .unwrap()["pty"]["session"]
+            .as_str()
+            .unwrap()
+    };
+    assert_eq!(session("started"), session("reconnected"));
     let output: Vec<u8> = events
         .iter()
         .filter(|e| e["pty"]["result"] == "output")

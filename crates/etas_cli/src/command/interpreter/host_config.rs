@@ -1055,6 +1055,7 @@ impl CliHostConfig {
             if self.command_pty {
                 for action in [
                     "start_pty",
+                    "reconnect_pty",
                     "read_pty",
                     "write_pty",
                     "resize_pty",

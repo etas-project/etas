@@ -154,7 +154,7 @@ edition = "2026"
 [source]
 root = "src"
 [dependencies]
-std = { version = "0.2" }
+std = { version = ">=0.17.2" }
 [[bin]]
 name = "command-process"
 module = "app.main"
@@ -175,20 +175,21 @@ rules = ["command=allow"]
 module app.main;
 import std.host.sandbox.DefaultCommandSandbox;
 import std.codec.text.utf8_encode;
-import std.host.command.{CommandEvent, close_stdin, command, id, read, reconnect, start, stop, write};
+import std.host.command.{Command, CommandEvent, reconnect, start};
 
 flow main(args: Array<string>) -> i32 {
-    let process = start(command("/bin/cat", []), DefaultCommandSandbox);
-    let attached = reconnect(id(process), DefaultCommandSandbox);
-    write(attached, utf8_encode("ping"));
-    close_stdin(process);
-    let output_ok = match read(attached, 1024) {
+    let process = start(Command::new("/bin/cat", []), DefaultCommandSandbox);
+    let attached = reconnect(process.id(), DefaultCommandSandbox);
+    if attached.id() != process.id() { return 2; }
+    attached.write(utf8_encode("ping"));
+    process.close_stdin();
+    let output_ok = match attached.read(1024) {
         CommandEvent::Output(stdout, stderr) => stdout == utf8_encode("ping") && stderr == utf8_encode(""),
         CommandEvent::Exited(code, stdout, stderr) => code == 0 && stdout == utf8_encode("ping") && stderr == utf8_encode(""),
         CommandEvent::Stopped(_, _) => false,
     };
-    let sleeper = start(command("/bin/sh", ["-c", "sleep 30"]), DefaultCommandSandbox);
-    let stopped = match stop(sleeper) { CommandEvent::Stopped(_, _) => true, _ => false };
+    let sleeper = start(Command::new("/bin/sh", ["-c", "sleep 30"]), DefaultCommandSandbox);
+    let stopped = match sleeper.stop() { CommandEvent::Stopped(_, _) => true, _ => false };
     if output_ok && stopped { return 0; }
     return 1;
 }
@@ -197,7 +198,7 @@ flow main(args: Array<string>) -> i32 {
         ],
     );
     let command = || {
-        let mut command = crate::legacy_cli_command();
+        let mut command = crate::source_cli_command();
         remove_legacy_runtime_host_env(&mut command);
         command
     };
@@ -207,8 +208,17 @@ flow main(args: Array<string>) -> i32 {
 
     let (code, stdout, stderr) = run_process_with_command(
         command(),
-        ["run", path(&root), "--profile", "test-command"],
+        [
+            "--format",
+            "json",
+            "run",
+            path(&root),
+            "--profile",
+            "test-command",
+        ],
         "",
     );
     assert_eq!(code, 0, "{stdout}\n{stderr}");
+    let run: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(run["value"]["value"], "0");
 }

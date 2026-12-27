@@ -1,6 +1,6 @@
 module app;
 
-import std.command.{Command, DefaultCommandSandbox, ExitStatus, PtyEvent, PtySize, start_pty};
+import std.command.{Command, DefaultCommandSandbox, ExitStatus, PtyEvent, PtySize, reconnect_pty, start_pty};
 import std.codec.text.utf8_encode;
 import std.bytes.BytesBuilder;
 
@@ -17,7 +17,9 @@ flow main(args: Array<string>) -> i32 {
     }
     if size.build() != initial { return 2; }
 
-    let alias = tty;
+    // Reattach after consuming the initial output. Both handles share one cursor.
+    let alias = reconnect_pty(tty.id(), DefaultCommandSandbox);
+    if alias.id() != tty.id() { return 6; }
     alias.resize(PtySize { cols= 120, rows= 40 });
     tty.write(utf8_encode("hello\n"));
 

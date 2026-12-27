@@ -115,7 +115,7 @@ require host execution. Wrappers and handlers can be ordinary Etas code.
 | `Memory` | `read<R>`, `write<R>` | Typed memory regions and stores |
 | `Session extends Memory` | `read`, `append`, `reconcile_append`, `publish`, `reconcile`, `acquire`, `handoff`, `release` | [History, context and leases](19-standard-library.md#154-session-history-and-context-publication). Append requires history-write authority. |
 | `Secret` | `read<K>`, `use<K>` | Host-mediated secret handles and non-revealing secret-backed operations |
-| `Command` | `run<S>`, `start<S>`, `start_pty<S>`, `read_pty<S>`, `write_pty<S>`, `resize_pty<S>`, `stop_pty<S>` | Sandboxed execution and managed PTY operations; `S` selects the sandbox profile |
+| `Command` | `run<S>`, `start<S>`, `reconnect<S>`, `start_pty<S>`, `reconnect_pty<S>`, `read_pty<S>`, `write_pty<S>`, `resize_pty<S>`, `stop_pty<S>` | Sandboxed execution and managed PTY operations; `S` selects the sandbox profile |
 | `Agentic` | `infer<C, O>`, `step<C, O>` | Full-loop and single-generation model interaction requested actions, where `C` is an agent method identity |
 | `Error<E>` | `raise` | Typed recoverable failure |
 | `Async` | `yield`, `await<T, E>` | Scope-bound task scheduling control, not an external-authority grant |
@@ -711,6 +711,8 @@ DefaultCommandSandbox : SandboxProfile
 |---|---|
 | Selection | `<S>` identifies a static profile, not a runtime handle. Unknown profiles use `_`; runtime checks concrete payloads. |
 | PTY admission | Pipe `start<S>` and `start_pty<S>` require separate permission. PTY operations retain owner/origin profile plus current restrictions; handles grant nothing. |
+| Reconnection | `reconnect<S>` and `reconnect_pty<S>` take an ID and explicit sandbox. Each requires its own permission. Check session, live owner scope, original profile and current restrictions before returning an alias. Session restart or owner release ends eligibility. |
+| Provenance | Both PTY acquisition actions use the sandbox argument as selector. The recovered handle carries the original sandbox through aliases. Keep the requested action when a handler discharges it. |
 | Handling | Scoped handlers precede defaults. Requested/trace facts survive handling; default facts mark fallback. PTY retains `Error<PtyError>`; handling never bypasses authority, cancellation or budgets. |
 | Tools / containment | Tool boundaries retain requested actions. Sandbox descendants too: denying the PTY entry does not prevent an allowed program allocating its own terminal. |
 
