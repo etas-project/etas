@@ -14,7 +14,7 @@ use etas_optimizing::{
 pub use runtime::{Engine, Execution};
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
@@ -609,6 +609,28 @@ fn digest(manifest: &[u8]) -> blake3::Hash {
     h.finalize()
 }
 
+// A cache hit already owns all three output buffers. Compare the existing
+// files in bounded chunks, including an EOF check in case a file grew.
+fn matches_output(path: &Path, bytes: &[u8]) -> bool {
+    if !path
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
+    {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut buffer = [0u8; 64 * 1024];
+    for expected in bytes.chunks(buffer.len()) {
+        let actual = &mut buffer[..expected.len()];
+        if file.read_exact(actual).is_err() || actual != expected {
+            return false;
+        }
+    }
+    matches!(file.read(&mut buffer[..1]), Ok(0))
+}
+
 pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     let map = bundle.publication_map()?;
     let dir = path
@@ -626,11 +648,10 @@ pub fn publish(bundle: &AbcBundle, path: &Path) -> Result<String, String> {
     ];
     // Preserve the existing publication only when *all* bytes still match.
     // Otherwise republish the three files with the manifest last.
-    let unchanged = parts.iter().rev().all(|(dest, bytes)| {
-        dest.symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
-            && fs::read(dest).is_ok_and(|existing| existing == *bytes)
-    });
+    let unchanged = parts
+        .iter()
+        .rev()
+        .all(|(dest, bytes)| matches_output(dest, bytes));
     for (dest, bytes) in parts.into_iter().filter(|_| !unchanged) {
         let mut f = tempfile::NamedTempFile::new_in(dir).map_err(display)?;
         f.write_all(bytes).map_err(display)?;
