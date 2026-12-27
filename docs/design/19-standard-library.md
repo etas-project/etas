@@ -19,7 +19,7 @@ and [scope boundaries](#16-scope-boundaries).
 | `std.runtime.trace`, `std.security.declassify` | [Virtual stages](#7-virtual-trace-stages), [sanitization and release](#8-sanitization-and-declassification) |
 | `std.collections` | [Containers](#9-collections-and-key-contracts), [iteration](#10-iteration-and-effectful-consumption), [algorithms](#11-generic-sequence-algorithms) |
 | `std.runtime.time`, `std.time`, `std.random` | [Clocks, dates and randomness](#13-time-and-randomness) |
-| `std.io`, `std.terminal`, `std.command` | [Console](03-agents-tools-prompts-memory.md#24-standard-io), [terminal](#146-current-terminal-sessions), [PTY](#145-managed-pty-sessions), [sandbox](06-effect-system-and-inference.md#3-command-sandboxing) |
+| `std.io`, `std.terminal`, `std.command` | [Console](03-agents-tools-prompts-memory.md#24-standard-io), [terminal](#146-current-terminal-sessions), [processes and PTYs](#145-managed-processes-and-ptys), [sandbox](06-effect-system-and-inference.md#3-command-sandboxing) |
 | `std.net.tcp`, `std.tls`, `std.http.codec`, `std.secret`, `std.crypto`, `std.browser.protocol` | [Standard actions and wire APIs](06-effect-system-and-inference.md#11-minimal-standard-actions) |
 | `std.resource`, `std.fs`, `std.stream` | [Cleanup](#14-managed-resource-lifecycles), [files](#143-filesystem-lifecycle-and-bounded-operations), [pull sources](#144-effectful-pull-sources) |
 | `std.memory`, `std.agent.session` | [Stores](#15-persistent-stores-and-session-publication), [sessions](#154-session-history-and-context-publication), [encoding](#155-storage-encoding-and-query-contracts) |
@@ -1749,82 +1749,59 @@ R selects the static region. The nearest matching `Fs::open<R>` arm handles all 
 - `collect`, `for_each` and `fold` consume at most max_items, then close, including on failure or unwind. Zero closes without pulling. Unconsumed cursors follow owner cleanup. Consumers cannot outlive their scope.
 - Concurrent close marks disposal, cancels or wakes a pull and releases its final state once. Late completion cannot deliver data or reopen the cursor. Pull and release may suspend without holding caller `var self` access.
 
-### 14.5 Managed PTY Sessions
+### 14.5 Managed Processes And PTYs
 
-Use `std.command` for foreground commands, processes, PTYs and sandbox profiles.
-The module re-exports existing host definitions with unchanged identities.
-Applications handle keyboard encoding, window events and rendering.
-Etas manages I/O, sandboxing and cleanup. Unsupported PTYs cannot fall back to pipes.
+`std.command` re-exports `std.host.command` and sandbox APIs without changing identity. Pipe processes separate stdout/stderr; a PTY merges them with terminal echo. Never substitute pipes for a PTY. Applications encode input and render output.
 
-#### Reacquiring an existing process
-
-The pipe and PTY APIs below are available from both `std.host.command` and
-`std.command`. Handle methods are defined on their owning type.
-
-| API | Requested action | Result |
+| API | Default result | Requested action |
 |---|---|---|
-| `CommandHandle.id()` | None | `string ![]` |
-| `reconnect(id: string, sandbox: SandboxProfile)` | `Command::reconnect<S>` | `CommandHandle ![]` |
-| `PtyHandle.id()` | None | `string ![]` |
-| `reconnect_pty(id: string, sandbox: SandboxProfile)` | `Command::reconnect_pty<S>` | `PtyHandle ![Error<PtyError>]` |
+| `start(command: Command, sandbox: SandboxProfile = DefaultCommandSandbox)` | `CommandHandle ![]` | `Command::start<S>` |
+| `process.id()`, `pty.id()` | `string ![]` | None |
+| `reconnect(id: string, sandbox: SandboxProfile)` | `CommandHandle ![]` | `Command::reconnect<S>` |
+| `reconnect_pty(id: string, sandbox: SandboxProfile)` | `PtyHandle ![Error<PtyError>]` | `Command::reconnect_pty<S>` |
 
-An ID identifies one managed job within a live runtime session. It grants no
-authority. The caller must still be inside the original resource lifetime and
-present the original sandbox. The Host checks the operation against the current
-grants and the original restrictions. It rejects mismatched job kinds and
-unavailable or released jobs. A failed lookup never starts a replacement.
-
-A successful call returns an alias to the same job and cursor. Consumption
-through either alias advances the shared cursor. Switching views cannot replay
-consumed bytes, reset the timeout, extend retention or change who cleans up.
-Closing the owner invalidates all aliases and its ID. No permission to detach,
-transfer ownership or reconnect after runtime restart is implied.
-
-```etas
-let child = std.command.start(command, sandbox);
-let same = std.command.reconnect(child.id(), sandbox);
-let event = same.read(4096);
-```
-
-#### Terminal operations
-
-| Public Type | Definition / Contract |
+| Reconnection | Contract |
 |---|---|
-| `Command` | Reuse argv/env/cwd; reject any `with_stdin`, even empty. |
-| `PtySize` | Record `{ cols: usize, rows: usize }`; positive, backend-representable character-cell counts. |
-| `PtyHandle` | Private managed handle; aliases share terminal/cursor/provenance/owner. No raw descriptor, serialization, `close_stdin` or implicit ByteStream conversion. |
-| `ExitStatus` | Enum: `Code(i32)`, `Signal(i32)`; preserve signal termination where supported, never reduce it to `-1`. |
-| `PtyEvent` | Enum: `Output(bytes)`, `Exited(ExitStatus)`, `Stopped`; separate from CommandEvent. Stopped means explicit job termination, not job-control suspension. |
-| `PtyError` | Record `{ code: string, message: string }`; redacted message; codes: invalid_input, busy, closed, unsupported, io, output_incomplete, cleanup_failed, permission_denied. |
+| Identity | An ID names one job and transport in the current runtime execution, not an OS PID, conversation or grant. Never reuse it within that run. |
+| Lifetime | Reacquire only while the original owner is live and accessible (section 14.1). No spawn, detach, owner transfer, deadline extension or budget reset. Owner exit invalidates all aliases and IDs; restart or checkpoint restoration cannot revive them. |
+| Admission | Both calls require the original sandbox and [current authorization](06-effect-system-and-inference.md#3-command-sandboxing). Unknown, expired, foreign or wrong-kind IDs fail without a handle or side effects on the job. Pipe failures are host boundary failures. For PTYs, empty ID is `invalid_input`; unavailable IDs are `closed`. |
+| Continuity | All aliases share pending I/O, one read cursor and terminal outcome. Only unread buffered bytes and subsequent output remain; no replay or silent gaps. Preserve closed stdin on pipes and mode/size on PTYs. A retained completed job permits draining, never restarting. |
 
-All terminal operations below retain `![Error<PtyError>]` under default handling. Corresponding `std.effects.Command` actions have identical arguments/results, with method receiver first as `handle: PtyHandle`. `<S>` selects the originating sandbox, `_` when statically unknown; handles are payloads. [Command Sandboxing](06-effect-system-and-inference.md#3-command-sandboxing) defines authority and retained requested-action facts.
+| PTY type | Contract |
+|---|---|
+| `Command` | Reuse argv/env/cwd; reject even empty `with_stdin`. |
+| `PtySize` | `{ cols: usize, rows: usize }`, positive and representable, in cells. |
+| `PtyHandle` | Private; no raw descriptor, serialization, `close_stdin` or implicit ByteStream conversion. |
+| `ExitStatus` | `Code(i32)` or `Signal(i32)`; preserve signals where supported. |
+| `PtyEvent` | `Output(bytes)`, `Exited(ExitStatus)`, `Stopped` (explicit termination, not suspension). |
+| `PtyError` | `{ code: string, message: string }`, redacted; invalid_input, busy, closed, unsupported, io, output_incomplete, cleanup_failed, permission_denied. |
 
-| Public API / Method | Result | Requested Action | Contract |
+The following operations retain `![Error<PtyError>]`. Actions take the same arguments, receiver first for methods. `<S>` selects the origin sandbox, `_` if unknown.
+
+| PTY API | Result | Requested action | Contract |
 |---|---|---|---|
-| `start_pty(command: Command, sandbox: SandboxProfile, size: PtySize)` | `PtyHandle` | `Command::start_pty<S>` | Validate and initialize terminal/size before child execution (Unix: controlling terminal, all three standard descriptors attached). Section 14.1 governs registration/partial-failure cleanup. |
-| `pty.read(max_bytes: usize)` | `PtyEvent` | `Command::read_pty<S>` | Positive bound; await 1..max_bytes bytes, terminal state or failure. Stdout/stderr merge with echo/terminal transformations; no source-write boundaries. |
-| `pty.write(data: bytes)` | `unit` | `Command::write_pty<S>` | Accept all bytes, without newline; no child-processing acknowledgment. Partial failure is possible, never auto-resend. |
-| `pty.resize(size: PtySize)` | `unit` | `Command::resize_pty<S>` | Update dimensions/notify the foreground job as the platform requires, not promise redraw; distinguish invalid_input/closed/unsupported. |
-| `pty.stop()` | `unit` | `Command::stop_pty<S>` | Idempotent; success confirms job termination/reclamation, without consuming output or waiting for its reader. |
+| `start_pty(command: Command, sandbox: SandboxProfile, size: PtySize)` | `PtyHandle` | `Command::start_pty<S>` | Set size before child execution; Unix controlling terminal on all three descriptors. Section 14.1 governs cleanup. |
+| `pty.read(max_bytes: usize)` | `PtyEvent` | `Command::read_pty<S>` | Positive bound; await 1..max_bytes bytes, terminal event or failure. |
+| `pty.write(data: bytes)` | `unit` | `Command::write_pty<S>` | Accept all bytes, no newline or processing acknowledgment. Failure may be partial; never auto-resend. |
+| `pty.resize(size: PtySize)` | `unit` | `Command::resize_pty<S>` | Resize and notify, not guarantee redraw; distinguish invalid_input/closed/unsupported. |
+| `pty.stop()` | `unit` | `Command::stop_pty<S>` | Idempotent; confirm job reclamation without consuming output or waiting for a reader. |
 
-| Boundary | Required Behavior |
+| Boundary | Required behavior |
 |---|---|
-| Initial mode / environment | Unix starts with canonical input, echo and signals; children may change modes. Other backends document equivalent behavior. Use Command env/TERM, not invented renderer capabilities or inherited secrets. |
-| Terminal bytes | Ctrl-C interrupts only when enabled/mapped, otherwise may be data; never translate it into stop. No synthetic EOF/half-close. Chunks need not align with UTF-8, lines or escape sequences. |
-| Concurrent access | One reader and one writer across aliases; second same-direction call fails busy. They may overlap each other and resize/stop. Stop must progress despite blocked writes/backend waits; pending reads still receive output/outcome. |
-| Buffering | Finite host-configured output buffer; backpressure when full. Cleanup drains within byte/time bounds without waiting for a consumer; truncation reports output_incomplete. |
-| Completion | Deliver buffered/drained output before terminal events. Root exit cleans up owned descendants before Exited. Fix one outcome; later stop cannot rewrite it. Repeated reads return it without duplicate bytes or blocking. |
-| Failures | Retained output precedes terminal I/O/drain errors, not a false complete Exited/Stopped. Killing cannot recover unflushed child buffers. Failed cleanup raises cleanup_failed. |
-| Ownership / cancellation | Section 14.1 cleans all owned job groups even without a reader. After stop, bounded output/status remains readable until owner exit; live write/resize fails closed. Local cancellation releases I/O slots without discarding undelivered buffered output; handlers cannot clear enclosing cancellation/budget termination. |
-| Privacy / replay | Trace identity/action/size/byte counts/outcome. Raw input AND output capture is protected opt-in: echo can reveal secrets. Metadata alone cannot replay contents; missing recordings never silently trigger re-execution. |
-| Reconnection | Reacquiring a PTY preserves its size, mode, pending input, output buffer, terminal outcome and any active reader or writer. The same concurrency limits apply across aliases. |
-| Conformance | Check initial terminal attachment/size, pending-read plus input/resize, mode-dependent Ctrl-C, final unterminated output, abnormal exit, Busy/Closed/Unsupported, full-buffer stop and descendant cleanup. |
+| Initial mode | Unix: canonical input, echo and signals; child may change them. Document other backends. Honor command env/TERM; never invent capabilities or inherit secrets. |
+| Bytes | Ctrl-C follows terminal mode, never implicit stop. No synthetic EOF/half-close. Chunks may split writes, UTF-8, lines or escapes. |
+| Concurrency | One reader and one writer across aliases; competing calls fail busy. Both may overlap resize/stop. Stop progresses despite blocked I/O; pending reads retain output/outcome. |
+| Buffering | Bounded buffer with backpressure. Cleanup drains under byte/time caps without a consumer; report truncation as output_incomplete. |
+| Completion | Drain before reporting exit, stop or I/O failure. Reap owned descendants before Exited. Later stops cannot rewrite the outcome; repeated reads return it immediately without duplicate bytes. Cleanup failure raises cleanup_failed. |
+| Cancellation | Clean all owned job groups even without readers. After stop retain bounded output/status until owner exit; writes/resizes fail closed. Local cancellation frees I/O slots without discarding buffered output. Handlers cannot clear parent cancellation or limits. |
+| Privacy / replay | Trace identity, action, size, byte counts and outcome. Raw input/output recording requires protected opt-in (echo may expose secrets). Metadata cannot replay contents; never silently re-execute. |
+| Conformance | Test pending read plus input/resize, Ctrl-C, tail bytes, alias reconnect, foreign IDs, full-buffer stop and descendant cleanup. |
 
-Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.html), [terminal modes](https://man7.org/linux/man-pages/man3/termios.3.html), [ConPTY](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session). These contracts do not claim backend availability.
+Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.html), [terminal modes](https://man7.org/linux/man-pages/man3/termios.3.html), [ConPTY](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session). Backend availability varies.
 
 ### 14.6 Current Terminal Sessions
 
-`std.terminal` controls the user's current terminal. For child PTYs, see [Managed PTY Sessions](#145-managed-pty-sessions).
+`std.terminal` controls the user's current terminal. For child PTYs, see [Managed Processes And PTYs](#145-managed-processes-and-ptys).
 
 | Public Type | Definition / Contract |
 |---|---|
@@ -2113,7 +2090,7 @@ use public APIs under the same checks as application code.
 |---|---|
 | Data | Graphs, tensors, caches, big integers, decimals, complex numbers, arbitrary-precision JSON and JSON Schema derivation. |
 | Text and time | Other charsets, locale data, timezone databases and business calendars. |
-| I/O | Server sockets, stream seek/shared duplex adapters, file watching/link metadata, complete HTTP upgrade/framing state, pipe APIs beyond the stated command contracts, cross-session recovery and detach. |
+| I/O | Server sockets, stream seek/shared duplex adapters, file watching/link metadata, complete HTTP upgrade/framing state, other pipe APIs, cross-run reconnection and detach. |
 | Lifecycle | Secret rotation, complete browser event deadlines, general transaction callbacks, session creation/retention administration and public checkpoint/query/export durability APIs. |
 | Synchronization | Locks, semaphores and atomics. |
 | Applications | Agent orchestration strategies, vendor codecs, HTTP and database clients, vector search, email and browser automation. |
