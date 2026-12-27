@@ -21,6 +21,23 @@ use std::{
 
 mod cache;
 
+/// Process setup for the standalone CLI. A verified bundle hit and direct
+/// execution never enter the compiler working set.
+static COMPILATION_SETUP: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Register the process-wide setup before issuing any compiler requests.
+/// Hosts that manage their own allocator need no registration.
+pub fn on_first_compilation(setup: fn()) {
+    let _ = COMPILATION_SETUP.set(setup);
+}
+
+fn begin_compilation() {
+    static START: std::sync::Once = std::sync::Once::new();
+    if let Some(setup) = COMPILATION_SETUP.get() {
+        START.call_once(*setup);
+    }
+}
+
 pub struct Settings {
     pub dir: PathBuf,
     pub volatile: bool,
@@ -418,6 +435,13 @@ fn lookup(
 }
 
 pub(super) fn configure_target(options: &mut DriverOptions) {
+    // Without a readable cache the request already needs compilation.
+    if matches!(
+        options.cache_mode,
+        super::DriverCacheMode::Off | super::DriverCacheMode::WriteOnly
+    ) {
+        begin_compilation();
+    }
     options.execution_target = ExecutionTarget::Abc;
     options.residual_target = Some(Default::default());
     options.method_layout_format = None;
@@ -477,6 +501,7 @@ fn compile_miss(
     mut cache: Option<compiler::cache::DiskCache>,
     indexed: Option<(cache::Keys, Option<compiler::cache::Revision>)>,
 ) -> Result<Compilation, Vec<Diagnostic>> {
+    begin_compilation();
     let target = TargetProfile::default();
     let source = indexed.as_ref().map(|(keys, _)| keys.source);
     let mut revision = if let (Some(cache), Some((keys, prepared))) = (&mut cache, indexed)
