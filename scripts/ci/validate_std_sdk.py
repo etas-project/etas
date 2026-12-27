@@ -26,7 +26,7 @@ def main():
     binary = args.binary.resolve()
     output = args.receipt_dir.resolve()
     output.mkdir(parents=True)
-    common = [str(binary), "--no-config", "--cache", "off", "--format", "json"]
+    common = [str(binary), "--no-config", "--format", "json"]
     if args.sysroot:
         sysroot = args.sysroot.resolve()
         manifest = sysroot / "std/manifest.json"
@@ -68,7 +68,16 @@ def main():
         def invoke(label, arguments, expected=None, profile=None):
             tick = time.monotonic()
             profile_options = ["--profile-out", str(profile)] if profile else []
-            result = subprocess.run(common + profile_options + arguments, cwd=application, env=environment, capture_output=True, text=True)
+            # Only the SDK object pack should survive between these probes.
+            # Reusing the prepared entry would skip loading SDK objects entirely.
+            cache = ["--cache", "off"]
+            env = environment
+            if profile:
+                root = application / label
+                cache = ["--cache", "read-write", "--cache-root", str(root / "workspace")]
+                env = {**environment, "XDG_CACHE_HOME": str(root)}
+            result = subprocess.run(common + cache + profile_options + arguments, cwd=application,
+                                    env=env, capture_output=True, text=True)
             (output / (label + ".json")).write_text(result.stdout)
             (output / (label + ".log")).write_text(result.stderr)
             assert result.returncode == 0, (label, result.returncode, result.stderr, result.stdout)
