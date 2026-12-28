@@ -174,14 +174,15 @@ pub(super) fn publish(
     )?;
     let mut interface = provider.interface.as_ref().clone();
     let mut records = BTreeMap::<CallableId, StandardLibraryBehaviors>::new();
-    for method in std::mem::take(&mut interface.metadata.methods) {
+    let metadata = std::sync::Arc::make_mut(&mut interface.metadata);
+    for method in std::mem::take(&mut metadata.methods) {
         records
             .entry(CallableId::method(method.identity.clone()))
             .or_default()
             .methods
             .push(method);
     }
-    interface.metadata.effect_summaries.retain(|summary| {
+    metadata.effect_summaries.retain(|summary| {
         let callable = summary
             .definition
             .clone()

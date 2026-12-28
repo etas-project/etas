@@ -555,38 +555,40 @@ impl StdProvider {
             signature_fallback: None,
             validation: Default::default(),
             package,
-            metadata: public_metadata,
-            modules: sdk
-                .public()?
-                .public_metadata
-                .modules
-                .iter()
-                .map(|module| etas_frontend::ProjectExternalModuleInput {
-                    package: Some(etas_frontend::ExternalPackageId(0)),
-                    id: etas_frontend::ExternalModuleId(module.id),
-                    path: etas_frontend::ModulePath {
-                        segments: module.path.clone(),
-                    },
-                    exports: module
-                        .exports
-                        .iter()
-                        .map(|export| etas_frontend::ProjectExternalExportInput {
-                            symbol: etas_frontend::ExternalSymbolId(export.id),
-                            name: export.name.clone(),
-                            visibility: match export.visibility {
-                                metadata::Visibility::Public => etas_hir::Visibility::Public,
-                                metadata::Visibility::Private => etas_hir::Visibility::Private,
-                            },
-                        })
-                        .collect(),
-                })
-                .collect(),
-            origins: sdk
-                .public()?
-                .public_metadata
-                .definition_origins
-                .clone()
-                .ok_or_else(|| invalid("std artifact has no canonical declaration origins"))?,
+            metadata: Arc::new(public_metadata),
+            modules: Arc::new(
+                sdk.public()?
+                    .public_metadata
+                    .modules
+                    .iter()
+                    .map(|module| etas_frontend::ProjectExternalModuleInput {
+                        package: Some(etas_frontend::ExternalPackageId(0)),
+                        id: etas_frontend::ExternalModuleId(module.id),
+                        path: etas_frontend::ModulePath {
+                            segments: module.path.clone(),
+                        },
+                        exports: module
+                            .exports
+                            .iter()
+                            .map(|export| etas_frontend::ProjectExternalExportInput {
+                                symbol: etas_frontend::ExternalSymbolId(export.id),
+                                name: export.name.clone(),
+                                visibility: match export.visibility {
+                                    metadata::Visibility::Public => etas_hir::Visibility::Public,
+                                    metadata::Visibility::Private => etas_hir::Visibility::Private,
+                                },
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            ),
+            origins: Arc::new(
+                sdk.public()?
+                    .public_metadata
+                    .definition_origins
+                    .clone()
+                    .ok_or_else(|| invalid("std artifact has no canonical declaration origins"))?,
+            ),
             descriptors: Arc::new(
                 sdk.public()?
                     .public_metadata
