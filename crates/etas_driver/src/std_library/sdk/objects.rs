@@ -97,17 +97,35 @@ impl LoadedStdSdk {
         identity: &str,
         usage: ObjectUse,
     ) -> Result<LibraryHirImage, DriverError> {
-        // The selected definition set is closed. A one-shot v5 reader
+        // The selected definition set is closed. A one-shot reader
         // needs the page directory and descriptor identities, but will never
         // re-project this dependency graph. Keep shared indexes intact.
-        if usage == ObjectUse::SingleCompilation
+        let identities = if usage == ObjectUse::SingleCompilation
             && index.has_definition_pages()
             && let Some(directory) = Arc::get_mut(&mut index)
         {
             directory.dependencies = Arc::default();
-        }
-        let image = self.decode_objects(&index, definitions, profile, access, identity, usage)?;
+            // The authenticated declaration maps are passed through verbatim
+            // by the decoder. Move them when this index has its last owner.
+            Some((
+                std::mem::take(&mut directory.declarations),
+                std::mem::take(&mut directory.methods),
+            ))
+        } else {
+            None
+        };
+        let mut image =
+            self.decode_objects(&index, definitions, profile, access, identity, usage)?;
         drop(index);
+        if let Some((declarations, methods)) = identities {
+            profile.counter(
+                "std.definition_pages.moved_declarations",
+                declarations.len() as u64,
+            );
+            profile.counter("std.definition_pages.moved_methods", methods.len() as u64);
+            image.declarations = declarations;
+            image.methods = methods;
+        }
         // Explicit eager baseline in the memory diagnostic binary only.
         #[cfg(feature = "compiler-memory")]
         if std::env::var_os("ETAS_SDK_FULL_TYPES").is_some_and(|value| value == "1") {

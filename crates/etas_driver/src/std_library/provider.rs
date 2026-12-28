@@ -514,12 +514,7 @@ impl StdProvider {
                 interface.prepared_external = Some(imported);
                 interface.signature_fallback = Some(fallback);
             }
-            let interface = queries.interface.clone();
-            interface.restore_installed_contracts(
-                &registry,
-                queries.descriptor_fingerprint,
-                queries.contracts.clone(),
-            );
+            let interface = queries.bind_interface(&registry);
             let bootstrap_identity = queries.bootstrap_identity.clone();
             let identity = semantic_identity(&sdk.manifest)?;
             return Ok(Arc::new(ArtifactStdProvider {

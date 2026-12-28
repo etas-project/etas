@@ -1,6 +1,6 @@
 [package]
 name = "etas_cli"
-version = "0.47.0"
+version = "0.48.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -40,6 +40,7 @@ tikv-jemallocator = { version = ">=0.8.0", optional = true, features = ["backgro
 
 [features]
 compiler-memory = ["etas_driver/compiler-memory"]
+compiler-lifetimes = ["compiler-memory"]
 artifact-std-default = []
 forbid-legacy-std = ["artifact-std-default", "etas_driver/forbid-legacy-std"]
 default = [

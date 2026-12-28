@@ -7,6 +7,27 @@ use std::{sync::Arc, thread};
 
 const MAGIC: &[u8; 8] = b"ETASQR11";
 
+impl PreparedStdQueries {
+    /// Transfer checking evidence to its validated interface. Run-only
+    /// providers keep the contracts here for a later checking request.
+    pub(crate) fn bind_interface(
+        &mut self,
+        registry: &Arc<etas_std::StdRegistry>,
+    ) -> Arc<StandardLibraryInterface> {
+        let contracts = if self.interface.prepared_external.is_some() {
+            self.contracts.take()
+        } else {
+            self.contracts.clone()
+        };
+        self.interface.restore_installed_contracts(
+            registry,
+            self.descriptor_fingerprint,
+            contracts,
+        );
+        self.interface.clone()
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Format {
     Binary,
@@ -150,11 +171,25 @@ pub(crate) fn decode(
     let graph = section(&mut payload)?;
     let headers = section(&mut payload)?;
     let interface = section(&mut payload)?;
-    let contracts = if bytes.starts_with(MAGIC) {
-        Format::Binary.read(section(&mut payload)?)?
-    } else {
-        None
-    };
+    let evidence = bytes
+        .starts_with(MAGIC)
+        .then(|| section(&mut payload))
+        .transpose()?;
+    if let Some((_, profile)) = checking {
+        profile.counter(
+            "std.queries.descriptor_bytes",
+            (graph.len() + headers.len()) as u64,
+        );
+        profile.counter("std.queries.interface_bytes", interface.len() as u64);
+        profile.counter(
+            "std.queries.checking_contract_bytes",
+            evidence.map_or(0, |bytes| bytes.len() as u64),
+        );
+    }
+    let contracts = evidence
+        .map(|bytes| Format::Binary.read(bytes))
+        .transpose()?
+        .flatten();
     thread::scope(|scope| {
         let mut workers = thread::available_parallelism().map_or(0, |n| n.get() - 1);
         let headers = start(scope, &mut workers, headers, format);

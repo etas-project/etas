@@ -63,8 +63,13 @@ impl ImportedBindingSource for BindingSource {
             }
             let file = archive.as_mut().expect("open signature binding archive");
             file.seek(SeekFrom::Start(page.offset)).map_err(io)?;
-            let _lease = etas_utils::CompilerExecutor::current_budget()
-                .map(|b| b.reserve_batch(page.size as usize, 1));
+            let _lease = etas_utils::CompilerExecutor::current_budget().map(|b| {
+                b.reserve_batch_for(
+                    etas_utils::compiler_memory::Owner::Sdk,
+                    page.size as usize,
+                    1,
+                )
+            });
             let mut payload = vec![0; page.size as usize];
             file.read_exact(&mut payload).map_err(io)?;
             if *blake3::hash(&payload).as_bytes() != page.digest {

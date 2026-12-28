@@ -1,4 +1,7 @@
-#[cfg(feature = "compiler-memory")]
+#[cfg(all(feature = "compiler-memory", not(feature = "compiler-lifetimes")))]
+mod compiler_memory;
+#[cfg(feature = "compiler-lifetimes")]
+#[path = "compiler_lifetimes.rs"]
 mod compiler_memory;
 
 #[cfg(not(feature = "compiler-memory"))]
