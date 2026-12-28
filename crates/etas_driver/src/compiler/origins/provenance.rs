@@ -89,7 +89,7 @@ impl SourceDefinitionProvenance {
             // independently of the project's locked source dependencies.
             if !self.dependencies.contains_key(&input.package)
                 && self.standard_library.as_ref().is_some_and(|library| {
-                    input.origins == library.origins
+                    input.origins == *library.origins
                         && input.descriptors.as_deref() == Some(library.descriptors.as_ref())
                 })
             {
