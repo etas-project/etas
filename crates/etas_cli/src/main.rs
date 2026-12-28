@@ -5,14 +5,29 @@ mod compiler_memory;
 // Keep the allocator choice local to the CLI executable. Embedders of
 // the compiler libraries retain their own allocation policy.
 #[global_allocator]
-static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static ALLOCATOR: Allocator = Allocator;
+
+// Allocation ownership crosses the coordinator and worker queues. Sharing a
+// small set of arenas lets the next phase reuse their freed size classes.
+#[cfg(not(all(feature = "abc", target_os = "linux", target_env = "gnu")))]
+use mimalloc::MiMalloc as Allocator;
+#[cfg(all(feature = "abc", target_os = "linux", target_env = "gnu"))]
+use tikv_jemallocator::Jemalloc as Allocator;
+
+// SAFETY: This executable links the prefixed allocator only. Its configuration
+// symbol points to immutable, NUL-terminated bytes for the process lifetime.
+// An explicit _RJEM_MALLOC_CONF setting still takes precedence.
+#[cfg(all(feature = "abc", target_os = "linux", target_env = "gnu"))]
+#[unsafe(export_name = "_rjem_malloc_conf")]
+static MALLOC_CONF: &u8 =
+    &b"narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,metadata_thp:disabled,thp:never\0"[0];
 
 fn main() {
     // Most large allocations in a compiler are transient tables, interval
     // vectors and serialization buffers. Return them directly to the OS
     // instead of retaining them in the arena across compilation phases.
     // This default belongs to the ABC CLI, never to a library or an embedder.
-    #[cfg(feature = "abc")]
+    #[cfg(all(feature = "abc", not(all(target_os = "linux", target_env = "gnu"))))]
     etas_driver::compile::abc::on_first_compilation(|| {
         use libmimalloc_sys::{
             mi_option_arena_max_object_size, mi_option_arena_purge_mult, mi_option_purge_delay,

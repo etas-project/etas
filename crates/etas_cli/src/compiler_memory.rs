@@ -1,7 +1,9 @@
 //! Diagnostic build only. Write boundaries as they happen, so the measuring
 //! process never retains the pass history or any references to compiler data.
+use crate::Allocator;
 use etas_utils::compiler_memory::{self, Event};
-use mimalloc::MiMalloc;
+#[cfg(not(all(feature = "abc", target_os = "linux", target_env = "gnu")))]
+use mimalloc::usable_size;
 use std::{
     alloc::{GlobalAlloc, Layout},
     cell::RefCell,
@@ -10,6 +12,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering::Relaxed},
     time::SystemTime,
 };
+#[cfg(all(feature = "abc", target_os = "linux", target_env = "gnu"))]
+use tikv_jemallocator::usable_size;
 
 #[global_allocator]
 static ALLOCATOR: Meter = Meter;
@@ -33,41 +37,39 @@ fn change(old: usize, new: usize, old_capacity: usize, new_capacity: usize) {
     }
 }
 
-// SAFETY: Every allocation operation delegates to the same MiMalloc instance
+// SAFETY: Every allocation operation delegates to the same CLI allocator
 // with the caller's original layout. Only query capacity on a live allocation.
 // Accounting uses allocation-free atomics even during process initialization.
 unsafe impl GlobalAlloc for Meter {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let p = unsafe { MiMalloc.alloc(layout) };
+        let p = unsafe { Allocator.alloc(layout) };
         if !p.is_null() {
             BLOCKS.fetch_add(1, Relaxed);
-            change(0, layout.size(), 0, unsafe { mimalloc::usable_size(p) });
+            change(0, layout.size(), 0, unsafe { usable_size(p) });
         }
         p
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let p = unsafe { MiMalloc.alloc_zeroed(layout) };
+        let p = unsafe { Allocator.alloc_zeroed(layout) };
         if !p.is_null() {
             BLOCKS.fetch_add(1, Relaxed);
-            change(0, layout.size(), 0, unsafe { mimalloc::usable_size(p) });
+            change(0, layout.size(), 0, unsafe { usable_size(p) });
         }
         p
     }
 
     unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
         BLOCKS.fetch_sub(1, Relaxed);
-        change(layout.size(), 0, unsafe { mimalloc::usable_size(p) }, 0);
-        unsafe { MiMalloc.dealloc(p, layout) }
+        change(layout.size(), 0, unsafe { usable_size(p) }, 0);
+        unsafe { Allocator.dealloc(p, layout) }
     }
 
     unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        let capacity = unsafe { mimalloc::usable_size(p) };
-        let q = unsafe { MiMalloc.realloc(p, layout, size) };
+        let capacity = unsafe { usable_size(p) };
+        let q = unsafe { Allocator.realloc(p, layout, size) };
         if !q.is_null() {
-            change(layout.size(), size, capacity, unsafe {
-                mimalloc::usable_size(q)
-            });
+            change(layout.size(), size, capacity, unsafe { usable_size(q) });
         }
         q
     }
