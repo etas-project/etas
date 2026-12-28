@@ -11,6 +11,86 @@ use std::{
 // Private cache format for a toolchain-matched, authenticated SDK. The
 // portable signatures for a different package slot remain CBOR.
 const IMPORT_MAGIC: &[u8; 8] = b"ETASIMP1";
+const PAGED_IMPORT_MAGIC: &[u8; 8] = b"ETASIMP2";
+const IMPORT_BINDINGS_PATH: &str = "artifacts/std.bindings";
+const IMPORT_BINDINGS_MAGIC: &[u8; 8] = b"ETASBND1";
+use etas_types::pipeline::signature::imports::{
+    external::ExternalBindingState, prepared::ImportedBindingSource,
+};
+
+#[derive(Debug, Serialize, Deserialize, etas_core::RetainedSize)]
+struct BindingPage {
+    offset: u64,
+    size: u32,
+    digest: [u8; 32],
+}
+
+#[derive(Debug)]
+struct BindingSource {
+    pages: BTreeMap<Vec<String>, BindingPage>,
+    path: PathBuf,
+    profile: etas_utils::ProfileHandle,
+}
+
+impl etas_core::memory::RetainedSize for BindingSource {
+    fn visit_retained<'a>(&'a self, v: &mut etas_core::memory::MemoryVisitor<'a>) {
+        v.enqueue(&self.pages);
+        v.enqueue(&self.path);
+    }
+}
+
+impl ImportedBindingSource for BindingSource {
+    fn read(&self, modules: &BTreeSet<Vec<String>>) -> Result<ExternalBindingState, String> {
+        let _load = self.profile.span("std.load_imported_bindings", "std");
+        let mut merged = ExternalBindingState::default();
+        let mut archive = None;
+        let mut bytes = 0u64;
+        let mut selected = 0;
+        let io = |e: std::io::Error| format!("{}: {e}", self.path.display());
+        for module in modules {
+            let Some(page) = self.pages.get(module) else {
+                continue;
+            };
+            if archive.is_none() {
+                let mut file = fs::File::open(&self.path).map_err(io)?;
+                let mut header = [0; 8];
+                file.read_exact(&mut header).map_err(io)?;
+                if &header != IMPORT_BINDINGS_MAGIC {
+                    return Err("invalid SDK signature binding archive".into());
+                }
+                bytes += header.len() as u64;
+                archive = Some(file);
+            }
+            let file = archive.as_mut().expect("open signature binding archive");
+            file.seek(SeekFrom::Start(page.offset)).map_err(io)?;
+            let _lease = etas_utils::CompilerExecutor::current_budget()
+                .map(|b| b.reserve_batch(page.size as usize, 1));
+            let mut payload = vec![0; page.size as usize];
+            file.read_exact(&mut payload).map_err(io)?;
+            if *blake3::hash(&payload).as_bytes() != page.digest {
+                return Err("invalid installed signature binding digest".into());
+            }
+            let (bindings, used) = bincode::serde::decode_from_slice(
+                &payload,
+                bincode::config::standard().with_limit::<{ 64 << 20 }>(),
+            )
+            .map_err(|e| e.to_string())?;
+            if used != payload.len() {
+                return Err("trailing bytes in installed signature bindings".into());
+            }
+            merged.append_module(bindings);
+            selected += 1;
+            bytes += payload.len() as u64;
+        }
+        self.profile
+            .counter("std.signatures.binding_pages", self.pages.len() as u64);
+        self.profile
+            .counter("std.signatures.loaded_binding_pages", selected);
+        self.profile
+            .counter("std.signatures.loaded_binding_bytes", bytes);
+        Ok(merged)
+    }
+}
 
 const BEHAVIOR_PATH: &str = "artifacts/std.behaviors";
 const BEHAVIOR_MAGIC: &[u8; 8] = b"ETASBEH1";
@@ -53,13 +133,34 @@ pub(super) fn publish(
         "signatures",
         &bytes,
     )?;
-    let imported = provider
+    let mut imported = provider
         .interface
         .prepare_imported_signatures(provider.registry.clone())
         .map_err(invalid)?;
-    let mut bytes = IMPORT_MAGIC.to_vec();
-    bincode::serde::encode_into_std_write(&imported, &mut bytes, bincode::config::standard())
-        .map_err(invalid)?;
+    let mut bindings = IMPORT_BINDINGS_MAGIC.to_vec();
+    let mut directory = BTreeMap::new();
+    for (module, group) in imported.take_binding_pages() {
+        let payload =
+            bincode::serde::encode_to_vec(&group, bincode::config::standard()).map_err(invalid)?;
+        directory.insert(
+            module,
+            BindingPage {
+                offset: bindings.len() as u64,
+                size: u32::try_from(payload.len()).map_err(invalid)?,
+                digest: *blake3::hash(&payload).as_bytes(),
+            },
+        );
+        bindings.extend_from_slice(&payload);
+    }
+    write_file(&output.out_dir.join(IMPORT_BINDINGS_PATH), &bindings)?;
+    drop(bindings);
+    let mut bytes = PAGED_IMPORT_MAGIC.to_vec();
+    bincode::serde::encode_into_std_write(
+        &(imported, directory),
+        &mut bytes,
+        bincode::config::standard(),
+    )
+    .map_err(invalid)?;
     let imported_signatures = output.bundle_store.write(
         &output.out_dir,
         "artifacts/std.imported-signatures.bin".into(),
@@ -219,6 +320,7 @@ impl etas_frontend::PortableSignatureSource for PortableSignatures {
 impl LoadedStdSdk {
     pub(crate) fn load_signatures(
         &self,
+        profile: &etas_utils::ProfileHandle,
     ) -> Result<
         (
             Arc<etas_types::PreparedExternalSignatures>,
@@ -227,13 +329,14 @@ impl LoadedStdSdk {
         DriverError,
     > {
         let queries = self.prepared_queries.as_ref().expect("paired queries");
-        self.read_signatures(&queries.signatures, &queries.imported_signatures)
+        self.read_signatures(&queries.signatures, &queries.imported_signatures, profile)
     }
 
     pub(super) fn read_signatures(
         &self,
         signatures: &StdBundleFile,
         imported: &StdBundleFile,
+        profile: &etas_utils::ProfileHandle,
     ) -> Result<
         (
             Arc<etas_types::PreparedExternalSignatures>,
@@ -243,7 +346,36 @@ impl LoadedStdSdk {
     > {
         let _import = etas_utils::compiler_memory::stage("sdk.imported_signatures");
         let bytes = self.load_bundle_file(imported)?;
-        let input = if let Some(blob) = bytes.strip_prefix(IMPORT_MAGIC) {
+        profile.counter("std.signatures.index_bytes", bytes.len() as u64);
+        let input = if let Some(blob) = bytes.strip_prefix(PAGED_IMPORT_MAGIC) {
+            let ((input, pages), consumed): (
+                (
+                    etas_types::PreparedExternalSignatures,
+                    BTreeMap<Vec<String>, BindingPage>,
+                ),
+                _,
+            ) = bincode::serde::decode_from_slice(
+                blob,
+                bincode::config::standard().with_limit::<{ 64 << 20 }>(),
+            )
+            .map_err(invalid)?;
+            if consumed != blob.len() {
+                return Err(invalid("trailing bytes in installed signature directory"));
+            }
+            let mut offset = IMPORT_BINDINGS_MAGIC.len() as u64;
+            for page in pages.values() {
+                if page.offset != offset || page.size == 0 || page.size > (64 << 20) {
+                    return Err(invalid("invalid installed signature page range"));
+                }
+                offset += page.size as u64;
+            }
+            profile.counter("std.signatures.total_binding_bytes", offset);
+            input.with_binding_pages(Arc::new(BindingSource {
+                path: self.root.join(IMPORT_BINDINGS_PATH),
+                pages,
+                profile: profile.clone(),
+            }))
+        } else if let Some(blob) = bytes.strip_prefix(IMPORT_MAGIC) {
             let (input, consumed) = bincode::serde::decode_from_slice(
                 blob,
                 bincode::config::standard().with_limit::<{ 64 << 20 }>(),

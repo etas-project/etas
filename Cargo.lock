@@ -472,7 +472,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 [[package]]
 name = "etas_builtin"
 version = "0.1.1"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "etas_core",
  "etas_std",
@@ -482,7 +482,7 @@ dependencies = [
 [[package]]
 name = "etas_cache"
 version = "0.1.4"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "blake3",
  "etas_core",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "etas_cli"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "blake3",
  "clap",
@@ -523,7 +523,7 @@ dependencies = [
 [[package]]
 name = "etas_code"
 version = "0.6.2"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "blake3",
  "etas_core",
@@ -535,7 +535,7 @@ dependencies = [
 [[package]]
 name = "etas_core"
 version = "0.2.3"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "etas_memory_derive",
  "serde",
@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "etas_driver"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "bincode",
  "blake3",
@@ -570,8 +570,8 @@ dependencies = [
 
 [[package]]
 name = "etas_effects"
-version = "0.17.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+version = "0.18.0"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "etas_builtin",
  "etas_code",
@@ -589,8 +589,8 @@ dependencies = [
 
 [[package]]
 name = "etas_frontend"
-version = "0.35.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+version = "0.36.0"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "bincode",
  "blake3",
@@ -614,8 +614,8 @@ dependencies = [
 
 [[package]]
 name = "etas_hir"
-version = "0.11.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+version = "0.12.0"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "bincode",
  "etas_core",
@@ -631,7 +631,7 @@ dependencies = [
 [[package]]
 name = "etas_hir_analysis"
 version = "0.6.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "etas_core",
  "etas_hir",
@@ -641,7 +641,7 @@ dependencies = [
 [[package]]
 name = "etas_host"
 version = "0.6.12"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "arboard",
  "blake3",
@@ -673,8 +673,8 @@ dependencies = [
 
 [[package]]
 name = "etas_interpreter"
-version = "0.29.16"
-source = "git+https://github.com/etas-project/etas-interpreter.git#502459c4fded85f7388ab94c949f3bf0c00b8152"
+version = "0.29.17"
+source = "git+https://github.com/etas-project/etas-interpreter.git#a3e38f183f1d8145428f880b4fc8578a1b727f18"
 dependencies = [
  "bincode",
  "blake3",
@@ -699,7 +699,7 @@ dependencies = [
 [[package]]
 name = "etas_memory_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "quote",
  "syn 3.0.9",
@@ -727,7 +727,7 @@ dependencies = [
 [[package]]
 name = "etas_package_metadata"
 version = "0.6.2"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "blake3",
  "etas_code",
@@ -740,7 +740,7 @@ dependencies = [
 [[package]]
 name = "etas_std"
 version = "0.17.2"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "blake3",
  "etas_code",
@@ -752,7 +752,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax"
 version = "0.9.4"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "ariadne",
  "etas_core",
@@ -763,7 +763,7 @@ dependencies = [
 [[package]]
 name = "etas_syntax_derive"
 version = "0.1.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -789,8 +789,8 @@ dependencies = [
 
 [[package]]
 name = "etas_types"
-version = "0.15.0"
-source = "git+https://github.com/etas-project/etas-frontend.git#08e1265a67b479f902617ba737a6b840aad7a4e6"
+version = "0.16.0"
+source = "git+https://github.com/etas-project/etas-frontend.git#04485f3f2ce69a10c0cec61ee1a5d2074b626b55"
 dependencies = [
  "bincode",
  "blake3",
@@ -806,8 +806,8 @@ dependencies = [
 
 [[package]]
 name = "etas_utils"
-version = "0.4.0"
-source = "git+https://github.com/etas-project/etas-core.git#0923ef2843a321399e299bfdda254c3025e87164"
+version = "0.5.0"
+source = "git+https://github.com/etas-project/etas-core.git#ddec3d0f510dbe13e11834f9a2179a47aa3924c7"
 dependencies = [
  "etas_core",
  "rayon",

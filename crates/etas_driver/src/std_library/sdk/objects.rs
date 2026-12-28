@@ -138,8 +138,7 @@ impl LoadedStdSdk {
         // incremental miss. Legacy objects retain the original pack policy.
         if index.has_definition_pages() {
             let _decode = profile.span("std.assemble_checked_objects", "std");
-            let shared = self.load_bundle_file(&objects.shared)?;
-            let mut bytes = shared.len();
+            let mut bytes = 0;
             let modules = selected.iter().map(|id| -> Result<_, DriverError> {
                 let object = objects
                     .modules
@@ -158,15 +157,37 @@ impl LoadedStdSdk {
                 bytes += data.len();
                 Ok(data)
             });
-            let image = LibraryHirImage::from_verified_objects_for(
-                shared,
-                index,
-                modules,
-                definitions,
-                profile,
-                usage,
-            )
-            .map_err(invalid)?;
+            let (image, shared_bytes) = if index.has_shared_pages() && objects.shared.base.is_none()
+            {
+                let path = super::load::relative_file(&self.root, &objects.shared.path)?;
+                let file =
+                    fs::File::open(&path).map_err(|source| DriverError::Io { path, source })?;
+                // Each selected range is checked against the authenticated
+                // index, including the independently compressed type pages.
+                LibraryHirImage::from_indexed_objects(
+                    file,
+                    index,
+                    modules,
+                    definitions,
+                    profile,
+                    usage,
+                )
+                .map_err(invalid)?
+            } else {
+                let shared = self.load_bundle_file(&objects.shared)?;
+                let len = shared.len();
+                let image = LibraryHirImage::from_verified_objects_for(
+                    shared,
+                    index,
+                    modules,
+                    definitions,
+                    profile,
+                    usage,
+                )
+                .map_err(invalid)?;
+                (image, len)
+            };
+            bytes += shared_bytes;
             profile.counter("std.object_pack_cache_hit", 0);
             profile.counter("std.loaded_body_modules", selected.len() as u64);
             profile.counter("std.loaded_body_bytes", bytes as u64);

@@ -5,6 +5,7 @@ use std::{
 };
 
 use etas_code::{CallableId, DefinitionKey, descriptor::GenericOwner};
+use etas_frontend::library_hir::objects::{LibraryObjectIndex, ObjectUse};
 use etas_package_metadata as metadata;
 use etas_std::{StdRegistry, StdRegistryBuilder, StdType};
 
@@ -102,7 +103,7 @@ impl ArtifactStdProvider {
             return Ok(self.interface.clone());
         }
         let _signatures = profile.span("std.load_imported_signatures", "std");
-        let (imported, fallback) = self.sdk.load_signatures()?;
+        let (imported, fallback) = self.sdk.load_signatures(profile)?;
         let interface = Arc::new(etas_frontend::StandardLibraryInterface {
             prepared_external: Some(imported),
             signature_fallback: Some(fallback),
@@ -125,7 +126,7 @@ impl ArtifactStdProvider {
         profile: &etas_utils::ProfileHandle,
     ) -> Result<Arc<etas_frontend::StandardLibrary>, DriverError> {
         self.library
-            .get_or_init(|| self.restore_library(profile, false))
+            .get_or_init(|| self.restore_library(profile, false, None))
             .clone()
             .map_err(invalid)
     }
@@ -134,6 +135,7 @@ impl ArtifactStdProvider {
         &self,
         profile: &etas_utils::ProfileHandle,
         single_use: bool,
+        index: Option<Arc<LibraryObjectIndex>>,
     ) -> Result<Arc<etas_frontend::StandardLibrary>, String> {
         let _restore = profile.span("std.load_executable_library", "std");
         let analysis = self
@@ -151,7 +153,7 @@ impl ArtifactStdProvider {
         let image = {
             let _decode = profile.span("std.decode_executable_image", "std");
             self.sdk
-                .image_for_restore(analysis.is_some(), single_use, profile)
+                .image_for_restore(analysis.is_some(), single_use, index, profile)
                 .map_err(|error| error.to_string())?
         };
         let program = match analysis {
@@ -199,11 +201,16 @@ impl ArtifactStdProvider {
         // An uncached ABC compilation consumes the SDK. Keep the restored
         // program uniquely owned so inference workspaces can be retired before
         // foreign bindings start sharing its checked revision.
-        let full = || {
-            if consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc
-                && self.library.get().is_none()
-            {
-                self.restore_library(profile, true).map_err(invalid)
+        let single_use = !retain_view
+            && consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc;
+        let usage = if single_use {
+            ObjectUse::SingleCompilation
+        } else {
+            ObjectUse::Reusable
+        };
+        let full = |index| {
+            if single_use && self.library.get().is_none() {
+                self.restore_library(profile, true, index).map_err(invalid)
             } else {
                 self.executable_library(profile)
             }
@@ -211,10 +218,10 @@ impl ArtifactStdProvider {
         #[cfg(feature = "compiler-memory")]
         if std::env::var_os("ETAS_SDK_FULL_CATALOG").is_some_and(|value| value == "1") {
             profile.counter("std.full_catalog.control", 1);
-            return full();
+            return full(None);
         }
         let Some(_) = &self.sdk.prepared_queries else {
-            return full();
+            return full(None);
         };
         let requirements = consumer.standard_library_requirements();
         profile.counter(
@@ -235,33 +242,21 @@ impl ArtifactStdProvider {
             && !agent_closure
         {
             profile.counter(format!("std.full_catalog.{reason:?}"), 1);
-            return full();
+            return full(None);
         }
-        use etas_frontend::library_hir::objects::ObjectUse;
-        let single_use = !retain_view
-            && consumer.compile_options.execution_target == etas_frontend::ExecutionTarget::Abc;
-        let usage = if single_use {
-            ObjectUse::SingleCompilation
-        } else {
-            ObjectUse::Reusable
-        };
+        // Transfer the same authenticated index to a full fallback without
+        // publishing a transient directory in a reusable provider cache.
         let index = self.sdk.object_index(usage)?;
-        // Falling back to an open catalog still consumes the same authenticated
-        // index. Reuse it instead of reading and decoding the graph twice.
-        let full_with_index = || {
-            let _ = self.sdk.object_index.get_or_init(|| Ok(index.clone()));
-            full()
-        };
         profile.counter("std.visible_definitions", index.definitions.len() as u64);
         let roots = match index.checked_roots(requirements) {
             Ok(Some(roots)) => roots,
             Ok(None) => {
                 profile.counter("std.full_catalog.unresolved", 1);
-                return full_with_index();
+                return full(Some(index));
             }
             Err(_) if agent_closure => {
                 profile.counter("std.full_catalog.witness", 1);
-                return full_with_index();
+                return full(Some(index));
             }
             Err(error) => return Err(invalid(error)),
         };
@@ -270,7 +265,7 @@ impl ArtifactStdProvider {
             let mut selected = roots;
             if !index.add_agent_roots(consumer, etas_optimizing::AGENT_SDK_MODULES, &mut selected) {
                 profile.counter("std.full_catalog.missing_protocol", 1);
-                return full_with_index();
+                return full(Some(index));
             }
             profile.counter("std.agent_closure", 1);
             selected
@@ -501,7 +496,7 @@ impl StdProvider {
                 .is_some_and(|queries| queries.interface.prepared_external.is_none())
         {
             let _signatures = profile.span("std.load_imported_signatures", "std");
-            Some(sdk.load_signatures()?)
+            Some(sdk.load_signatures(profile)?)
         } else {
             None
         };

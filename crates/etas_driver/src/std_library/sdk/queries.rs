@@ -175,7 +175,7 @@ pub(crate) fn decode(
             Some((sdk, profile)) => {
                 let _span = profile.span("std.load_imported_signatures", "std");
                 let (external, fallback) =
-                    sdk.read_signatures(&signatures, &imported_signatures)?;
+                    sdk.read_signatures(&signatures, &imported_signatures, profile)?;
                 (Some(external), Some(fallback))
             }
             None => (None, None),

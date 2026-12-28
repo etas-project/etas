@@ -3,7 +3,10 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use etas_frontend::library_hir::LibraryHirImage;
+use etas_frontend::library_hir::{
+    LibraryHirImage,
+    objects::{LibraryObjectIndex, ObjectUse},
+};
 use etas_package_metadata::{
     ARTIFACT_SCHEMA_VERSION, MetadataArtifactError, MetadataSectionKind,
     package_metadata_from_package_graph_payload, validate_artifact_schema,
@@ -65,10 +68,11 @@ impl LoadedStdSdk {
         &self,
         installed: bool,
         single_use: bool,
+        index: Option<Arc<LibraryObjectIndex>>,
         profile: &etas_utils::ProfileHandle,
     ) -> Result<LibraryHirImage, DriverError> {
         if installed && single_use && self.image.get().is_none() {
-            return self.read_image_profiled(profile);
+            return self.read_image_profiled(profile, ObjectUse::SingleCompilation, index);
         }
         if !installed && let Some(input) = &self.recheck_input {
             return Ok(input.as_ref().clone());
@@ -91,15 +95,27 @@ impl LoadedStdSdk {
     }
 
     fn read_image(&self) -> Result<LibraryHirImage, DriverError> {
-        self.read_image_profiled(&etas_utils::ProfileHandle::disabled())
+        self.read_image_profiled(
+            &etas_utils::ProfileHandle::disabled(),
+            ObjectUse::Reusable,
+            None,
+        )
     }
 
     fn read_image_profiled(
         &self,
         profile: &etas_utils::ProfileHandle,
+        usage: ObjectUse,
+        index: Option<Arc<LibraryObjectIndex>>,
     ) -> Result<LibraryHirImage, DriverError> {
-        let usage = etas_frontend::library_hir::objects::ObjectUse::Reusable;
-        let index = self.object_index(usage)?;
+        let index = match index {
+            Some(index) => index,
+            None => self.object_index(usage)?,
+        };
+        profile.counter(
+            "std.full_catalog.single_use",
+            u64::from(usage == ObjectUse::SingleCompilation),
+        );
         let definitions = index.definitions.keys().copied().collect();
         profile.counter(
             "std.full_catalog.visible_definitions",

@@ -18,6 +18,9 @@ fn main() {
             mi_option_arena_max_object_size, mi_option_arena_purge_mult, mi_option_purge_delay,
             mi_option_set_default,
         };
+        // Returning a page can depend on the allocating worker processing
+        // frees issued by another worker during the previous phase.
+        let _ = etas_utils::CompilerExecutor::on_reclaim(|| mimalloc::collect(true));
         // Keep a short reuse window for adjacent passes. Longer arena delays
         // can pin a whole phase's scratch space through the next peak.
         // SAFETY: these public defaults (KiB, milliseconds, multiplier) are

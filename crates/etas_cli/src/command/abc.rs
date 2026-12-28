@@ -430,6 +430,64 @@ impl Output<'_> {
         ] {
             profile.counter(key, count as u64);
         }
+        if profile.is_enabled() {
+            profile.counter(
+                "fir.sparse_bodies",
+                report.passes.iter().map(|p| p.sparse_bodies as u64).sum(),
+            );
+            profile.counter(
+                "fir.sparse_eliminations",
+                report
+                    .passes
+                    .iter()
+                    .map(|p| p.sparse_eliminations as u64)
+                    .sum(),
+            );
+            let capacity = &report.capacity;
+            profile.counter("abc.capacity.preflight_ns", capacity.preflight_ns);
+            profile.counter("abc.capacity.retry_ns", capacity.retry_ns);
+            let windows = || {
+                std::iter::once(&capacity.initial_windows)
+                    .chain(capacity.rounds.iter().map(|r| &r.windows))
+            };
+            let peak = windows()
+                .map(|w| w.peak_range_bytes)
+                .max()
+                .unwrap_or_default();
+            profile.counter(
+                "abc.window.count",
+                windows().map(|w| w.windows as u64).sum(),
+            );
+            profile.counter(
+                "abc.window.liveness_ns",
+                windows().map(|w| w.liveness_ns).sum(),
+            );
+            profile.counter(
+                "abc.window.allocation_ns",
+                windows().map(|w| w.allocation_ns).sum(),
+            );
+            profile.counter(
+                "abc.window.estimated_bytes",
+                windows().map(|w| w.estimated_bytes as u64).sum(),
+            );
+            profile.counter(
+                "abc.window.range_bytes",
+                windows().map(|w| w.range_bytes as u64).sum(),
+            );
+            profile.counter(
+                "abc.window.underestimated_bytes",
+                windows().map(|w| w.batch_underestimate_bytes as u64).sum(),
+            );
+            profile.counter(
+                "abc.window.overrun_bytes",
+                windows().map(|w| w.batch_overrun_bytes as u64).sum(),
+            );
+            profile.counter(
+                "abc.window.oversized_functions",
+                windows().map(|w| w.oversized_functions as u64).sum(),
+            );
+            profile.counter("abc.window.peak_range_bytes", peak as u64);
+        }
         profile.counter("abc.cache_write_ns", report.cache_write_ns);
         match (request, compiled.product) {
             (Request::Compile(args), Product::Abc(bundle)) => {
