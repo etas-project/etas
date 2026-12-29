@@ -109,6 +109,9 @@ require host execution. Wrappers and handlers can be ordinary Etas code.
 | `Env` | `get`, `platform` | [Environment observations](19-standard-library.md#62-environment-and-logging) under separate name and platform grants |
 | `Log` | `emit` | [Structured logging](19-standard-library.md#62-environment-and-logging) to an admitted sink |
 | `Terminal extends FileIO` | `open`, `close`, `size`, `capabilities`, `configure`, `read_event`, `write`, `flush` | Current-terminal modes, typed input and managed output; not child-process PTY |
+| `Ui` | [Native UI actions](19-standard-library.md#148-native-ui) | App-owned windows, input, frame scheduling, text and presentation; independent of Terminal and Human |
+| `Clipboard` | `read_text`, `write_text`, `read`, `write` | Separately admitted system clipboard reads and writes |
+| `Notification extends Human` | `show` | System notification, not approval |
 | `Approval extends Human` | `request`, `review_commands` | Human decisions and scoped command review |
 | `Clock extends Time` | `now`, `monotonic`, `sleep` | Wall-clock observations, monotonic samples and timers |
 | `Random` | `entropy` | Protected platform entropy; deterministic seeded generators do not perform this action |
@@ -123,7 +126,7 @@ require host execution. Wrappers and handlers can be ordinary Etas code.
 
 `std.task.Async` defaults support managed execution; custom handlers use `as k` and checked transfer without hiding child-work effects or adding broad authority. See [Task APIs](19-standard-library.md#2-task-and-scheduling-apis).
 
-Terminal is a FileIO extension, not Console or a new root. Console grants alone do not admit terminal takeover. [Current Terminal Sessions](19-standard-library.md#146-current-terminal-sessions) defines action signatures and residual `Error<TerminalError>`; with_suspended composes configure with resource cleanup. Scoped/default handling retains requested actions, endpoint ownership, trace/policy checks and cancellation; live sessions are payloads, never static selectors. Display-column algorithms are pure std flows, not Terminal actions.
+Console grants alone cannot take over a terminal. `Ui` grants neither clipboard nor notification access, global input, screen capture or control of other apps. A window event, dialog result or custom handler cannot establish approval evidence.
 
 `Random`, `Env` and `Log` are independent effects outside the broad roots.
 Time, Secret and console grants imply none of them. Clock, entropy and
@@ -136,7 +139,8 @@ These substrate contracts do not imply backend availability:
 |---|---|---|
 | `std.task` | `Async` and recognized task-execution contracts | Structured start/wait, scoped scheduler handles, single-shot transfer, cancellation, and cleanup |
 | `std.command` | `Command` | [Sandboxed processes and PTYs](19-standard-library.md#145-managed-processes-and-ptys); no terminal renderer or new effect root |
-| `std.terminal` | `Terminal extends FileIO` | Current user terminal, events, scoped modes and output |
+| `std.terminal` | `Terminal` | [Current terminal sessions](19-standard-library.md#146-current-terminal-sessions) |
+| `std.ui`, `std.host.clipboard` | `Ui`, `Notification`, `Clipboard` | [Native UI](19-standard-library.md#148-native-ui); local frame construction and layout queries request no actions |
 | `std.net.tcp` | `Net extends Network` | TCP connect, socket identity, cancellation, timeout metadata |
 | `std.stream` | `Stream` | Bounded byte-stream read, write, flush, close, EOF, timeout, and cancellation over typed stream handles |
 | `std.tls` | `Tls extends Network` | TLS client session setup, server-name binding, certificate validation, TLS errors |

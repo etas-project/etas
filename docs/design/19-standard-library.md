@@ -20,6 +20,7 @@ and [scope boundaries](#16-scope-boundaries).
 | `std.collections` | [Containers](#9-collections-and-key-contracts), [iteration](#10-iteration-and-effectful-consumption), [algorithms](#11-generic-sequence-algorithms) |
 | `std.runtime.time`, `std.time`, `std.random` | [Clocks, dates and randomness](#13-time-and-randomness) |
 | `std.io`, `std.terminal`, `std.command` | [Console](03-agents-tools-prompts-memory.md#24-standard-io), [terminal](#146-current-terminal-sessions), [processes and PTYs](#145-managed-processes-and-ptys), [sandbox](06-effect-system-and-inference.md#3-command-sandboxing) |
+| `std.ui`, `std.host.clipboard` | [Native UI](#148-native-ui): windows, events, frames, text and platform integration |
 | `std.net.tcp`, `std.tls`, `std.http.codec`, `std.secret`, `std.crypto`, `std.browser.protocol` | [Standard actions and wire APIs](06-effect-system-and-inference.md#11-minimal-standard-actions) |
 | `std.resource`, `std.fs`, `std.stream` | [Cleanup](#14-managed-resource-lifecycles), [files](#143-filesystem-lifecycle-and-bounded-operations), [pull sources](#144-effectful-pull-sources) |
 | `std.memory`, `std.agent.session` | [Stores](#15-persistent-stores-and-session-publication), [sessions](#154-session-history-and-context-publication), [encoding](#155-storage-encoding-and-query-contracts) |
@@ -1819,20 +1820,22 @@ Platform references: [Unix PTYs](https://man7.org/linux/man-pages/man7/pty.7.htm
 
 Types except StandardStream belong to std.terminal. DefaultTerminalOptions: Stdio, Active raw, hidden cursor, alternate screen Require, mouse Off/Buttons, other optional features Prefer; escape timeout 25 ms, non-paste cap 64 KiB, paste cap 1 MiB, queue cap 256, within budgets. Prefer leaves unconfirmed features disabled. A required feature with no reply raises Unconfirmed, whereas a negative report raises Unsupported. Full-screen drawing may begin after the default open succeeds. Environment hints do not prove support.
 
-| Full API | Result Under Standard Handling | Requested Action / Contract |
+Under standard handling, `std.terminal` calls below retain `![Error<TerminalError>]` unless marked. `Terminal` actions match the API without defaults. Sessions and targets are payloads, not selectors.
+
+| API | Result | Requested action / contract |
 |---|---|---|
 | `std.io.is_terminal(stream: StandardStream)` | `bool ![Error<IOError>]` | `Console::is_terminal`; non-mutating check; redirects return false, inspection failures raise. |
-| `std.terminal.open(options: TerminalOptions = DefaultTerminalOptions)` | `TerminalSession ![Error<TerminalError>]` | `Terminal::open`; admit, save modes, register per 14.1 before exposure; roll back partial setup. |
-| `std.terminal.close(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal::close`; idempotently wake waiters, restore and release; report restoration failure. |
-| `std.terminal.size(session: TerminalSession)` | `TerminalSize ![Error<TerminalError>]` | `Terminal::size`; query current cells, not pixel/font metrics. |
-| `std.terminal.capabilities(session: TerminalSession)` | `TerminalCapabilities ![Error<TerminalError>]` | `Terminal::capabilities`; observed support and enabled modes; no permission grant. |
-| `std.terminal.configure(session: TerminalSession, modes: TerminalModes)` | `unit ![Error<TerminalError>]` | `Terminal::configure`; preserve original snapshot. Suspended restores it, pauses decoding/releases active I/O, retaining owner registration. |
-| `std.terminal.read_event(session: TerminalSession, timeout: Option<std.runtime.time.Duration> = None)` | `Option<TerminalEvent> ![Error<TerminalError>]` | `Terminal::read_event`; None input waits indefinitely; zero polls. None result means local timeout only, never parent cancellation/deadline; EOF/close/failure raise. |
-| `std.terminal.write(session: TerminalSession, data: bytes)` | `unit ![Error<TerminalError>]` | `Terminal::write`; exact bytes to this endpoint, no newline; partial failure is possible, no automatic resend. |
-| `std.terminal.flush(session: TerminalSession)` | `unit ![Error<TerminalError>]` | `Terminal::flush`; flush buffers, not proof of display completion or frame atomicity. |
+| `std.terminal.open(options: TerminalOptions = DefaultTerminalOptions)` | `TerminalSession` | `Terminal::open`; admit, save modes, register per 14.1 before exposure; roll back partial setup. |
+| `std.terminal.close(session: TerminalSession)` | `unit` | `Terminal::close`; idempotently wake waiters, restore and release; report restoration failure. |
+| `std.terminal.size(session: TerminalSession)` | `TerminalSize` | `Terminal::size`; query current cells, not pixel/font metrics. |
+| `std.terminal.capabilities(session: TerminalSession)` | `TerminalCapabilities` | `Terminal::capabilities`; observed support and enabled modes; no permission grant. |
+| `std.terminal.configure(session: TerminalSession, modes: TerminalModes)` | `unit` | `Terminal::configure`; preserve original snapshot. Suspended restores it, pauses decoding/releases active I/O, retaining owner registration. |
+| `std.terminal.read_event(session: TerminalSession, timeout: Option<std.runtime.time.Duration> = None)` | `Option<TerminalEvent>` | `Terminal::read_event`; None input waits indefinitely; zero polls. None result means local timeout only, never parent cancellation/deadline; EOF/close/failure raise. |
+| `std.terminal.write(session: TerminalSession, data: bytes)` | `unit` | `Terminal::write`; exact bytes to this endpoint, no newline; partial failure is possible, no automatic resend. |
+| `std.terminal.flush(session: TerminalSession)` | `unit` | `Terminal::flush`; flush buffers, not proof of display completion or frame atomicity. |
 | `std.terminal.with_suspended<R, effect E>(session: TerminalSession, body: () -> R ![E])` | `R ![E, Error<TerminalError>, Error<std.resource.ResourceError>]` | Configure Suspended, run body in fresh resource scope, restore active modes while owner is live, otherwise clean up. Preserve primary failure/attach recovery failures; no extra action/authority. |
 
-std.effects.Terminal actions match wrapper parameters/results, without defaults. Standard handlers retain the shown errors. Handles/targets are payloads, not selectors. Suspended I/O fails Busy; reacquisition can fail on competing ownership. Redraw after resumption; never reactivate cancelled scopes.
+Suspended I/O fails Busy; reacquisition can fail on competing ownership. Redraw after resumption; never reactivate cancelled scopes.
 
 | Event / Support Type | Shape / Meaning |
 |---|---|
@@ -1894,6 +1897,122 @@ Each command retains its own result and cancellation behavior. On
 `approval_batch` and `approval_item` identify the review request ID and the
 zero-based position in the preview. Match the command's own request ID to
 its finish event for the outcome.
+
+### 14.8 Native UI
+
+`import std.ui as ui;` covers windows, input and 2D rendering. Widgets, focus traversal, layout policies, themes and animation logic belong to application libraries.
+
+| Convention | Contract |
+|---|---|
+| Actions | Names below identify [std.effects](06-effect-system-and-inference.md#11-minimal-standard-actions) actions. Same parameters and result as the API, receiver first, no defaults. Live handles are payloads, not selectors. |
+| Rows | Action-backed calls retain `![Error<UiError>]` under default handling unless stated otherwise. Local operations are action-free `![]`. Handling preserves requested actions, ownership, budgets and admission checks. |
+| Scope | `ui.run<R, effect E>(body: App -> R ![E]) -> R ![E, Error<UiError>, Error<std.resource.ResourceError>]` wraps `Ui::open_app() -> App`, body and `Ui::close_app(app) -> unit` in [resource cleanup](#141-scope-and-cleanup). No nested loop on the same UI owner. |
+| Ownership | Opaque `App`, `Window`, `Image`, `Font` and `TextLayout` belong to the UI task. Only the opaque `Waker` handle may cross to child tasks. No handle escapes its scope, even in a frame. Unreferenced layout and font snapshots need not survive until exit. |
+| `UiError` | `Unsupported, Denied, Busy, Closed, WrongOwner, InvalidInput, QueueFull, LimitExceeded, SurfaceLost, Platform(string)`. Redact diagnostics; trace IDs, timing and outcomes, not raw input, text, pixels or transfers by default. |
+
+#### Windows and frame scheduling
+
+| Type | Definition |
+|---|---|
+| `Point`, `Size`, `Rect` | `{ x: f32, y: f32 }`, `{ width: f32, height: f32 }`, `{ origin: Point, size: Size }`. Finite logical units, top-left origin, down/right positive. `Rect::new(x, y, width, height)` is local. |
+| `PixelSize`, `WindowMetrics` | `{ width: u32, height: u32 }`, `{ size: Size, pixels: PixelSize, scale: f32 }`; positive physical pixels per logical unit. |
+| `WindowOptions` | `{ title: string, width: f32, height: f32, min: Option<Size>, max: Option<Size>, decorated: bool = true, resizable: bool = true, fullscreen: bool }`. Positive initial size within ordered bounds. |
+| `WindowId`, `Monitor` | Opaque ID unique within an app, never authority; monitor snapshot `{ name: string, bounds: Rect, scale: f32, primary: bool }`. |
+| `Cursor`, `Appearance` | `Default, Text, Pointer, Crosshair, Move, ResizeX, ResizeY, Hidden`; `Light, Dark, Unknown`. |
+| `Capabilities` | `{ ime: bool, pointer_capture: bool, touch: bool, pen: bool, drag_drop: bool, menus: bool, dialogs: bool, accessibility: bool }`. True means supported, not authorized. Unsupported operations fail explicitly. |
+| `FrameInfo` | `{ size: Size, scale: f32, time: Instant }`. Use [std.runtime.time](#131-time-values-and-arithmetic) Instant and Duration for frame times and waits. |
+
+| API | Result | Requested action / contract |
+|---|---|---|
+| `app.capabilities()`, `app.monitors()`, `app.appearance()` | `Capabilities`, `Array<Monitor>`, `Appearance` | `Ui::capabilities`, `Ui::monitors`, `Ui::appearance` |
+| `app.open_window(options: WindowOptions)` | `Window` | `Ui::open_window`; register before exposure. |
+| `window.id()`, `window.metrics()` | `WindowId`, `WindowMetrics` | Local ID; `Ui::metrics` queries actual geometry. |
+| `window.configure(options: WindowOptions)`, `window.set_cursor(cursor: Cursor)` | `unit` | `Ui::configure`, `Ui::set_cursor`; requested size may differ from actual. |
+| `window.capture_pointer(id: u64)`, `window.release_pointer(id: u64)` | `unit` | `Ui::capture_pointer`, `Ui::release_pointer`; active pointer only. Loss of capture signals cancellation. |
+| `window.close()` | `unit` | `Ui::close_window`; idempotent. A close request can be declined; destruction is final. |
+| `window.request_frame()`, `window.request_frame_at(time: Instant)` | `unit` | `Ui::request_frame`, `Ui::request_frame_at`; coalesce per window, earliest deadline wins. One-shot, no fixed rate. Exposure or resize may also request redraw. |
+| `app.next_event(timeout: Option<Duration> = None)` | `Option<AppEvent>` | `Ui::next_event`; suspend the task, not the platform event pump. None input waits, zero polls. None result means local timeout only, never cancellation or closure. |
+| `app.waker()`, `waker.wake()` | `Waker`, `unit` | Local scoped handle; `Ui::wake` leaves a pending Wake even before a wait. Coalesce until consumed. Send data via a [bounded channel](16-concurrency.md#118-scoped-message-channels) before waking. |
+
+#### Input and events
+
+| Type / API | Definition or contract |
+|---|---|
+| `AppEvent` | `{ window: Option<WindowId>, kind: Event }`; only Wake and AppearanceChanged omit the ID. |
+| `Event` | `Key(KeyEvent), Pointer(PointerEvent), Scroll(ScrollEvent), TextInput(string), Composition(CompositionEvent), Resize(WindowMetrics), Focus(bool), Frame(FrameInfo), Drop(DropEvent), Menu(u64), Accessibility(AccessibilityAction), CloseRequested, Destroyed, Wake, AppearanceChanged(Appearance)`. |
+| `KeyEvent` | `{ physical: Option<u32>, logical: string, modifiers: Set<KeyModifier>, kind: KeyKind }`. Re-export [KeyKind, KeyModifier and MouseButton](#146-current-terminal-sessions). Never synthesize text from key events. |
+| `PointerEvent` | `{ id: u64, device: PointerDevice, phase: PointerPhase, at: Point, button: Option<MouseButton>, pressure: Option<f32>, modifiers: Set<KeyModifier> }`. Devices `Mouse, Touch, Pen`; phases `Enter, Down, Move, Up, Leave, Cancel`; pressure in [0,1]. |
+| `ScrollEvent` | `{ at: Point, delta: Point, unit: ScrollUnit, modifiers: Set<KeyModifier> }`; `Pixels` (logical) or `Lines`. |
+| `CompositionEvent` | `Start, Preedit(string, Option<Range<usize>>), Commit(string), Cancel`. Preedit selection is relative to provisional text. Insert a commit once; no duplicate TextInput. |
+| `window.set_ime(options: ImeOptions) -> unit` | `Ui::set_ime`; `{ enabled: bool, caret: Rect, surrounding: Option<string>, selection: Option<Range<usize>>, secure: bool }`. Selection indexes surrounding text; omit both for secure input. |
+| Delivery | Preserve per-window order. Bound queues; coalesce consecutive motion/resize samples, never silently drop keys, commits or button transitions. Report overflow. |
+
+#### Drawing and images
+
+| Value type | Shape / local constructors |
+|---|---|
+| `Color`, `Paint` | `{ r: u8, g: u8, b: u8, a: u8 }` straight-alpha sRGB; `Color::white()`, `Color::blue()`. `Paint::solid(color: Color) -> Paint`. |
+| `Path`, `Segment`, `Stroke` | `Array<Segment>` of `Move(Point), Line(Point), Quad(Point, Point), Cubic(Point, Point, Point), Close`; stroke `{ paint: Paint, width: f32 }`. |
+| `Transform`, `Layer` | Affine `{ a: f32, b: f32, c: f32, d: f32, tx: f32, ty: f32 }` maps to `(ax+cy+tx, bx+dy+ty)`; layer `{ opacity: f32, blend: Blend }`, opacity in [0,1], `SourceOver, Multiply, Screen`. |
+| `Mesh`, `Vertex` | `{ vertices: Array<Vertex>, indices: Array<u32>, texture: Option<Image> }`; in-range index triples, vertex `{ at: Point, uv: Point, color: Color }`, normalized UV. |
+| `ImageData`, `PixelRect` | `{ size: PixelSize, rgba: bytes }` tightly packed RGBA8 rows, top first; `{ x: u32, y: u32, size: PixelSize }`. |
+| `Frame`, `DrawOp` | Inspectable value `{ size: Size, ops: Array<DrawOp> }`. `Frame::new(size: Size)` starts empty. Each local `var self` method below appends one enum variant with the listed arguments and returns `unit`. |
+
+| Local frame methods | DrawOp variants in order |
+|---|---|
+| `clear(color: Color)`, `fill_rect(rect: Rect, paint: Paint)` | `Clear`, `FillRect` |
+| `fill_path(path: Path, paint: Paint)`, `stroke_path(path: Path, style: Stroke)` | `FillPath` (nonzero winding), `StrokePath` |
+| `draw_image(image: Image, src: PixelRect, dst: Rect)`, `draw_mesh(mesh: Mesh)` | `DrawImage`, `DrawMesh` |
+| `draw_text(layout: TextLayout, at: Point)` | `DrawText` at the layout's top left |
+| `push_clip(path: Path)`, `push_transform(matrix: Transform)`, `push_layer(options: Layer)`, `pop()` | `PushClip`, `PushTransform`, `PushLayer`, `Pop` restore in LIFO order |
+
+| API | Result | Requested action / contract |
+|---|---|---|
+| `app.create_image(data: ImageData)`, `image.update(region: PixelRect, data: ImageData)` | `Image`, `unit` | `Ui::create_image`, `Ui::update_image`; check dimensions, byte count, budget and region bounds. |
+| `image.close()` | `unit` | `Ui::close_image`; idempotent. Updates and release cannot change already submitted frames. |
+| `window.present(frame: Frame)` | `unit` | One `Ui::present` per submission. Validate geometry, stack balance, ownership and limits before drawing in order. No callbacks or implicit I/O. Success means accepted, not displayed. On size mismatch or surface loss raise SurfaceLost; the caller requests a fresh frame. |
+
+#### Fonts and text
+
+| Type | Definition |
+|---|---|
+| `TextStyle` | `{ fonts: Array<Font>, size: f32, color: Color, line_height: Option<f32> }`; positive logical size, ordered fallback, then platform fallback. |
+| `TextConstraints` | `{ width: Option<f32>, wrap: bool, direction: Direction }`; `Auto, Ltr, Rtl`. |
+| `TextPosition` | `{ offset: usize, affinity: Affinity }`; `Upstream, Downstream` distinguish visual caret positions. [UTF-8 byte offsets](#12-positions-and-ranges), half-open ranges, grapheme boundaries for carets and selections. |
+| `TextLine`, `Glyph` | `{ range: Range<usize>, bounds: Rect, baseline: f32 }`; `{ font: Font, id: u32, cluster: Range<usize>, at: Point, advance: Point }`. |
+
+| API | Result | Action / contract |
+|---|---|---|
+| `app.fonts()`, `app.load_font(data: bytes)` | `Array<Font>`, `Font` | `Ui::fonts`, `Ui::load_font`; system discovery vs checked in-memory font data. |
+| `font.name()` | `string` | Local family name. |
+| `app.layout_text(text: string, style: TextStyle, constraints: TextConstraints)` | `TextLayout` | `Ui::layout_text`; immutable snapshot of shaping, fallback, bidirectional ordering and line breaking. |
+| `layout.size()`, `layout.lines()`, `layout.glyphs()` | `Size`, `Array<TextLine>`, `Array<Glyph>` | Local, layout-relative; drawing and measurement use the same snapshot. |
+| `layout.hit_test(at: Point)` | `TextPosition` | Local nearest caret. |
+| `layout.caret_rect(pos: TextPosition)`, `layout.selection_rects(range: Range<usize>)` | `Option<Rect>`, `Option<Array<Rect>>` | Local; None for invalid positions/ranges. Allow disjoint rectangles within a line. |
+
+#### Platform integration
+
+| Type | Definition |
+|---|---|
+| `TransferData`, `DropEvent` | Bounded `Map<string, bytes>` keyed by MIME type; `{ at: Point, data: TransferData }`. Data and paths confer no file access. |
+| `FileDialog`, `NotificationOptions` | `{ title: string, extensions: Array<string>, suggested_name: Option<string> }`; `{ title: string, body: string }`. |
+| `MenuItem` | `{ id: u64, label: string, enabled: bool = true, children: Array<MenuItem> }`; unique IDs within each window menu. |
+| `AccessibilityUpdate` | `{ root: u64, focus: Option<u64>, changed: Array<AccessibleNode>, removed: Array<u64> }`. Apply atomically to a valid rooted tree. |
+| `AccessibleNode`, `AccessibilityAction` | `{ id: u64, role: string, label: string, value: Option<string>, bounds: Rect, children: Array<u64>, actions: Set<string> }`; `{ id: u64, action: string, value: Option<string> }`. Never publish secret field contents. |
+
+| API | Result | Requested action / contract |
+|---|---|---|
+| `window.start_drag(data: TransferData)` | `unit` | `Ui::start_drag`; export only the supplied representations. |
+| `window.set_menu(items: Array<MenuItem>)`, `window.update_accessibility(delta: AccessibilityUpdate)` | `unit` | `Ui::set_menu`, `Ui::update_accessibility`; dispatch selections and accessibility requests through events, not callbacks. |
+| `app.open_file_dialog<R ~ Region>(root: WorkspacePath<R>, options: FileDialog)`, `app.save_file_dialog<R ~ Region>(root: WorkspacePath<R>, options: FileDialog)` | `Option<WorkspacePath<R>>` | `Ui::open_file_dialog<R>`, `Ui::save_file_dialog<R>`; None on user cancellation. Check containment; selection neither opens nor creates a file. [Filesystem checks](#143-filesystem-lifecycle-and-bounded-operations) still apply. |
+| `app.notify(options: NotificationOptions)` | `unit` | `Notification::show`; separate from Ui. |
+
+`std.host.clipboard` retains its explicit `Result` API. `ClipboardError` is `Unavailable, Denied, ReadFailed, WriteFailed, InvalidData, LimitExceeded`. No clipboard permission follows from focus, paste shortcuts or drag events.
+
+| Clipboard API | Result under standard handling | Requested action |
+|---|---|---|
+| `read_text()`, `read(mime: string)` | `Result<Option<string>, ClipboardError> ![]`, `Result<Option<bytes>, ClipboardError> ![]` | `Clipboard::read_text`, `Clipboard::read`; None only for absent format. |
+| `write_text(text: string)`, `write(data: std.ui.TransferData)` | `Result<unit, ClipboardError> ![]` | `Clipboard::write_text`, `Clipboard::write`; text or a set of formats for one item. |
 
 ## 15. Persistent Stores And Session Publication
 
