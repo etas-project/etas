@@ -18,7 +18,7 @@ pub use definition_origin::{
 pub use diagnostics::{PackageDiagnostic, PackageError};
 pub use manifest::{
     BinTarget, BindingsSection, DependencySpec, Manifest, PackageSection, ReflectionSection,
-    RuntimeBackendProfile, RuntimeClockProfile, RuntimeCommandProfile, RuntimeCompilerProfile,
+    RuntimeBackendProfile, RuntimeClockProfile, RuntimeUiProfile, RuntimeCommandProfile, RuntimeCompilerProfile,
     RuntimeExecutionProfile, RuntimeFilesystemProfile, RuntimeFilesystemRegionProfile,
     RuntimeModeProfile, RuntimeModelProfile, RuntimeModelTimeoutProfile, RuntimeNetworkProfile,
     RuntimePolicyProfile, RuntimeProfile, RuntimeRetryProfile, RuntimeSection, RuntimeToolsProfile,

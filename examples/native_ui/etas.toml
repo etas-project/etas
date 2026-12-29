@@ -1,0 +1,22 @@
+[package]
+name = "native_ui"
+version = "0.1.0"
+edition = "2026"
+
+[source]
+root = "src"
+
+[[bin]]
+name = "native_ui"
+module = "app"
+flow = "main"
+
+[runtime]
+default_profile = "window"
+
+[runtime.profiles.window.policy]
+mode = "local-static"
+rules = ["ui=allow"]
+
+[runtime.profiles.window.ui]
+allow = ["open_app", "close_app", "open_window", "request_frame", "next_event", "present", "close_window"]

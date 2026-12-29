@@ -1,6 +1,6 @@
 [package]
 name = "etas_cli"
-version = "0.48.0"
+version = "0.49.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -44,6 +44,7 @@ compiler-lifetimes = ["compiler-memory"]
 artifact-std-default = []
 forbid-legacy-std = ["artifact-std-default", "etas_driver/forbid-legacy-std"]
 default = [
+    "native-ui",
     "artifact-std-default",
     "component-frontend",
     "component-runtime",
@@ -64,6 +65,7 @@ default = [
     "cli-lsp",
 ]
 
+native-ui = ["etas_host?/desktop"]
 component-frontend = ["dep:etas_driver", "dep:etas_frontend"]
 component-runtime = ["dep:blake3", "dep:tempfile", "dep:libc", "dep:etas_effects", "dep:etas_host", "dep:etas_hir", "dep:etas_interpreter", "dep:etas_types", "dep:tokio"]
 component-ide = []

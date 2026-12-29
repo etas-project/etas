@@ -38,6 +38,7 @@ pub(super) struct CliHost {
     availability: HostServiceAvailability,
     terminal_probe: etas_host::console::terminal::ProbePolicy,
     clipboard: Option<etas_host::LocalClipboardClient>,
+    ui_regions: Option<etas_host::WorkspaceRegionRegistry>,
     model: Option<CliModelConfig>,
     metrics: Option<super::lifecycle::EventJournal>,
     tool: CliToolRouter,
@@ -80,6 +81,7 @@ impl CliHost {
             availability: HostServiceAvailability::default(),
             terminal_probe: Default::default(),
             clipboard: None,
+            ui_regions: None,
             model: None,
             metrics: None,
             tool: CliToolRouter::default(),
@@ -134,6 +136,7 @@ impl CliHost {
         Ok(Self {
             terminal_probe: config.terminal_probe,
             clipboard: Some(etas_host::LocalClipboardClient::default()),
+            ui_regions: Some(workspace_regions.clone()),
             availability: HostServiceAvailability {
                 model: config.model.is_some(),
                 console: true,
@@ -823,6 +826,13 @@ impl HostServices for CliHost {
         self.profiled("host.console", future)
     }
 
+    fn ui_service(&self, run: etas_host::replay::ReplayKeyId) -> Option<etas_host::ui::Service> {
+        let regions = self.ui_regions.as_ref()?;
+        let service = etas_host::ui::Service::for_run(run);
+        service.set_regions(regions.clone());
+        Some(service)
+    }
+
     fn clipboard<'a>(
         &'a self,
         operation: etas_host::execution::OperationContext,
@@ -831,7 +841,7 @@ impl HostServices for CliHost {
         let future = async move {
             use etas_host::ClipboardClient;
             match &self.clipboard {
-                Some(client) => client.write_text(request, &operation).await,
+                Some(client) => client.execute(request, &operation).await,
                 None => Ok(etas_host::ClipboardResponse {
                     id: request.id,
                     result: Err(etas_host::ClipboardError::Unavailable),

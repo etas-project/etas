@@ -255,6 +255,10 @@ pub struct RuntimeProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock: Option<RuntimeClockProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<RuntimeUiProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification: Option<RuntimeUiProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<RuntimeTerminalProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clipboard: Option<RuntimeClipboardProfile>,
@@ -409,6 +413,13 @@ pub struct RuntimeToolsProfile {
     pub process: BTreeMap<String, String>,
     #[serde(default)]
     pub allow_private: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeUiProfile {
+    #[serde(default)]
+    pub allow: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

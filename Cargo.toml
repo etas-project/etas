@@ -14,21 +14,21 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/etas-project/etas"
 
 [workspace.dependencies]
-etas_cli = { version = ">=0.48.0", path = "crates/etas_cli" }
-etas_driver = { version = ">=0.21.0", path = "crates/etas_driver" }
-etas_package = { version = ">=0.3.11", path = "crates/etas_package" }
-etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.2", package = "etas_package_metadata" }
+etas_cli = { version = ">=0.49.0", path = "crates/etas_cli" }
+etas_driver = { version = ">=0.22.0", path = "crates/etas_driver" }
+etas_package = { version = ">=0.4.0", path = "crates/etas_package" }
+etas_package_metadata = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.7.0", package = "etas_package_metadata" }
 etas_core = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.2.3", package = "etas_core" }
 etas_code = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.2", package = "etas_code" }
 etas_cache = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.1.4", package = "etas_cache" }
-etas_host = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.12", package = "etas_host" }
-etas_std = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.17.2", package = "etas_std" }
-etas_effects = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.19.0", package = "etas_effects" }
-etas_frontend = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.37.0", package = "etas_frontend" }
-etas_hir = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.13.0", package = "etas_hir" }
-etas_types = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.17.0", package = "etas_types" }
-etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", version = ">=0.29.18", package = "etas_interpreter" }
-etas_syntax = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.9.4", package = "etas_syntax" }
+etas_host = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.7.0", package = "etas_host" }
+etas_std = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.18.0", package = "etas_std" }
+etas_effects = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.20.0", package = "etas_effects" }
+etas_frontend = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.38.0", package = "etas_frontend" }
+etas_hir = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.14.0", package = "etas_hir" }
+etas_types = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.18.0", package = "etas_types" }
+etas_interpreter = { git = "https://github.com/etas-project/etas-interpreter.git", version = ">=0.30.0", package = "etas_interpreter" }
+etas_syntax = { git = "https://github.com/etas-project/etas-frontend.git", version = ">=0.10.0", package = "etas_syntax" }
 etas_utils = { git = "https://github.com/etas-project/etas-core.git", version = ">=0.6.0", package = "etas_utils" }
 
 ariadne = ">=0.5"

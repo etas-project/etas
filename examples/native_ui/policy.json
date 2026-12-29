@@ -1,0 +1,3 @@
+{
+  "ui_actions": ["open_app", "close_app", "open_window", "request_frame", "next_event", "present", "close_window"]
+}

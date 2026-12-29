@@ -2072,6 +2072,8 @@ fn runtime_requirement(value: &str) -> Result<etas_effects::RuntimeRequirementRe
         "Network" => Ok(etas_effects::RuntimeRequirementReason::Network),
         "Console" => Ok(etas_effects::RuntimeRequirementReason::Console),
         "Clipboard" => Ok(etas_effects::RuntimeRequirementReason::Clipboard),
+        "Ui" => Ok(etas_effects::RuntimeRequirementReason::Ui),
+        "Notification" => Ok(etas_effects::RuntimeRequirementReason::Notification),
         "FileIO" => Ok(etas_effects::RuntimeRequirementReason::FileIO),
         "Command" => Ok(etas_effects::RuntimeRequirementReason::Command),
         "SecretAccess" => Ok(etas_effects::RuntimeRequirementReason::SecretAccess),

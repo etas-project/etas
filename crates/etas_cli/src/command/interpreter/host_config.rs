@@ -41,6 +41,8 @@ pub(crate) struct CliHostConfig {
     pub(super) model: Option<CliModelConfig>,
     pub(super) command_allowed_programs: Vec<String>,
     pub(super) command_pty: bool,
+    pub(super) ui_actions: Vec<String>,
+    pub(super) notification_actions: Vec<String>,
     pub(super) clock_actions: Vec<String>,
     terminal_actions: Vec<String>,
     clipboard_actions: Vec<String>,
@@ -256,6 +258,8 @@ impl CliHostConfig {
             command_allowed_programs: Vec::new(),
             command_pty: false,
             clock_actions: Vec::new(),
+            ui_actions: Vec::new(),
+            notification_actions: Vec::new(),
             terminal_actions: Vec::new(),
             clipboard_actions: Vec::new(),
             terminal_probe: ProbePolicy::default(),
@@ -369,6 +373,8 @@ impl CliHostConfig {
             command_allowed_programs,
             command_pty: false,
             clock_actions: Vec::new(),
+            ui_actions: Vec::new(),
+            notification_actions: Vec::new(),
             terminal_actions: Vec::new(),
             clipboard_actions: Vec::new(),
             terminal_probe: ProbePolicy::default(),
@@ -544,6 +550,19 @@ impl CliHostConfig {
         if let Some(secret) = &profile.secret {
             self.secret_mode = parse_secret_mode(secret.mode.clone())?;
         }
+        for (effect, options, grants) in [
+            ("Ui", &profile.ui, &mut self.ui_actions),
+            ("Notification", &profile.notification, &mut self.notification_actions),
+        ] {
+            if let Some(options) = options {
+                for action in &options.allow {
+                    if etas_host::ui::Operation::parse(effect, action).is_none() {
+                        return Err(CliError::InvalidUsage(format!("unknown {effect} action `{action}`")));
+                    }
+                }
+                grants.clone_from(&options.allow);
+            }
+        }
         if let Some(clock) = &profile.clock {
             for action in &clock.allow {
                 if !matches!(action.as_str(), "now" | "monotonic" | "sleep") {
@@ -598,7 +617,7 @@ impl CliHostConfig {
         }
         if let Some(clipboard) = &profile.clipboard {
             for action in &clipboard.allow {
-                if action != "write_text" {
+                if !matches!(action.as_str(), "write_text" | "read_text" | "write" | "read") {
                     return Err(CliError::InvalidUsage(format!(
                         "unknown Clipboard action `{action}`"
                     )));
@@ -874,6 +893,9 @@ impl CliHostConfig {
     pub(super) fn has_effect_adapters(&self) -> bool {
         self.compiler.is_some()
             || !self.clock_actions.is_empty()
+            || !self.ui_actions.is_empty()
+            || !self.notification_actions.is_empty()
+            || !self.clipboard_actions.is_empty()
             || self.model.is_some()
             || !self.command_allowed_programs.is_empty()
             || !self.tool_bindings.is_empty()
@@ -997,6 +1019,12 @@ impl CliHostConfig {
         if self.command_pty {
             profile["command_pty"] = true.into();
         }
+        if !self.ui_actions.is_empty() {
+            profile["ui_actions"] = serde_json::json!(self.ui_actions);
+        }
+        if !self.notification_actions.is_empty() {
+            profile["notification_actions"] = serde_json::json!(self.notification_actions);
+        }
         if !self.clock_actions.is_empty() {
             profile["clock_actions"] = serde_json::json!(self.clock_actions);
         }
@@ -1031,6 +1059,9 @@ impl CliHostConfig {
                 .iter()
                 .map(|action| etas_host::HostActionGrant::allow("Clipboard", action)),
         );
+        for (effect, actions) in [("Ui", &self.ui_actions), ("Notification", &self.notification_actions)] {
+            grants.extend(actions.iter().map(|name| etas_host::HostActionGrant::allow(effect, name.as_str())));
+        }
         grants.extend(
             self.clock_actions
                 .iter()
@@ -2487,8 +2518,12 @@ mod tests {
         assert!(!config.run_options().host_context.authority.allows(
             &etas_host::ActionInstance::new("Clipboard", "write_text", vec![])
         ));
-        let invalid: RuntimeProfile =
-            toml::from_str("[clipboard]\nallow = ['read_text']\n").unwrap();
+        let all: RuntimeProfile = toml::from_str("[clipboard]\nallow = ['read_text', 'read', 'write', 'write_text']\n").unwrap();
+        let config=CliHostConfig::from_runtime_profile("all".into(),Some(&all),None,&env,&[]).unwrap();
+        for action in ["read_text","read","write","write_text"] {
+            assert!(config.run_options().host_context.authority.allows(&etas_host::ActionInstance::new("Clipboard", action, vec![])));
+        }
+        let invalid: RuntimeProfile = toml::from_str("[clipboard]\nallow = ['unsupported']\n").unwrap();
         assert!(
             CliHostConfig::from_runtime_profile("invalid".into(), Some(&invalid), None, &env, &[])
                 .is_err()

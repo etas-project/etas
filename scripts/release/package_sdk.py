@@ -51,7 +51,12 @@ def main():
     manifest, = (prefix / "lib/etas").glob("*/std/manifest.json")
     names = {"etas_cli", "etas_driver", "etas_frontend", "etas_effects",
              "etas_interpreter", "etas_core", "etas_std", "etas_utils",
-             "etas_hir", "etas_hir_analysis", "etas_types"}
+             "etas_hir", "etas_hir_analysis", "etas_types", "etas_host",
+             "etas_package", "etas_package_metadata", "etas_syntax"}
+    # Both Linux SDKs include the desktop host. The UI extension and the VM
+    # use the same Git revision but have independent crate versions.
+    if "-linux-" in args.target:
+        names.update({"abc-ui-platform", "abc-ui-protocol", "abc-ui", "abc-graphics"})
     if abc:
         # The temporary workspace that built the ABC binary is gone by now.
         # Its lockfile includes the compiler and Runtime absent from the CLI workspace.
@@ -84,10 +89,10 @@ def main():
         "sdk_manifest": str(manifest.relative_to(prefix)),
         "sdk_manifest_sha256": sha256(manifest),
     }
+    missing = names - receipt["packages"].keys()
+    if missing:
+        parser.error("SDK dependencies are missing " + ", ".join(sorted(missing)))
     if abc:
-        missing = names - receipt["packages"].keys()
-        if missing:
-            parser.error("ABC lockfile is missing " + ", ".join(sorted(missing)))
         receipt["abc"] = {
             "revision": args.abc_revision,
             "lock_sha256": sha256(args.abc_lock),
