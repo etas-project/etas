@@ -1289,7 +1289,7 @@ dependencies = [
 [[package]]
 name = "etas_interpreter"
 version = "0.30.3"
-source = "git+https://github.com/etas-project/etas-interpreter.git#db43c6ccbfbebf424141f71b876a6162fc707836"
+source = "git+https://github.com/etas-project/etas-interpreter.git#b5f6b19f2e75173bec748d3adb2484cf18c1bf4a"
 dependencies = [
  "bincode",
  "blake3",
