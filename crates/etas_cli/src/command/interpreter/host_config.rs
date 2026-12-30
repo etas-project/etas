@@ -552,12 +552,18 @@ impl CliHostConfig {
         }
         for (effect, options, grants) in [
             ("Ui", &profile.ui, &mut self.ui_actions),
-            ("Notification", &profile.notification, &mut self.notification_actions),
+            (
+                "Notification",
+                &profile.notification,
+                &mut self.notification_actions,
+            ),
         ] {
             if let Some(options) = options {
                 for action in &options.allow {
                     if etas_host::ui::Operation::parse(effect, action).is_none() {
-                        return Err(CliError::InvalidUsage(format!("unknown {effect} action `{action}`")));
+                        return Err(CliError::InvalidUsage(format!(
+                            "unknown {effect} action `{action}`"
+                        )));
                     }
                 }
                 grants.clone_from(&options.allow);
@@ -617,7 +623,10 @@ impl CliHostConfig {
         }
         if let Some(clipboard) = &profile.clipboard {
             for action in &clipboard.allow {
-                if !matches!(action.as_str(), "write_text" | "read_text" | "write" | "read") {
+                if !matches!(
+                    action.as_str(),
+                    "write_text" | "read_text" | "write" | "read"
+                ) {
                     return Err(CliError::InvalidUsage(format!(
                         "unknown Clipboard action `{action}`"
                     )));
@@ -1059,8 +1068,15 @@ impl CliHostConfig {
                 .iter()
                 .map(|action| etas_host::HostActionGrant::allow("Clipboard", action)),
         );
-        for (effect, actions) in [("Ui", &self.ui_actions), ("Notification", &self.notification_actions)] {
-            grants.extend(actions.iter().map(|name| etas_host::HostActionGrant::allow(effect, name.as_str())));
+        for (effect, actions) in [
+            ("Ui", &self.ui_actions),
+            ("Notification", &self.notification_actions),
+        ] {
+            grants.extend(
+                actions
+                    .iter()
+                    .map(|name| etas_host::HostActionGrant::allow(effect, name.as_str())),
+            );
         }
         grants.extend(
             self.clock_actions
@@ -2518,12 +2534,22 @@ mod tests {
         assert!(!config.run_options().host_context.authority.allows(
             &etas_host::ActionInstance::new("Clipboard", "write_text", vec![])
         ));
-        let all: RuntimeProfile = toml::from_str("[clipboard]\nallow = ['read_text', 'read', 'write', 'write_text']\n").unwrap();
-        let config=CliHostConfig::from_runtime_profile("all".into(),Some(&all),None,&env,&[]).unwrap();
-        for action in ["read_text","read","write","write_text"] {
-            assert!(config.run_options().host_context.authority.allows(&etas_host::ActionInstance::new("Clipboard", action, vec![])));
+        let all: RuntimeProfile =
+            toml::from_str("[clipboard]\nallow = ['read_text', 'read', 'write', 'write_text']\n")
+                .unwrap();
+        let config =
+            CliHostConfig::from_runtime_profile("all".into(), Some(&all), None, &env, &[]).unwrap();
+        for action in ["read_text", "read", "write", "write_text"] {
+            assert!(
+                config
+                    .run_options()
+                    .host_context
+                    .authority
+                    .allows(&etas_host::ActionInstance::new("Clipboard", action, vec![]))
+            );
         }
-        let invalid: RuntimeProfile = toml::from_str("[clipboard]\nallow = ['unsupported']\n").unwrap();
+        let invalid: RuntimeProfile =
+            toml::from_str("[clipboard]\nallow = ['unsupported']\n").unwrap();
         assert!(
             CliHostConfig::from_runtime_profile("invalid".into(), Some(&invalid), None, &env, &[])
                 .is_err()
