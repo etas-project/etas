@@ -56,7 +56,8 @@ def main():
     # Both Linux SDKs include the desktop host. The UI extension and the VM
     # use the same Git revision but have independent crate versions.
     if "-linux-" in args.target:
-        names.update({"abc-ui-platform", "abc-ui-protocol", "abc-ui", "abc-graphics"})
+        names.update({"abc-ui-platform", "abc-ui-protocol", "abc-ui", "abc-graphics",
+                      "abc-device-protocol"})
     if abc:
         # The temporary workspace that built the ABC binary is gone by now.
         # Its lockfile includes the compiler and Runtime absent from the CLI workspace.
